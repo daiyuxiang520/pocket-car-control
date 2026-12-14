@@ -837,6 +837,10 @@ public final class WatchActivity extends Activity implements BluetoothPhoneClien
                 ? WatchProtocol.knownActions(reply.optJSONArray("mapped"))
                 : new ArrayList<>(replyAvailable);
         replyAvailable.removeIf(action -> "LYNKCO".equals(brand) != action.startsWith("lynk_"));
+        if (!"LIXIANG".equals(brand)) {
+            replyMapped.removeIf(action -> action.startsWith("li_"));
+            replyAvailable.removeIf(action -> action.startsWith("li_"));
+        }
         replyMapped.removeIf(action -> "LYNKCO".equals(brand) != action.startsWith("lynk_"));
         if (replyMapped.size() > WatchProtocol.HOME_ACTIONS) {
             replyMapped = new ArrayList<>(replyMapped.subList(0, WatchProtocol.HOME_ACTIONS));

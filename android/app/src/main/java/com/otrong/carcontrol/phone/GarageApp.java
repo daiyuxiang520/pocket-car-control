@@ -597,7 +597,7 @@ public final class GarageApp extends Application {
     void setWearServiceEnabled(boolean enabled) { modules.setWearEnabled(enabled); }
 
     private void onWearDisconnected(WearTransport.Session session) {
-        actions.confirmations.disconnect(session);
+        actions.disconnect(session);
         nodeThemeDay.remove(session);
         if (themeSync.disconnected(session)) {
             scheduleThemeSyncExpiry();

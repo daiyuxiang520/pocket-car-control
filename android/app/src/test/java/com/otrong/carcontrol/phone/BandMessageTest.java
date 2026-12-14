@@ -130,7 +130,7 @@ public final class BandMessageTest {
 
     @Test public void allBrandControlsHaveDistinctWireNames() throws Exception {
         CarAction[] actions = CarAction.values();
-        assertEquals(15, actions.length);
+        assertEquals(20, actions.length);
         for (CarAction action : actions) {
             BandMessage message = decode(new JSONObject().put("v", 1).put("id", "test-123")
                     .put("type", "prepare").put("action", action.id));

@@ -14,10 +14,17 @@ public class LiAutoTest {
             assertNotEquals(other.cardsKey, config.cardsKey);
         }
         String[] labels = {"车锁","空调","尾门","车窗","寻车","极速制冷","极速制热","除雪除冰"};
-        CarAction[] actions = {CarAction.LOCK, CarAction.CLIMATE, CarAction.TRUNK, CarAction.WINDOW_VENT,
+        CarAction[] actions = {CarAction.LOCK, CarAction.CLIMATE, CarAction.TRUNK, CarAction.WINDOW_OPEN,
                 CarAction.FIND, CarAction.COOL, CarAction.HEAT, CarAction.DEFROST};
-        for (int i = 0; i < labels.length; i++) assertEquals(actions[i], LiAuto.match(labels[i], null, "").action());
-        for (String label : new String[]{"前备厢","滑门","授权驾驶","方向盘加热","直线召唤","扫一扫","未知","再次点击"})
+        for (int i = 0; i < labels.length; i++) assertEquals(actions[i], LiAuto.action(labels[i]));
+        assertEquals(CarAction.LI_FRUNK, LiAuto.action("前备厢"));
+        assertEquals(CarAction.LI_LEFT, LiAuto.action("左侧滑门"));
+        assertEquals(CarAction.LI_RIGHT, LiAuto.action("右侧滑门"));
+        assertEquals(CarAction.LI_WHEEL, LiAuto.action("方向盘加热"));
+        assertEquals(CarAction.LI_REMOTE, LiAuto.action("授权驾驶"));
+        assertTrue(LiAuto.twice(CarAction.LI_REMOTE));
+        assertNull(LiAuto.match("寻车", null, ""));
+        for (String label : new String[]{"滑门","直线召唤","扫一扫","未知","再次点击"})
             assertNull(LiAuto.match(label, new WidgetIcons.Match(CarAction.FIND, ""), ""));
     }
 
@@ -30,7 +37,10 @@ public class LiAutoTest {
         var ac = new WidgetIcons.Match(CarAction.CLIMATE, "", ControlDirection.OPEN);
         assertEquals(ac, LiAuto.match("空调", ac, "已锁车，空调已关闭"));
         assertNull(LiAuto.match("空调", ac, "空调已开启").direction());
-        assertNull(LiAuto.match("空调", ac, "").direction());
+        assertEquals(ac, LiAuto.match("空调", ac, ""));
+        assertNull(LiAuto.match("空调", ac, "未知").direction());
+        assertEquals(locked, LiAuto.match("车锁", locked, ""));
+        assertEquals("", LiAuto.match("车锁", null, "").lockState());
         assertNull(LiAuto.match("空调", locked, "空调已关闭").direction());
     }
 
@@ -55,6 +65,13 @@ public class LiAutoTest {
         assertEquals(Integer.valueOf(500), car.fuelKm());
         var ev = LiAuto.read("200","80","","","","12-14 12:30",now,ZoneOffset.UTC);
         assertNull(ev.fuelKm());
+        var charging = LiAuto.read("62%","","","充电中","","12:30更新",now,ZoneOffset.UTC);
+        assertEquals(ev.updatedAt(), charging.updatedAt());
+        assertEquals(Integer.valueOf(62), charging.electricPercent());
+        assertNull(charging.electricKm());
+        assertEquals("充电中", charging.motion());
+        assertEquals(ev.updatedAt(), LiAuto.read("200","80","","","","12:30更新",
+                now, ZoneOffset.UTC, false).updatedAt());
         assertTrue(ev.updatedAt() > 0);
         assertFalse(LiAuto.available(true,true,"L9","已锁车"));
         assertFalse(LiAuto.available(false,false,"L9",""));

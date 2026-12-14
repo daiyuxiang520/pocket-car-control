@@ -260,6 +260,9 @@ class GalaxyWidgets implements BrandAdapter {
         }
         wearCache.clear(id);
         addCard(id, info, new ArrayList<>());
+        // On first bind the system may have dropped the previously empty host.
+        // Register again now that createView has populated its widget ID list.
+        if (config == BrandConfig.LIXIANG && listening) host.startListening();
         persist();
         onChange.accept(id);
         return true;
@@ -671,6 +674,7 @@ class GalaxyWidgets implements BrandAdapter {
                 direction = decision.direction();
                 blockedReason = decision.blockedReason();
                 if (direction == ControlDirection.CLOSE) title = "关闭车窗";
+                else if (config == BrandConfig.LIXIANG) title = "开启车窗";
             } else if (action.isSwitch()) {
                 if (direction == null) blockedReason = "请在手机核对" + action.label + "开关状态";
                 else title = (direction == ControlDirection.OPEN ? "开启" : "关闭") + action.label;
@@ -943,6 +947,11 @@ class GalaxyWidgets implements BrandAdapter {
             return Math.max(official, received);
         }
         return official;
+    }
+
+    String liVehicle() {
+        Card card = primary();
+        return card == null ? "" : tree.liVehicle(card.view);
     }
 
     boolean confirmLi(Target target) {

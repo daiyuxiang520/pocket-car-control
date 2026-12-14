@@ -119,6 +119,11 @@ final class ActionRouter {
     private LiPending liPending;
     private long liGeneration;
 
+    void disconnect(WearTransport.Session session) {
+        confirmations.disconnect(session);
+        if (liPending != null && liPending.session().equals(session)) resetLi();
+    }
+
     void cancel(WearTransport.Session session, String token) {
         confirmations.cancel(session, token);
         if (liPending != null && liPending.session().equals(session) && liPending.request().token().equals(token))
@@ -397,10 +402,20 @@ final class ActionRouter {
             app.reply(session, request, "blocked", "请核对品牌、授权与理想确认状态");
             return;
         }
+        if (request.action() == CarAction.LI_REMOTE && request.direction() == null) {
+            app.reply(session, request, "blocked", "请在穿戴端明确选择开启或关闭授权驾驶");
+            return;
+        }
         long generation = ++liGeneration;
         confirmations.clearWearable();
         var widgets = app.widgets;
         var card = widgets.primary();
+        String vehicle = widgets.liVehicle();
+        var before = control(request.action());
+        if (before == null || !before.ready() || before.target() == null) {
+            app.reply(session, request, "blocked", "请重新核对理想小组件功能");
+            return;
+        }
         long started = SystemClock.elapsedRealtime();
         widgets.refresh((state, note) -> {
             if (generation != liGeneration || !app.link.isCurrent(session)) return;
@@ -408,6 +423,13 @@ final class ActionRouter {
                     || SystemClock.elapsedRealtime() - started > 10000
                     || Math.abs(System.currentTimeMillis() - widgets.read().updatedAt()) > 120000) {
                 app.reply(session, request, "blocked", "理想车况未更新，请稍后重试");
+                return;
+            }
+            var after = control(request.action());
+            if (!vehicle.equals(widgets.liVehicle()) || after == null || !after.ready() || after.target() == null
+                    || !before.target().slot().equals(after.target().slot())
+                    || !before.target().title().equals(after.target().title())) {
+                app.reply(session, request, "blocked", "理想按钮或方向已变化，请重新选择");
                 return;
             }
             prepareCurrent(session, request);

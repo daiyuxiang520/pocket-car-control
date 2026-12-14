@@ -66,12 +66,20 @@ final class WidgetIcons {
         if (config == BrandConfig.LIXIANG) {
             add(icons, resources, new Match(CarAction.LOCK, WidgetTree.LOCKED), "lock");
             add(icons, resources, new Match(CarAction.LOCK, WidgetTree.UNLOCKED), "unlock");
-            liSwitch(icons, resources, CarAction.CLIMATE, "ac");
-            liSwitch(icons, resources, CarAction.TRUNK, "trunk");
-            liSwitch(icons, resources, CarAction.WINDOW_VENT, "window");
-            liSwitch(icons, resources, CarAction.COOL, "cool");
-            liSwitch(icons, resources, CarAction.HEAT, "heat");
-            liSwitch(icons, resources, CarAction.DEFROST, "defrost");
+            add(icons, resources, new Match(CarAction.FIND, ""), "control_search");
+            add(icons, resources, new Match(CarAction.CLIMATE, "", ControlDirection.OPEN), "ac");
+            add(icons, resources, new Match(CarAction.CLIMATE, "", ControlDirection.CLOSE), "ac_open");
+            add(icons, resources, new Match(CarAction.TRUNK, "", ControlDirection.OPEN), "tail", "mxi_tail_off");
+            add(icons, resources, new Match(CarAction.TRUNK, "", ControlDirection.CLOSE), "tail_selected", "mxi_tail_on");
+            liSwitch(icons, resources, CarAction.WINDOW_OPEN, "window");
+            liSwitch(icons, resources, CarAction.COOL, "fastcool");
+            liSwitch(icons, resources, CarAction.HEAT, "fasthot");
+            liSwitch(icons, resources, CarAction.DEFROST, "deicing");
+            liSwitch(icons, resources, CarAction.LI_REMOTE, "remote");
+            liSwitch(icons, resources, CarAction.LI_FRUNK, "frunk");
+            liSwitch(icons, resources, CarAction.LI_LEFT, "door_l");
+            liSwitch(icons, resources, CarAction.LI_RIGHT, "door_r");
+            liSwitch(icons, resources, CarAction.LI_WHEEL, "wheel");
             return icons;
         }
         if (config == BrandConfig.ZEEKR) {
@@ -113,8 +121,8 @@ final class WidgetIcons {
     }
 
     private void liSwitch(List<Icon> icons, Resources resources, CarAction action, String name) {
-        add(icons, resources, new Match(action, "", ControlDirection.OPEN), name, name + "_off");
-        add(icons, resources, new Match(action, "", ControlDirection.CLOSE), name + "_open", name + "_on");
+        add(icons, resources, new Match(action, "", ControlDirection.OPEN), "control_" + name + "_off");
+        add(icons, resources, new Match(action, "", ControlDirection.CLOSE), "control_" + name + "_on");
     }
 
     private void addVariants(List<Icon> icons, Resources resources, CarAction action, String name) {

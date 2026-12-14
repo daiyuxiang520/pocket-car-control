@@ -114,7 +114,8 @@ final class WidgetTree {
         if (config == BrandConfig.LIXIANG) {
             return LiAuto.read(text(named(root, config.electric)), text(named(root, config.energyValue)),
                     text(named(root, config.oil)), text(named(root, config.alarm)), text(named(root, config.motion)),
-                    text(named(root, config.time)), now, zone);
+                    text(named(root, config.time)), now, zone,
+                    android.text.format.DateFormat.is24HourFormat(root.getContext()));
         }
         View mileage = named(root, config.mileage);
         View motion = motionView(named(root, config.alarm));
@@ -400,6 +401,10 @@ final class WidgetTree {
 
     private boolean recognizedLock(Button button) {
         return button.match() != null && button.match().action() == CarAction.LOCK;
+    }
+
+    String liVehicle(View root) {
+        return text(named(root, config.mileageValue));
     }
 
     private String liLabel(View slot, String name) {

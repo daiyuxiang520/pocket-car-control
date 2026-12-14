@@ -33,6 +33,16 @@ final class WatchProtocol {
         ACTION_LABELS.put("cool", "快降温");
         ACTION_LABELS.put("purify", "净化");
         ACTION_LABELS.put("defrost", "除霜");
+        ACTION_LABELS.put("li_remote", "授权驾驶");
+        SWITCH_LABELS.put("li_remote", "授权驾驶");
+        ACTION_LABELS.put("li_frunk", "前备厢");
+        SWITCH_LABELS.put("li_frunk", "前备厢");
+        ACTION_LABELS.put("li_left", "左侧滑门");
+        SWITCH_LABELS.put("li_left", "左侧滑门");
+        ACTION_LABELS.put("li_right", "右侧滑门");
+        SWITCH_LABELS.put("li_right", "右侧滑门");
+        ACTION_LABELS.put("li_wheel", "方向盘加热");
+        SWITCH_LABELS.put("li_wheel", "方向盘加热");
         ACTION_LABELS.put("sentry", "哨兵");
 
         ACTION_LABELS.put("lynk_unlock", "功能1");
@@ -343,6 +353,12 @@ final class WatchProtocol {
             case "天窗" -> "lynk-sunroof.png";
             case "充电口" -> "lynk-charge-port.png";
             default -> "settings.png";
+        };
+        if (action.startsWith("li_")) return switch (action) {
+            case "li_wheel" -> "heat.png";
+            case "li_remote" -> "lynk-engine.png";
+            case "li_frunk" -> "trunk.png";
+            default -> "window_open.png";
         };
         return action + ".png";
     }

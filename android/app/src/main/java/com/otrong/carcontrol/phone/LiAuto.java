@@ -11,7 +11,12 @@ final class LiAuto {
             case "车锁" -> CarAction.LOCK;
             case "空调" -> CarAction.CLIMATE;
             case "尾门" -> CarAction.TRUNK;
-            case "车窗" -> CarAction.WINDOW_VENT;
+            case "车窗" -> CarAction.WINDOW_OPEN;
+            case "授权驾驶" -> CarAction.LI_REMOTE;
+            case "前备厢" -> CarAction.LI_FRUNK;
+            case "左侧滑门" -> CarAction.LI_LEFT;
+            case "右侧滑门" -> CarAction.LI_RIGHT;
+            case "方向盘加热" -> CarAction.LI_WHEEL;
             case "寻车" -> CarAction.FIND;
             case "极速制冷" -> CarAction.COOL;
             case "极速制热" -> CarAction.HEAT;
@@ -36,20 +41,23 @@ final class LiAuto {
     }
 
     static boolean twice(CarAction action) {
-        return action == CarAction.LOCK || action == CarAction.TRUNK || action == CarAction.WINDOW_VENT;
+        return action == CarAction.LI_REMOTE || action == CarAction.LOCK || action == CarAction.TRUNK || action == CarAction.WINDOW_OPEN;
     }
 
     static boolean available(boolean login, boolean car, String name, String status) {
-        return !login && car && !name.isEmpty() && !name.equals("--")
-                && !status.matches(".*(未登录|登录失效|过期|暂无车辆|无车辆|未绑定|离线|升级中|OTA|不可用|行驶中).*");
+        return !login && car && !name.isEmpty() && !name.equals("--") && !name.equals("无车辆") && !name.equals("选择我的车辆")
+                && !status.matches(".*(未登录|登录已?失效|未选择车辆|无可用车辆|过期|暂无车辆|无车辆|未绑定|离线|升级中|OTA|不可用|行驶中).*");
     }
 
     static WidgetIcons.Match match(String label, WidgetIcons.Match icon, String status) {
         CarAction action = action(label);
         if (action == null) return null;
-        if (action == CarAction.FIND) return new WidgetIcons.Match(action, "");
+        if (action == CarAction.FIND) return icon != null && icon.action() == action ? icon : null;
         WidgetIcons.Match unknown = new WidgetIcons.Match(action, "");
         if (icon == null || icon.action() != action) return unknown;
+        // 8.28.3 normally leaves widget_text empty. The router still requires a new
+        // refresh timestamp and explicit confirmation against this exact target.
+        if (status.trim().isEmpty()) return icon;
         ControlDirection observed = null;
         for (String part : status.split("[,，、;；|·\\s]+")) {
             ControlDirection next = null;
@@ -77,15 +85,34 @@ final class LiAuto {
 
     static VehicleStatus read(String electric, String battery, String fuel, String charge, String status,
                               String time, long now, ZoneId zone) {
-        String stamp = time.replaceFirst("^(更新于|更新时间[:：]?|今天) *", "");
+        return read(electric, battery, fuel, charge, status, time, now, zone, true);
+    }
+
+    static VehicleStatus read(String electric, String battery, String fuel, String charge, String status,
+                              String time, long now, ZoneId zone, boolean clock24) {
+        String stamp = time.replaceFirst("^(更新于|更新时间[:：]?|更新[:：]|今天) *", "")
+                .replaceFirst(" *更新$", "");
+        if (new WidgetReadings.Distance(electric, "").percent() != null && battery.isEmpty()) {
+            battery = electric;
+            electric = "";
+        }
         if (stamp.matches("[0-9]{1,2}:[0-9]{2}(:[0-9]{2})?")) {
-            stamp = Instant.ofEpochMilli(now).atZone(zone).toLocalDate() + " " + stamp;
+            var local = Instant.ofEpochMilli(now).atZone(zone);
+            if (!clock24) {
+                int hour = Integer.parseInt(stamp.substring(0, stamp.indexOf(':')));
+                if (hour < 1 || hour > 12) return VehicleStatus.EMPTY;
+                int candidate = hour % 12 + (local.getHour() / 12) * 12;
+                if (candidate > local.getHour()) candidate -= 12;
+                if (candidate < 0) return VehicleStatus.EMPTY;
+                stamp = candidate + stamp.substring(stamp.indexOf(':'));
+            }
+            stamp = local.toLocalDate() + " " + stamp;
         }
         var result = WidgetReadings.parse(BrandConfig.LIXIANG, distance(""),
                 new WidgetReadings.Energy(distance(electric),
                         new WidgetReadings.Distance(battery, battery.matches("[0-9]+") ? "%" : "").percent()),
                 new WidgetReadings.Energy(distance(fuel), null),
-                status + (charge.isEmpty() ? "" : " · " + charge), stamp, now, zone);
+                status.isEmpty() ? charge : status + (charge.isEmpty() ? "" : " · " + charge), stamp, now, zone);
         if (result.updatedAt() == 0) return VehicleStatus.EMPTY;
         long updated = result.updatedAt();
         if (stamp.matches(".* [0-9]{1,2}:[0-9]{2}:[0-5][0-9]"))

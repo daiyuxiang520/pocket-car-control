@@ -1868,6 +1868,20 @@ test('Zeekr switches brand and requires confirmation before targeting its curren
   assert.equal(link.sent.at(-1).data.token, 'z'.repeat(36))
 })
 
+test('Li Auto requires an explicit confirmation for driving authorization', () => {
+  const link = start()
+  link.hello()
+  const state = { brand: 'LIXIANG', mapped: ['li_remote'], available: ['li_remote'], armed: true,
+    controlDirections: { li_remote: 'open' } }
+  link.reply(state)
+  link.page.select('li_remote')
+  assert.equal(link.sent.at(-1).data.controlDirection, 'open')
+  link.reply({ ...state, status: 'confirm', action: 'li_remote', token: 'r'.repeat(36),
+    confirmationRequired: true, message: '开启授权驾驶' })
+  assert.equal(link.page.confirmTitle, '开启授权驾驶')
+  assert.equal(link.sent.at(-1).data.type, 'prepare')
+})
+
 test('Li Auto switches brand and requires confirmation before targeting its current slot', () => {
   const link = start()
   link.hello()

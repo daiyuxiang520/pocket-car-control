@@ -1650,7 +1650,8 @@ public final class MainActivity extends Activity {
         lynkIconStatus.setVisibility(recognized.isEmpty() ? View.GONE : View.VISIBLE);
         if (!recognized.isEmpty()) lynkIconStatus.setText("自动识别 · " + String.join("、", recognized));
         String setupHint = "请刷新车况或在" + app.brand.appName + " App 核对小组件按钮";
-        String armedHint = "车控已授权 · 可用米家语音或穿戴端控车";
+        String armedHint = app.brand == BrandConfig.LIXIANG ? "车控已授权 · 每次操作需穿戴端确认"
+                : "车控已授权 · 可用米家语音或穿戴端控车";
         boolean compactControl = armed
                 && app.actions.confirmations.pendingMiHome() == null
                 && app.actions.phoneConfirmationCard() == null;
@@ -1660,12 +1661,18 @@ public final class MainActivity extends Activity {
         liveControl.setText(armed ? "关闭车控" : "允许车控");
         liveControl.setActivated(!armed);
         liveControl.setEnabled(armed || hasReady);
-        confirmationSettings.setEnabled(controls.values().stream().anyMatch(control -> control.target() != null));
+        confirmationSettings.setEnabled(app.brand == BrandConfig.LIXIANG || controls.values().stream().anyMatch(control -> control.target() != null));
         voiceConfirmation.setVisibility(app.actions.confirmations.pendingMiHome() != null ? View.VISIBLE : View.GONE);
         phoneConfirmation.setVisibility(app.actions.phoneConfirmationCard() != null ? View.VISIBLE : View.GONE);
     }
 
     private void showControlConfirmationSettings() {
+        if (app.brand == BrandConfig.LIXIANG) {
+            new android.app.AlertDialog.Builder(this).setTitle("理想汽车 · 二次确认")
+                    .setMessage("每次操作都要在穿戴端确认，授权驾驶也不能跳过。车锁、车窗、尾门和授权驾驶由手机在官方按钮显示“再次点击”后完成第二次点按。超时或按钮变化会取消操作。")
+                    .setPositiveButton("知道了", null).show();
+            return;
+        }
         List<Map.Entry<CarAction, BrandAdapter.Control>> controls = new ArrayList<>(app.widgets.resolve().entrySet());
         controls.removeIf(entry -> entry.getValue().target() == null);
         if (controls.isEmpty()) return;
@@ -2653,7 +2660,9 @@ public final class MainActivity extends Activity {
         }
         dialogs.builder()
                 .setTitle("允许车控")
-                .setMessage("请确认当前卡片选中目标车辆，且映射按钮与" + app.brand.name + "小组件配置一致。穿戴和米家语音会按各动作的二次确认选项触发对应的官方按钮。"
+                .setMessage(app.brand == BrandConfig.LIXIANG
+                        ? "请核对目标车辆和四个按钮。穿戴端每次都要确认，手机会在官方要求再次点击时自动完成第二次点按。授权驾驶可能启动车辆，请保管好穿戴设备。官方更新时间仅精确到分钟，同一分钟内可能需要稍后重试。以理想汽车 App 和实车状态为准。"
+                        : "请确认当前卡片选中目标车辆，且映射按钮与" + app.brand.name + "小组件配置一致。穿戴和米家语音会按各动作的二次确认选项触发对应的官方按钮。"
                         + (app.brand == BrandConfig.LYNKCO ? "领克语音无需穿戴设备。切换车锁、车窗或后备箱会点击对应的官方按钮，由车主判断当前状态。与本次动作匹配的官方弹窗可由伴侣提交。" : "")
                         + "\n\n安全与免责提示：本工具为独立开源项目，与吉利汽车及小米无官方关联。远程控车存在通信与刷新延迟，车辆实际状态以" + app.brand.appName + " App 为准；"
                         + "请谨慎设置米家触发口令；如搭配穿戴设备使用，请开启锁屏密码，离车或非本人佩戴时及时关闭车控授权。")
