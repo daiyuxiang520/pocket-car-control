@@ -6,13 +6,14 @@ import java.util.stream.Collectors;
 
 /** Resource and host identities for the supported official widgets. */
 final class BrandConfig {
-    enum Brand { GALAXY, LYNKCO, GEELY, ZEEKR }
+    enum Brand { GALAXY, LYNKCO, GEELY, ZEEKR, LIXIANG }
     enum SlotMode { DYNAMIC, CONFIGURABLE }
     static final String GALAXY_NAMESPACE = "GALAXY_V1";
     static final BrandConfig GALAXY = new BrandConfig(Brand.GALAXY);
     static final BrandConfig LYNKCO = new BrandConfig(Brand.LYNKCO);
     static final BrandConfig GEELY = new BrandConfig(Brand.GEELY);
     static final BrandConfig ZEEKR = new BrandConfig(Brand.ZEEKR);
+    static final BrandConfig LIXIANG = new BrandConfig(Brand.LIXIANG);
     final Brand brand;
     final String name;
     final String appName;
@@ -52,6 +53,38 @@ final class BrandConfig {
     final String namespace;
     private BrandConfig(Brand brand) {
         this.brand = brand;
+        if (brand == Brand.LIXIANG) {
+            name = appName = "理想汽车";
+            slotMode = SlotMode.DYNAMIC;
+            heightDp = 150;
+            hostId = 0x4c58;
+            cardsKey = "lixiangWidgetCards";
+            slotModels = java.util.stream.IntStream.rangeClosed(1, 4)
+                    .mapToObj(i -> new Slot("control_button" + i, "control_button_icon" + i, null))
+                    .collect(Collectors.toList());
+            slots = slotModels.stream().map(Slot::container).collect(Collectors.toList());
+            energyBars = loading = List.of();
+            packageName = "com.chehejia.oc.m01";
+            provider = packageName + ".card.view.SimpleWidgetProvider";
+            normalLayout = "widget_layout";
+            setupLayout = unavailableLayout = null;
+            settings = "widget_iv_setting";
+            refresh = "iv_widget_refresh";
+            refreshViews = List.of(refresh);
+            confirm = accept = cancel = confirmTitle = null;
+            mileage = "ll_widget_car";
+            mileageValue = "widget_vehicle_name";
+            mileageUnit = electricBar = oilBar = energyUnit = slotLoading = slotIcon = null;
+            electric = "widget_current_mileage";
+            oil = "widget_total_mileage";
+            alarm = "tv_widget_charge_desc";
+            motion = "widget_text";
+            time = "widget_update_time";
+            energyValue = "widget_battery_percent";
+            iconPrefix = "ic_widget_";
+            namespace = "LIXIANG_DISABLED";
+            return;
+        }
         if (brand == Brand.ZEEKR) {
             name = "极氪";
             appName = name;
@@ -119,7 +152,7 @@ final class BrandConfig {
             case LYNKCO -> "com.lynkco.vehicle.widget.ListWidgetProvider";
             case GEELY -> "com.geely.consumer.carcontrol.widget.appwidget.Wg_Middle";
             case GALAXY -> "com.geely.galaxy.car.weight.appwidget.WgProviderMiddle";
-            case ZEEKR -> throw new AssertionError(brand);
+            case ZEEKR, LIXIANG -> throw new AssertionError(brand);
         };
         normalLayout = lynk ? "layout_widget" : "wg_middle_normal";
         setupLayout = lynk ? null : geely ? "wg_middle_unbound" : "wg_middle_init";
@@ -149,7 +182,7 @@ final class BrandConfig {
         iconPrefix = lynk ? null : geely ? "wg_" : "car_wg_funicon_";
         namespace = lynk ? "LYNKCO_V1" : geely ? "GEELY_V1" : GALAXY_NAMESPACE;
     }
-    boolean recognizedIconsOnly() { return this == GEELY || this == ZEEKR; }
+    boolean recognizedIconsOnly() { return this == GEELY || this == ZEEKR || this == LIXIANG; }
 
     Slot slot(String container) { return slotModels.stream().filter(slot -> slot.container().equals(container)).findFirst().orElse(null); }
     static List<BrandConfig> options() { return ModuleRegistry.BRAND_CONFIGS; }

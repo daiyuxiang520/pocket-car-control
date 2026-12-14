@@ -114,7 +114,44 @@ final class ActionRouter {
         legacyLynk = new LegacyLynkConfirmation(app);
     }
 
+    private record LiPending(WearTransport.Session session, BandMessage request,
+                             BrandAdapter.Target target, LiAuto.Confirmation window) {}
+    private LiPending liPending;
+    private long liGeneration;
+
+    void cancel(WearTransport.Session session, String token) {
+        confirmations.cancel(session, token);
+        if (liPending != null && liPending.session().equals(session) && liPending.request().token().equals(token))
+            finishLi(liPending, false);
+    }
+
+    private void finishLi(LiPending pending, boolean prompt) {
+        if (liPending != pending) return;
+        liPending = null;
+        boolean sent = false;
+        try {
+            if (app.brand == BrandConfig.LIXIANG && app.isArmed() && app.hasService()
+                    && app.link.isCurrent(pending.session())
+                    && pending.window().consume(SystemClock.elapsedRealtime(), prompt)) {
+                sent = app.widgets.confirmLi(pending.target());
+            }
+        } catch (RuntimeException unavailable) {
+            receipt(pending.session(), pending.request(), "unknown", "请在理想汽车 App 核对结果");
+            return;
+        }
+        pending.window().cancel();
+        receipt(pending.session(), pending.request(), sent ? "dispatched" : "blocked",
+                sent ? "已转交理想汽车，请核对车况" : "理想确认已取消、超时或卡片变化");
+    }
+
+    private void resetLi() {
+        liGeneration++;
+        if (liPending != null) liPending.window().cancel();
+        liPending = null;
+    }
+
     void revoke() {
+        resetLi();
         confirmations.clearWearable();
         confirmations.clearMiHome();
         confirmations.clearOppoPage();
@@ -127,6 +164,7 @@ final class ActionRouter {
     }
 
     void onBrandChanged() {
+        resetLi();
         for (PendingControl pending : inFlight.snapshot()) main.removeCallbacks(pending.timeout);
         inFlight.clear();
         receipts.clear();
@@ -142,6 +180,10 @@ final class ActionRouter {
             app.reportMiHomeControl(pending.title(), ControlStage.BLOCKED, "车控按钮已变化，确认已取消");
         }
         boolean confirming = app.widgets.hasOfficialConfirmation(id);
+        if (liPending != null && liPending.target().cardId() == id && confirming) {
+            finishLi(liPending, true);
+            return;
+        }
         if (handledConfirmation == id && !confirming) {
             handledConfirmation = AppWidgetManager.INVALID_APPWIDGET_ID;
         }
@@ -345,6 +387,34 @@ final class ActionRouter {
     }
 
     void prepare(WearTransport.Session session, BandMessage request) {
+        if (app.brand != BrandConfig.LIXIANG) {
+            prepareCurrent(session, request);
+            return;
+        }
+        if (!legacyWear(session) || !app.link.isCurrent(session)) return;
+        if (!app.isArmed() || !app.brand.brand.name().equals(request.brand()) || liPending != null
+                || controlPause() != ControlPause.NONE) {
+            app.reply(session, request, "blocked", "请核对品牌、授权与理想确认状态");
+            return;
+        }
+        long generation = ++liGeneration;
+        confirmations.clearWearable();
+        var widgets = app.widgets;
+        var card = widgets.primary();
+        long started = SystemClock.elapsedRealtime();
+        widgets.refresh((state, note) -> {
+            if (generation != liGeneration || !app.link.isCurrent(session)) return;
+            if (widgets != app.widgets || card != widgets.primary() || !"refreshed".equals(state)
+                    || SystemClock.elapsedRealtime() - started > 10000
+                    || Math.abs(System.currentTimeMillis() - widgets.read().updatedAt()) > 120000) {
+                app.reply(session, request, "blocked", "理想车况未更新，请稍后重试");
+                return;
+            }
+            prepareCurrent(session, request);
+        });
+    }
+
+    private void prepareCurrent(WearTransport.Session session, BandMessage request) {
         if (!legacyWear(session) || !app.link.isCurrent(session)) return;
         if (request.brand().isEmpty() && app.brand.recognizedIconsOnly()) {
             app.reply(session, request, "blocked", "请更新穿戴端后使用" + app.brand.name + "车控");
@@ -376,7 +446,7 @@ final class ActionRouter {
         String token = confirmations.prepare(session, request.action(), target);
         LynkConfirmation known = lynkConfirmation(target);
         String title = known == null ? target.title() : "领克 · " + known.label;
-        boolean confirmationRequired = confirmations.confirmationSettings(request.action(), target).wearable();
+        boolean confirmationRequired = app.brand == BrandConfig.LIXIANG || confirmations.confirmationSettings(request.action(), target).wearable();
         app.send(session, request.id(), () -> BandMessage.reply(request.id(), "confirm", title)
                 .put("token", token).put("action", request.action().id)
                 .put("confirmationRequired", confirmationRequired));
@@ -384,6 +454,11 @@ final class ActionRouter {
 
     void execute(WearTransport.Session session, BandMessage request) {
         if (!legacyWear(session) || !app.link.isCurrent(session)) return;
+        if (liPending != null) {
+            if (!liPending.request().equals(request) || !liPending.session().equals(session))
+                app.reply(session, request, "blocked", "正在等待理想汽车确认");
+            return;
+        }
         Receipt previous = receipts.get(receiptKey(session, request));
         if (previous != null) {
             if (previous.request().equals(request)) {
@@ -409,8 +484,15 @@ final class ActionRouter {
             return;
         }
         LynkConfirmation expected = lynkConfirmation(target);
+        long started = SystemClock.elapsedRealtime();
         DispatchResult result = dispatchControl(new AuthorizedTarget(LegacyEntry.WEAR, session, request.action(),
                 target, expected, null));
+        if (app.brand == BrandConfig.LIXIANG && LiAuto.twice(request.action()) && "dispatched".equals(result.state())) {
+            LiPending pending = new LiPending(session, request, target, new LiAuto.Confirmation(started));
+            liPending = pending;
+            main.postDelayed(() -> finishLi(pending, false), 3000);
+            return;
+        }
         String note = result.note();
         if ("dispatched".equals(result.state())) {
             String command = target.title();
@@ -764,6 +846,8 @@ final class ActionRouter {
     }
 
     private DispatchResult dispatchControl(AuthorizedTarget authorized) {
+        if (app.brand == BrandConfig.LIXIANG && authorized.entry() != LegacyEntry.WEAR)
+            return new DispatchResult("blocked", "请从穿戴端确认理想操作");
         DispatchResult result = executeDispatchControl(authorized);
         recordDispatch(authorized.entry().name(), authorized.action().id, result.state(), result.note());
         return result;
@@ -863,7 +947,9 @@ final class ActionRouter {
                 lastNonProximityLockDirection = resolved;
             }
         }
-        observeControl(dispatch, function, exclusive, true);
+        if (app.brand != BrandConfig.LIXIANG || !LiAuto.twice(action)) {
+            observeControl(dispatch, function, exclusive, true);
+        }
         confirmations.clearWearable();
         confirmations.clearMiHome();
         String note = switch (authorized.entry()) {

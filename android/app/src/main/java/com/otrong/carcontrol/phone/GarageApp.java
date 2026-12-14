@@ -545,6 +545,7 @@ public final class GarageApp extends Application {
     }
 
     private boolean canReceiveVoice(ModuleRegistry.Voice source, BrandConfig current) {
+        if (current == BrandConfig.LIXIANG) return false;
         return voiceListenerConnected && modules.voiceEnabled(source, current)
                 && MiHomeNotificationListener.hasAccess(this)
                 && (source == ModuleRegistry.Voice.MI_HOME || source.isInstalled(this));
@@ -676,7 +677,7 @@ public final class GarageApp extends Application {
         if (ControlPolicy.canArm(card != null, hasReady)) {
             armedCardId = card.id;
             prefs.edit().putInt(ARMED_CARD_ID, card.id).putString(ARMED_BRAND, brand.brand.name()).apply();
-            appendEvent("车控授权已开启", "当前" + brand.name + "中号卡片", false);
+            appendEvent("车控授权已开启", "当前" + brand.name + (brand == BrandConfig.LIXIANG ? "标准卡片" : "中号卡片"), false);
             updateWidgetListening();
             changed();
         } else {
@@ -809,7 +810,7 @@ public final class GarageApp extends Application {
                 }
                 case "prepare" -> actions.prepare(session, request);
                 case "execute" -> actions.execute(session, request);
-                case "cancel" -> actions.confirmations.cancel(session, request.token());
+                case "cancel" -> actions.cancel(session, request.token());
                 case "car_image" -> sendCarImageChunk(session, request);
                 case "control_icon" -> sendControlIconChunk(session, request);
                 case BandMessage.THEME_ASSET_FEATURE -> sendThemeAssetChunk(session, request);

@@ -25,6 +25,7 @@ final class ModuleRegistry {
             new BrandModule(BrandConfig.GALAXY, GalaxyWidgets::new),
             new BrandModule(BrandConfig.LYNKCO, LynkWidgets::new),
             new BrandModule(BrandConfig.GEELY, GalaxyWidgets::new),
+            new BrandModule(BrandConfig.LIXIANG, GalaxyWidgets::new),
             new BrandModule(BrandConfig.ZEEKR, GalaxyWidgets::new));
     static final List<BrandConfig> BRAND_CONFIGS = List.copyOf(BRANDS.stream().map(BrandModule::config)
             .collect(Collectors.toList()));

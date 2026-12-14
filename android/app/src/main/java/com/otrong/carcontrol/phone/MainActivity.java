@@ -308,6 +308,7 @@ public final class MainActivity extends Activity {
         } catch (PackageManager.NameNotFoundException unavailable) {
             // The official app may be missing or have been removed since the last load.
         }
+        if (brand == BrandConfig.LIXIANG) return getDrawable(R.drawable.ic_garage);
         return getDrawable(brand == BrandConfig.GEELY ? R.drawable.ic_brand_geely : R.drawable.ic_brand_galaxy);
     }
 
@@ -505,7 +506,8 @@ public final class MainActivity extends Activity {
         add(setupPanel, text("银河官方小组件".replace("银河", app.brand.name), 19, INK, true), 0);
         setupStatus = text("", 14, MUTED, false);
         add(setupPanel, setupStatus, 5);
-        String addWidgetLabel = app.brand == BrandConfig.ZEEKR ? "添加极氪大号小组件"
+        String addWidgetLabel = app.brand == BrandConfig.LIXIANG ? "添加理想汽车标准小组件"
+                : app.brand == BrandConfig.ZEEKR ? "添加极氪大号小组件"
                 : "添加" + app.brand.name + "中号小组件";
         addWidget = button(addWidgetLabel, this::bindWidget);
         addWidget.setActivated(true);
@@ -773,6 +775,7 @@ public final class MainActivity extends Activity {
     }
 
     private boolean showsHomeFeature(HomeFeature feature) {
+        if (feature == HomeFeature.VOICE && app.brand == BrandConfig.LIXIANG) return false;
         return homeDisplay.getBoolean(feature.key, true);
     }
 
@@ -1207,7 +1210,8 @@ public final class MainActivity extends Activity {
         if (app.widgets.showsUnavailable(card)) {
             mappingStatus.setText("当前车辆不支持远程控制");
         } else if (app.brand.recognizedIconsOnly() && app.widgets.showsSetup(card)) {
-            mappingStatus.setText("请在" + app.brand.appName + " App 绑定车辆并配置小组件");
+            mappingStatus.setText(app.brand == BrandConfig.LIXIANG ? "理想车控不可用，请登录理想汽车 App 并绑定车辆"
+                    : "请在" + app.brand.appName + " App 绑定车辆并配置小组件");
         }
     }
 
@@ -1632,7 +1636,7 @@ public final class MainActivity extends Activity {
         }
         if (app.brand.recognizedIconsOnly()) {
             for (String slot : app.brand.slots) {
-                String label = "待识别";
+                String label = app.brand == BrandConfig.LIXIANG ? "未知或不支持" : "待识别";
                 for (var entry : controls.entrySet()) {
                     var target = entry.getValue().target();
                     if (target != null && slot.equals(target.slot())) {

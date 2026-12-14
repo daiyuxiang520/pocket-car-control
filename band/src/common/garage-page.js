@@ -2145,10 +2145,11 @@ export function createGaragePage(options = {}) {
   },
 
   normalizeBrand(value) {
-    return value === 'LYNKCO' || value === 'GEELY' || value === 'ZEEKR' ? value : 'GALAXY'
+    return value === 'LYNKCO' || value === 'GEELY' || value === 'LIXIANG' || value === 'ZEEKR' ? value : 'GALAXY'
   },
 
   brandName() {
+    if (this.brand === 'LIXIANG') return '理想汽车'
     if (this.brand === 'ZEEKR') return '极氪'
     return this.brand === 'LYNKCO' ? '领克' : this.brand === 'GEELY' ? '吉利汽车' : '银河'
   },

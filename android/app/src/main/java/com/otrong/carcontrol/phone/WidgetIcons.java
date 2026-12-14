@@ -63,6 +63,17 @@ final class WidgetIcons {
 
     private List<Icon> load(Resources resources) {
         List<Icon> icons = new ArrayList<>();
+        if (config == BrandConfig.LIXIANG) {
+            add(icons, resources, new Match(CarAction.LOCK, WidgetTree.LOCKED), "lock");
+            add(icons, resources, new Match(CarAction.LOCK, WidgetTree.UNLOCKED), "unlock");
+            liSwitch(icons, resources, CarAction.CLIMATE, "ac");
+            liSwitch(icons, resources, CarAction.TRUNK, "trunk");
+            liSwitch(icons, resources, CarAction.WINDOW_VENT, "window");
+            liSwitch(icons, resources, CarAction.COOL, "cool");
+            liSwitch(icons, resources, CarAction.HEAT, "heat");
+            liSwitch(icons, resources, CarAction.DEFROST, "defrost");
+            return icons;
+        }
         if (config == BrandConfig.ZEEKR) {
             add(icons, resources, new Match(CarAction.LOCK, WidgetTree.LOCKED), "lock");
             add(icons, resources, new Match(CarAction.LOCK, WidgetTree.UNLOCKED), "unlock");
@@ -99,6 +110,11 @@ final class WidgetIcons {
         addDirectionalVariants(icons, resources, CarAction.DEFROST, "defrost");
         addDirectionalVariants(icons, resources, CarAction.SENTRY, "vstd");
         return icons;
+    }
+
+    private void liSwitch(List<Icon> icons, Resources resources, CarAction action, String name) {
+        add(icons, resources, new Match(action, "", ControlDirection.OPEN), name, name + "_off");
+        add(icons, resources, new Match(action, "", ControlDirection.CLOSE), name + "_open", name + "_on");
     }
 
     private void addVariants(List<Icon> icons, Resources resources, CarAction action, String name) {

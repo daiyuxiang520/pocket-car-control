@@ -7,6 +7,13 @@ const vm = require('node:vm')
 const compiled = readFileSync(path.join(__dirname, '../build-lite/pages/garage/index.js'), 'utf8')
   .trim().replace(/^export default /, '')
 
+test('Lite preserves the Li Auto brand for control requests', () => {
+  const { page } = startLite()
+  page.applyBrand('LIXIANG')
+  assert.equal(page.brand, 'LIXIANG')
+  assert.equal(page.brandName(), '理想汽车')
+})
+
 function startLite(options = {}) {
   const sent = []
   const stored = new Map(Object.entries(options.stored || {}))
