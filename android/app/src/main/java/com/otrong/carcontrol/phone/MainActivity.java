@@ -357,7 +357,7 @@ public final class MainActivity extends Activity {
             entry.setAction(null);
             showOppoConfirmation(entry.getData() == null ? null : entry.getData().getSchemeSpecificPart());
         }
-        if (app.wearServiceEnabled() && !app.hasService() && canConnectBluetooth()) startBandService();
+        if (app.wearServiceEnabled() && !app.hasService()) app.tryResumeWearCommunication();
         app.tryResumeKeyMonitoring();
         continueGalaxyPermissionAction();
         resumeGalaxyKeyBinding();
@@ -2638,6 +2638,7 @@ public final class MainActivity extends Activity {
         try {
             startForegroundService(new Intent(this, BandService.class));
         } catch (RuntimeException unavailable) {
+            app.note("穿戴通信待恢复", "系统未能启动通信，请检查附近设备权限后重新打开 App", true);
             toast("系统未能启动手环通信");
         }
     }

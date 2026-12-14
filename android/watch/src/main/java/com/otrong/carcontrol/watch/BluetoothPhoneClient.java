@@ -21,6 +21,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.BooleanSupplier;
 
 final class BluetoothPhoneClient {
     static final UUID SERVICE_UUID = UUID.fromString("9e7c3e5a-4b1d-4d6e-9f2a-8c3b1a7e5d01");
@@ -40,19 +41,24 @@ final class BluetoothPhoneClient {
 
     private volatile boolean active;
     private volatile int generation;
+    private volatile int sendGeneration;
     private volatile BluetoothSocket activeSocket;
     private volatile ExecutorService writer;
     private volatile String preferredAddress = "";
+    private static final String LAST_PHONE = "lastSuccessfulPhone";
+    private volatile String lastSuccessfulAddress;
 
     BluetoothPhoneClient(Context context, Handler main, Listener listener) {
         this.context = context;
         this.main = main;
         this.listener = listener;
+        lastSuccessfulAddress = context.getSharedPreferences("watch_connection", Context.MODE_PRIVATE).getString(LAST_PHONE, "");
     }
 
     boolean hasPermission() {
         return Build.VERSION.SDK_INT < 31
-                || context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED;
+                || context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+                && context.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED;
     }
 
     void setPreferredAddress(String address) {
@@ -78,13 +84,15 @@ final class BluetoothPhoneClient {
             String name = device.getName();
             list.add(new PairedDevice(device.getAddress(), name == null || name.isEmpty() ? device.getAddress() : name, phone));
         }
-        list.sort((a, b) -> {
-            boolean aPreferred = a.address().equals(preferredAddress);
-            boolean bPreferred = b.address().equals(preferredAddress);
-            if (aPreferred != bPreferred) return aPreferred ? -1 : 1;
-            if (a.phoneLikely() != b.phoneLikely()) return a.phoneLikely() ? -1 : 1;
-            return a.name().compareToIgnoreCase(b.name());
-        });
+        return orderedDevices(list, "");
+    }
+
+    private List<PairedDevice> orderedDevices(List<PairedDevice> list, String manual) {
+        List<PhoneCandidates.Device> paired = new ArrayList<>();
+        for (PairedDevice d : list) paired.add(new PhoneCandidates.Device(d.address(), d.name(), d.phoneLikely()));
+        List<PhoneCandidates.Device> ordered = PhoneCandidates.order(paired, manual, lastSuccessfulAddress);
+        list.clear();
+        for (PhoneCandidates.Device d : ordered) list.add(new PairedDevice(d.address(), d.name(), d.phoneLikely()));
         return list;
     }
 
@@ -121,8 +129,11 @@ final class BluetoothPhoneClient {
         }
     }
 
-    void send(String text, Runnable onFail) {
+    void cancelQueuedRequests() { sendGeneration++; }
+
+    void send(String text, Runnable onFail, BooleanSupplier allowed) {
         int requestGeneration = generation;
+        int requestSendGeneration = sendGeneration;
         ExecutorService currentWriter = writer;
         BluetoothSocket socket = activeSocket;
         if (!active || socket == null || currentWriter == null) {
@@ -131,6 +142,7 @@ final class BluetoothPhoneClient {
         }
         try {
             currentWriter.execute(() -> {
+                if (!active || generation != requestGeneration || !WatchRecovery.canSend(allowed.getAsBoolean(), requestSendGeneration, sendGeneration)) return;
                 try {
                     OutputStream out = socket.getOutputStream();
                     WatchFraming.writeFrame(out, text);
@@ -152,7 +164,7 @@ final class BluetoothPhoneClient {
     private void connectAndRead(BluetoothAdapter adapter, int requestGeneration) {
         List<PairedDevice> candidates;
         try {
-            candidates = bondedDevices();
+            candidates = orderedDevices(bondedDevices(), preferredAddress);
         } catch (SecurityException revoked) {
             candidates = List.of();
         }
@@ -169,7 +181,6 @@ final class BluetoothPhoneClient {
         String connectedName = "";
         for (PairedDevice candidate : candidates) {
             if (!active || generation != requestGeneration) return;
-            if (!preferredAddress.isEmpty() && !candidate.address().equals(preferredAddress)) continue;
             BluetoothSocket socket = null;
             try {
                 BluetoothDevice device = adapter.getRemoteDevice(candidate.address());
@@ -181,9 +192,13 @@ final class BluetoothPhoneClient {
                     }
                     activeSocket = socket;
                 }
+                adapter.cancelDiscovery();
                 socket.connect();
                 connected = socket;
                 connectedName = candidate.name();
+                lastSuccessfulAddress = candidate.address();
+                context.getSharedPreferences("watch_connection", Context.MODE_PRIVATE).edit()
+                        .putString(LAST_PHONE, lastSuccessfulAddress).apply();
                 break;
             } catch (IOException | SecurityException failed) {
                 closeQuietly(socket);

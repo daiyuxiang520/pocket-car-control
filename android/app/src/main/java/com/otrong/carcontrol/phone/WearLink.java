@@ -243,6 +243,7 @@ final class WearLink {
                                 boolean bluetoothConnected, boolean preferBluetoothWatch) {
         String x = xiaomiStatus == null ? "" : xiaomiStatus;
         String b = bluetoothStatus == null ? "" : bluetoothStatus;
+        if (b.startsWith("蓝牙直连不可用：")) return b + (x.isEmpty() || x.equals("通信服务未启动") ? "" : "；" + x);
         if (bluetoothConnected && !b.isEmpty()) {
             if (x.equals("已收到手环消息")) return "已收到穿戴设备消息";
             if (!x.startsWith("手环已连接，等待打开")) return b;

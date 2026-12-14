@@ -42,8 +42,9 @@ public final class BandService extends Service {
                 .build();
         try {
             startForeground(NOTIFICATION_ID, notice);
-        } catch (SecurityException denied) {
-            app.note("穿戴通信未启动", "请检查系统「附近设备」权限", true);
+        } catch (RuntimeException denied) {
+            app.note("穿戴通信待恢复", denied instanceof SecurityException
+                    ? "请检查系统「附近设备」权限" : "系统限制后台启动，请打开 App 恢复通信", true);
             stopSelf();
             return START_NOT_STICKY;
         }

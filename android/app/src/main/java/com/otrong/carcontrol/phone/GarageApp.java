@@ -591,6 +591,20 @@ public final class GarageApp extends Application {
         if (visible) tryResumeKeyMonitoring();
     }
 
+    void tryResumeWearCommunication() {
+        boolean permission = Build.VERSION.SDK_INT < 31 || checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT)
+                == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        if (!SppRecovery.resumeService(wearServiceEnabled(), serviceRunning, permission)) {
+            if (wearServiceEnabled() && !permission) note("穿戴通信待恢复", "请允许附近设备权限后打开 App", true);
+            return;
+        }
+        try {
+            startForegroundService(new android.content.Intent(this, BandService.class));
+        } catch (RuntimeException restricted) {
+            note("穿戴通信待恢复", "系统限制后台启动，请打开 App 恢复通信", true);
+        }
+    }
+
     boolean wearServiceEnabled() { return modules.wearEnabled(); }
 
     void setWearServiceEnabled(boolean enabled) { modules.setWearEnabled(enabled); }
