@@ -191,7 +191,7 @@ public final class WatchActivity extends Activity implements BluetoothPhoneClien
     private int controlColumns;
     private boolean narrowScreen;
 
-    private boolean visible;
+    private volatile boolean visible;
     private boolean roundScreen;
     private WatchProtocol.WatchScale uiScale;
     private boolean settingsOpen;
@@ -249,6 +249,11 @@ public final class WatchActivity extends Activity implements BluetoothPhoneClien
     private JSONObject blockedControls = new JSONObject();
     private List<String> features;
     private PendingRequest pending;
+    private final WatchRecovery recovery = new WatchRecovery();
+    private long stoppedAt = -1;
+    private final Runnable releaseSessionTask = () -> {
+        if (!visible) stopSession();
+    };
     private int sequence;
     private int reconnectAttempt;
     private boolean reconnectScheduled;
@@ -302,6 +307,9 @@ public final class WatchActivity extends Activity implements BluetoothPhoneClien
 
     @Override protected void onStart() {
         super.onStart();
+        main.removeCallbacks(releaseSessionTask);
+        if (stoppedAt >= 0 && !WatchRecovery.withinGrace(stoppedAt, android.os.SystemClock.elapsedRealtime())) stopSession();
+        stoppedAt = -1;
         visible = true;
         themeClock.start();
         if (!vehicleReady && compatibilityNotice.isEmpty()) waitForVehicle(STARTUP_WAIT_MS);
@@ -320,12 +328,16 @@ public final class WatchActivity extends Activity implements BluetoothPhoneClien
         visible = false;
         themeClock.stop();
         main.removeCallbacks(startupTimeoutTask);
-        stopSession();
+        stoppedAt = android.os.SystemClock.elapsedRealtime();
+        suspendSession();
+        main.postDelayed(releaseSessionTask, WatchRecovery.GRACE_MS + 1);
         startupLogo.clearAnimation();
         super.onStop();
     }
 
     @Override protected void onDestroy() {
+        main.removeCallbacks(releaseSessionTask);
+        stopSession();
         unregisterBackInvokedCallback();
         super.onDestroy();
     }
@@ -458,8 +470,8 @@ public final class WatchActivity extends Activity implements BluetoothPhoneClien
         if (!visible) return;
         cancelReconnect();
         if (Build.VERSION.SDK_INT >= 31
-                && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT}, BT_PERMISSION_REQUEST);
+                && !client.hasPermission()) {
+            requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN}, BT_PERMISSION_REQUEST);
             modeLabel = "待授权";
             renderMeta();
             return;
@@ -468,12 +480,13 @@ public final class WatchActivity extends Activity implements BluetoothPhoneClien
             modeLabel = "连接中";
             renderMeta();
             client.connect();
-        } else if (handshakeComplete) {
+        } else {
             syncStatus();
         }
     }
 
-    private void stopSession() {
+    private void suspendSession() {
+        client.cancelQueuedRequests();
         main.removeCallbacks(pollTask);
         cancelReconnect();
         clearToast();
@@ -481,11 +494,16 @@ public final class WatchActivity extends Activity implements BluetoothPhoneClien
         main.removeCallbacks(confirmTimeoutTask);
         main.removeCallbacks(secondPulseTask);
         clearConfirmationState();
-        interruptedExecution = pending != null && "execute".equals(pending.type());
+        interruptedExecution |= pending != null && "execute".equals(pending.type());
         pending = null;
         resetImageSync();
         handshakeComplete = false;
         linked = false;
+        recovery.statusReceived();
+    }
+
+    private void stopSession() {
+        suspendSession();
         client.disconnect(null);
     }
 
@@ -493,7 +511,7 @@ public final class WatchActivity extends Activity implements BluetoothPhoneClien
         if (!visible) return;
         cancelReconnect();
         connectionError = "";
-        recordEvent("bt_connected", null, deviceName);
+        recordEvent("bt_connected", null, "SPP");
         handshakeComplete = false;
         sendRequest("hello", null, null, null);
     }
@@ -654,7 +672,7 @@ public final class WatchActivity extends Activity implements BluetoothPhoneClien
                 } else if (assetRequest(type)) {
                     failAssetSync(type);
                 } else disconnect("发送失败，请检查蓝牙连接", "send_failed", req);
-            });
+            }, () -> visible);
         } catch (JSONException invalid) {
             clearPending();
         }
@@ -670,6 +688,11 @@ public final class WatchActivity extends Activity implements BluetoothPhoneClien
             retryThemeChunk();
         } else if (assetRequest(req.type())) {
             failAssetSync(req.type());
+        } else if (recovery.retryTimeout(req.type())) {
+            clearPending();
+            modeLabel = "同步中";
+            renderMeta();
+            syncStatus();
         } else {
             disconnect("手机回复超时，请检查连接", "timeout", req);
         }
@@ -820,6 +843,7 @@ public final class WatchActivity extends Activity implements BluetoothPhoneClien
         receiveTheme(reply);
         boolean firstReply = !linked || !mode.equals(replyMode);
         clearPending();
+        if ("status".equals(request.type())) recovery.statusReceived();
         linked = true;
         hasReply = true;
         mode = replyMode;
@@ -1042,11 +1066,11 @@ public final class WatchActivity extends Activity implements BluetoothPhoneClien
         clearConfirmationState();
         if (!token.isEmpty()) {
             showToast("已取消操作");
-            if (linked && client.isConnected() && supportsRequest("cancel")) {
+            if (visible && linked && client.isConnected() && supportsRequest("cancel")) {
                 try {
                     String id = Long.toString(System.currentTimeMillis(), 36) + "_" + Long.toString(++sequence, 36);
                     String payload = WatchProtocol.buildRequest(id, "cancel", null, token, null, BuildConfig.VERSION_NAME).toString();
-                    client.send(payload, () -> {});
+                    client.send(payload, () -> {}, () -> visible);
                 } catch (JSONException ignored) {
                 }
             }
@@ -1064,6 +1088,7 @@ public final class WatchActivity extends Activity implements BluetoothPhoneClien
     }
 
     private void disconnect(String message, String reason, PendingRequest request) {
+        recovery.statusReceived();
         boolean waitingForControl = pending != null && "execute".equals(pending.type());
         boolean controlInterrupted = !confirmTitle.isEmpty()
                 || (request != null && ("prepare".equals(request.type()) || "execute".equals(request.type()) || "cancel".equals(request.type())));
@@ -1652,7 +1677,7 @@ public final class WatchActivity extends Activity implements BluetoothPhoneClien
         if (!linked && !updatedLabel.equals("等待车况") && !updatedLabel.startsWith("上次 ")) {
             readingTime = "上次 " + updatedLabel;
         }
-        String refreshText = phoneConfirmation ? "请在手机确认"
+        String refreshText = recovery.syncing() ? "同步中…" : phoneConfirmation ? "请在手机确认"
                 : controlPending ? "同步中…"
                 : pending != null && !"hello".equals(pending.type()) && !"status".equals(pending.type()) && !"car_image".equals(pending.type())
                 && !"control_icon".equals(pending.type()) ? "请稍候…"
