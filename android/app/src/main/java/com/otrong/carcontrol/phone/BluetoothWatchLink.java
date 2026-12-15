@@ -39,6 +39,8 @@ final class BluetoothWatchLink implements WearTransport {
     private final Receiver receiver;
     private final Consumer<String> onDisconnect;
     private final Runnable onChange;
+    private final DiagnosticSink diagnostics;
+    private final Runnable healthCheck = this::checkHealth;
     private final Map<String, ClientSession> sessions = new HashMap<>();
     private final Object bluetoothState = new Object();
     private final BroadcastReceiver stateReceiver = new BroadcastReceiver() {
@@ -56,12 +58,13 @@ final class BluetoothWatchLink implements WearTransport {
     private String status = "";
 
     BluetoothWatchLink(Context context, Handler main, Receiver receiver,
-                       Consumer<String> onDisconnect, Runnable onChange) {
+                       Consumer<String> onDisconnect, Runnable onChange, DiagnosticSink diagnostics) {
         this.context = context;
         this.main = main;
         this.receiver = receiver;
         this.onDisconnect = onDisconnect;
         this.onChange = onChange;
+        this.diagnostics = diagnostics;
     }
 
     @Override public String status() {
@@ -99,20 +102,64 @@ final class BluetoothWatchLink implements WearTransport {
     @Override public void connect() {
         if (active) return;
         BluetoothAdapter adapter = adapter();
-        if (adapter == null || !hasBluetoothPermission()) return;
         IntentFilter filter = new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED);
         if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(stateReceiver, filter, Context.RECEIVER_EXPORTED);
         else context.registerReceiver(stateReceiver, filter);
         active = true;
         int currentGeneration = ++generation;
+        startListener(adapter, currentGeneration);
+        checkHealth();
+    }
+
+    private void startListener(BluetoothAdapter adapter, int currentGeneration) {
         acceptThread = new Thread(() -> acceptLoop(adapter, currentGeneration), "GalaxyWatchAccept");
         acceptThread.setDaemon(true);
         acceptThread.start();
     }
 
+    private void checkHealth() {
+        if (!active) return;
+        Availability availability = probe();
+        SppRecovery.Decision decision = SppRecovery.decide(active,
+                availability != Availability.MISSING_PERMISSION, availability == Availability.READY,
+                acceptThread != null && acceptThread.isAlive());
+        if (decision == SppRecovery.Decision.WAIT_PERMISSION || decision == SppRecovery.Decision.WAIT_BLUETOOTH) {
+            closeQuietly(serverSocket);
+            listenerUnavailable(generation, decision == SppRecovery.Decision.WAIT_PERMISSION
+                    ? "请允许附近设备权限" : "请开启手机蓝牙", decision == SppRecovery.Decision.WAIT_PERMISSION
+                    ? "permission_revoked" : "bluetooth_unavailable");
+        } else if (decision == SppRecovery.Decision.RESTART) {
+            listenerUnavailable(generation, "监听线程退出，正在恢复", "listener_failed");
+            startListener(adapter(), generation);
+        }
+        main.postDelayed(healthCheck, 3_000);
+    }
+
+    private void listenerUnavailable(int requestGeneration, String reason, String code) {
+        main.post(() -> {
+            if (!active || generation != requestGeneration) return;
+            String value = "蓝牙直连不可用：" + reason;
+            if (!value.equals(status)) logReason(code);
+            for (ClientSession session : List.copyOf(sessions.values())) {
+                session.close();
+                sessions.remove(session.node);
+                onDisconnect.accept(session.node);
+            }
+            setStatus(value);
+        });
+    }
+
+    private void logReason(String code) {
+        // Fixed codes only: no node, address, device name or platform exception text.
+        Log.i(TAG, "SPP: " + code);
+        diagnostics.log("蓝牙直连", code, !"service_stop".equals(code));
+    }
+
     @Override public void close() {
         if (!active) return;
+        logReason("service_stop");
         active = false;
+        main.removeCallbacks(healthCheck);
         generation++;
         context.unregisterReceiver(stateReceiver);
         closeQuietly(serverSocket);
@@ -123,6 +170,7 @@ final class BluetoothWatchLink implements WearTransport {
         }
         for (ClientSession session : sessions.values()) {
             session.close();
+            onDisconnect.accept(session.node);
         }
         sessions.clear();
         setStatus("");
@@ -150,19 +198,27 @@ final class BluetoothWatchLink implements WearTransport {
                 if (!awaitBluetooth(adapter, requestGeneration)) return;
                 listener = adapter.listenUsingRfcommWithServiceRecord(SERVICE_NAME, SERVICE_UUID);
                 serverSocket = listener;
-                Log.d(TAG, "Watch RFCOMM listener ready");
+                main.post(() -> {
+                    if (active && generation == requestGeneration && sessions.isEmpty()) setStatus("等待手表连接（蓝牙直连）");
+                });
                 while (active && generation == requestGeneration) {
                     BluetoothSocket socket = listener.accept();
-                    handleAcceptedSocket(socket, requestGeneration);
+                    try {
+                        handleAcceptedSocket(socket, requestGeneration);
+                    } catch (SecurityException denied) {
+                        closeQuietly(socket);
+                        throw denied;
+                    }
                 }
             } catch (InterruptedException stopped) {
                 Thread.currentThread().interrupt();
                 return;
             } catch (SecurityException denied) {
-                Log.w(TAG, "Bluetooth permission denied while listening for watch", denied);
-                return;
+                listenerUnavailable(requestGeneration, "权限已收回，请允许附近设备", "permission_revoked");
+                sleepQuietly(1_500);
             } catch (IOException io) {
                 if (active && generation == requestGeneration) {
+                    listenerUnavailable(requestGeneration, "监听失效，正在重试", "listener_failed");
                     sleepQuietly(1_500);
                 }
             } finally {
@@ -175,9 +231,12 @@ final class BluetoothWatchLink implements WearTransport {
     @SuppressLint("MissingPermission")
     private boolean awaitBluetooth(BluetoothAdapter adapter, int requestGeneration) throws InterruptedException {
         synchronized (bluetoothState) {
-            while (active && generation == requestGeneration && hasBluetoothPermission()) {
-                if (adapter.isEnabled()) return true;
-                bluetoothState.wait();
+            while (active && generation == requestGeneration) {
+                boolean permission = hasBluetoothPermission();
+                if (permission && adapter != null && adapter.isEnabled()) return true;
+                listenerUnavailable(requestGeneration, permission ? "请开启手机蓝牙" : "请允许附近设备权限",
+                        permission ? "bluetooth_unavailable" : "permission_revoked");
+                bluetoothState.wait(1_500);
             }
         }
         return false;
@@ -225,11 +284,12 @@ final class BluetoothWatchLink implements WearTransport {
         main.post(() -> {
             if (generation != requestGeneration || !sessions.remove(node, session)) return;
             onDisconnect.accept(node);
-            setStatus(sessions.isEmpty() ? "" : "手表已连接（蓝牙直连）");
+            setStatus(sessions.isEmpty() ? "等待手表重连（蓝牙直连）" : "手表已连接（蓝牙直连）");
         });
     }
 
     private void setStatus(String value) {
+        if (value.equals(status)) return;
         status = value;
         onChange.run();
     }
@@ -266,7 +326,7 @@ final class BluetoothWatchLink implements WearTransport {
         }
 
         void start() {
-            Thread reader = new Thread(this::readLoop, "GalaxyWatchRead-" + node);
+            Thread reader = new Thread(this::readLoop, "GalaxyWatchRead");
             reader.setDaemon(true);
             reader.start();
         }
@@ -285,8 +345,8 @@ final class BluetoothWatchLink implements WearTransport {
                     try {
                         OutputStream output = socket.getOutputStream();
                         WatchFraming.writeFrame(output, text);
-                    } catch (IOException failed) {
-                        close();
+                    } catch (IOException | SecurityException failed) {
+                        closeWithReason("write_failed");
                         removeSession(node, this, requestGeneration);
                         main.post(() -> onFailure.accept("bt_write_failed"));
                     }
@@ -297,6 +357,7 @@ final class BluetoothWatchLink implements WearTransport {
         }
 
         private void readLoop() {
+            String reason = "peer_closed";
             try {
                 InputStream input = socket.getInputStream();
                 while (!closed && active && generation == requestGeneration) {
@@ -308,14 +369,21 @@ final class BluetoothWatchLink implements WearTransport {
                         receiver.onMessage(node, frame);
                     });
                 }
-            } catch (IOException ignored) {
+            } catch (IOException | SecurityException ignored) {
+                reason = "read_failed";
             } finally {
-                close();
+                closeWithReason(reason);
                 removeSession(node, this, requestGeneration);
             }
         }
 
-        void close() {
+        synchronized void closeWithReason(String reason) {
+            if (closed) return;
+            main.post(() -> logReason(reason));
+            close();
+        }
+
+        synchronized void close() {
             if (closed) return;
             closed = true;
             closeQuietly(socket);

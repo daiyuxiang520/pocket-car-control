@@ -20,6 +20,7 @@ public final class KeyMonitorRestartReceiver extends BroadcastReceiver {
                 || BluetoothAdapter.ACTION_STATE_CHANGED.equals(action)) {
             GarageApp app = (GarageApp) context.getApplicationContext();
             app.tryResumeKeyMonitoring();
+            app.tryResumeWearCommunication();
             MiHomeNotificationListener.recoverIfNeeded(app);
         }
     }
