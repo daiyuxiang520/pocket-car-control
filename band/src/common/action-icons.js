@@ -11,5 +11,9 @@ export function actionIcon(action, direction, lynkLabel) {
     const glyph = Object.prototype.hasOwnProperty.call(LYNK_ICONS, lynkLabel) ? LYNK_ICONS[lynkLabel] : 'settings'
     return '/common/images/' + glyph + '.png'
   }
+  if (action.indexOf('li_') === 0) {
+    const glyph = { li_remote: 'lynk-engine', li_frunk: 'trunk', li_wheel: 'heat' }[action] || 'window_open'
+    return '/common/images/' + glyph + '.png'
+  }
   return '/common/images/' + action + '.png'
 }

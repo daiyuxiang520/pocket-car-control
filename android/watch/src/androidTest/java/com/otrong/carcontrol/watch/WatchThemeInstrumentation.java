@@ -110,11 +110,12 @@ public final class WatchThemeInstrumentation extends Instrumentation {
                 handler.setAccessible(true);
                 handler.invoke(activity, request, reply);
                 var snapshot = new JSONObject((String) readField(activity, "storedSnapshot"));
+                var expected = reply.optBoolean("brandControls") ? List.of("li_remote") : List.of();
                 if (!snapshot.getString("brand").equals("LIXIANG") || !snapshot.getString("brandName").equals("理想汽车")
                         || snapshot.getInt("electricKm") != 123 || snapshot.getInt("fuelKm") != 456
-                        || snapshot.getInt("electricPercent") != 71 || !((List<?>) readField(activity, "available")).isEmpty()
-                        || !((List<?>) readField(activity, "mapped")).isEmpty()) throw new AssertionError(snapshot);
-                return "PASS installed Watch Activity received and cached read-only status from the phone reply";
+                        || snapshot.getInt("electricPercent") != 71 || !expected.equals(readField(activity, "available"))
+                        || !expected.equals(readField(activity, "mapped"))) throw new AssertionError(snapshot);
+                return "PASS installed Watch Activity received vehicle status and expected controls from the phone reply";
             } finally {
                 activity.finish();
             }

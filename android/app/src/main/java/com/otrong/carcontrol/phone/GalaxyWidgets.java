@@ -260,6 +260,9 @@ class GalaxyWidgets implements BrandAdapter {
         }
         wearCache.clear(id);
         addCard(id, info, new ArrayList<>());
+        // On first bind the system may have dropped the previously empty host.
+        // Register again now that createView has populated its widget ID list.
+        if (config.controls != null && listening) host.startListening();
         persist();
         onChange.accept(id);
         return true;
@@ -320,7 +323,7 @@ class GalaxyWidgets implements BrandAdapter {
 
     boolean showsSetup(Card card) {
         return cards.get(card.id) == card && (card.view.layout.equals(config.setupLayout)
-                || hasNormalLayout(card) && tree.showsZeekrGuest(card.view));
+                || hasNormalLayout(card) && tree.showsGuest(card.view));
     }
 
     boolean showsUnavailable(Card card) {
@@ -386,7 +389,7 @@ class GalaxyWidgets implements BrandAdapter {
 
     @Override public VehicleStatus read() {
         Card card = primary();
-        return card == null || config.readOnly() && !hasNormalLayout(card) ? VehicleStatus.EMPTY : card.latest;
+        return card == null || config.external() && (!hasNormalLayout(card) || !card.validReading) ? VehicleStatus.EMPTY : card.latest;
     }
 
     CarImage.Packaged carImage() {
@@ -472,8 +475,9 @@ class GalaxyWidgets implements BrandAdapter {
     }
 
     private boolean hasNormalLayout(Card card) {
-        return cards.get(card.id) == card && config.normalLayout.equals(card.view.layout)
-                && (!config.readOnly() || config.pack.matchesInstalled(context.getPackageManager()));
+        return cards.get(card.id) == card && (config.normalLayout.equals(card.view.layout)
+                || config.controls != null && config.controls.alternateLayout().equals(card.view.layout))
+                && (!config.external() || config.pack.matchesInstalled(context.getPackageManager()));
     }
 
     boolean canReadControlConfiguration(Card card) {
@@ -524,8 +528,9 @@ class GalaxyWidgets implements BrandAdapter {
         long readingAt = receivedAt > 0L ? receivedAt : System.currentTimeMillis();
         VehicleStatus update = normal ? tree.read(card.view, readingAt, ZoneId.systemDefault())
                 : VehicleStatus.EMPTY;
-        if (config.readOnly() && update.updatedAt() == 0) {
+        if (config.external() && update.updatedAt() == 0) {
             card.latest = VehicleStatus.EMPTY;
+            card.lastMapped = Map.of();
             card.validReading = false;
             wearCache.clear(card.id);
             return null;
@@ -534,6 +539,10 @@ class GalaxyWidgets implements BrandAdapter {
         String previousLockSignature = card.lockReadingSignature;
         card.validReading = update.updatedAt() != 0 && update.updatedAt() >= previousTime;
         if (!card.validReading) {
+            if (config.controls != null) {
+                wearCache.clear(card.id);
+                card.lastMapped = Map.of();
+            }
             card.plug.observe(null, SystemClock.elapsedRealtime());
             if (responding) retryLynkRefreshButton(card);
             return null;
@@ -568,6 +577,7 @@ class GalaxyWidgets implements BrandAdapter {
                     ? receivedAt : 0L);
             return new StatusPush(receivedAt, update.updatedAt());
         }
+        if (config.controls != null && update.updatedAt() <= refresh.previousTime) return null;
         if (refreshResponseConfirmed(refresh.previousTime, update.updatedAt(), refresh.sawLoading || lockStateFlipped)) {
             boolean passive = refresh.observedPassively;
             if (config == BrandConfig.GALAXY || config == BrandConfig.LYNKCO) {
@@ -630,7 +640,8 @@ class GalaxyWidgets implements BrandAdapter {
 
     @Override public Map<CarAction, Control> resolve() {
         Card card = primary();
-        if (config.readOnly() || card == null || !hasNormalLayout(card)) return Collections.emptyMap();
+        if (config.readOnly() || card == null || !hasNormalLayout(card)
+                || config.external() && !card.validReading) return Collections.emptyMap();
         if (config.slotMode == BrandConfig.SlotMode.CONFIGURABLE) {
             layoutForScan(card);
             return lynkControls(card, tree.lynkSlots(card.view, providerVersion()), true);
@@ -648,11 +659,12 @@ class GalaxyWidgets implements BrandAdapter {
         List<WidgetTree.Button> buttons = buttons(card);
         for (WidgetTree.Button button : buttons) {
             if (!button.role().isEmpty()) continue;
+            if (config.controls != null && button.match() == null) continue;
             Binding binding = card.binding(button);
             CarAction action = binding == null ? null : CarAction.fromId(binding.action());
             if (action == null || live.containsKey(action)) continue;
 
-            String title = action.label;
+            String title = config.controls == null ? action.label : button.label();
             String lockState = "";
             String blockedReason = "";
             ControlDirection direction = button.match() == null ? null : button.match().direction();
@@ -662,18 +674,24 @@ class GalaxyWidgets implements BrandAdapter {
                 direction = ControlDirection.forLockState(lockState);
                 if (direction == ControlDirection.UNLOCK) title = "解锁车门";
                 if (direction == ControlDirection.LOCK) title = "上锁车门";
+            } else if (config.controls != null && action == CarAction.TRUNK) {
+                if (direction == null) blockedReason = "请核对尾门状态";
+                else title = direction == ControlDirection.OPEN ? "开启尾门" : "关闭尾门";
+                direction = null; // Existing wear protocol carries trunk intent through the confirmation title.
             } else if (action.isWindow()) {
                 WindowControl.Decision decision = WindowControl.resolve(direction);
                 direction = decision.direction();
                 blockedReason = decision.blockedReason();
                 if (direction == ControlDirection.CLOSE) title = "关闭车窗";
+                else if (config.controls != null) title = "开启车窗";
             } else if (action.isSwitch()) {
-                if (direction == null) blockedReason = "请在手机核对" + action.label + "开关状态";
-                else title = (direction == ControlDirection.OPEN ? "开启" : "关闭") + action.label;
+                if (direction == null) blockedReason = "请在手机核对" + title + "开关状态";
+                else title = (direction == ControlDirection.OPEN ? "开启" : "关闭") + title;
             }
             Target target = target(card, button, title, lockState, direction, 0);
             boolean unknown = !blockedReason.isEmpty()
-                    && (action == CarAction.LOCK || action.isWindow() || action.isSwitch())
+                    && (action == CarAction.LOCK || action.isWindow() || action.isSwitch()
+                    || config.controls != null && action == CarAction.TRUNK)
                     && direction == null;
             live.put(action, new Control(target, blockedReason, unknown ? "unknown" : "", ""));
             liveSlots.put(button.slot(), action);
@@ -686,6 +704,7 @@ class GalaxyWidgets implements BrandAdapter {
             if (action != null) {
                 control = live.get(action);
             } else {
+                if (config.controls != null) continue;
                 action = card.lastMapped.get(slot);
                 if (action == null || live.containsKey(action) || !tree.slotVisible(card.view, slot)) continue;
                 control = tree.slotLoading(card.view, slot)
@@ -937,6 +956,19 @@ class GalaxyWidgets implements BrandAdapter {
             return Math.max(official, received);
         }
         return official;
+    }
+
+    String liVehicle() {
+        Card card = primary();
+        return card == null ? "" : tree.liVehicle(card.view);
+    }
+
+    boolean confirmLi(Target target) {
+        Card card = primary();
+        if (config.controls == null || card == null || card.id != target.cardId()
+                || !hasNormalLayout(card) || card.view.revision <= target.revision()) return false;
+        layoutForScan(card);
+        return tree.confirmLi(card.view, target, providerVersion());
     }
 
     boolean clickAuthorizedControl(CarAction action, Target authorized) {
@@ -1197,7 +1229,7 @@ class GalaxyWidgets implements BrandAdapter {
     }
 
     private AppWidgetProviderInfo provider() {
-        if (config.readOnly() && !config.pack.matchesInstalled(context.getPackageManager())) return null;
+        if (config.external() && !config.pack.matchesInstalled(context.getPackageManager())) return null;
         for (AppWidgetProviderInfo info : manager.getInstalledProvidersForPackage(packageName, Process.myUserHandle())) {
             if (providerName.equals(info.provider)) return info;
         }

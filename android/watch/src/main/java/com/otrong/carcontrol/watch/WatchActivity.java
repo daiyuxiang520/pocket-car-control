@@ -644,7 +644,9 @@ public final class WatchActivity extends Activity implements BluetoothPhoneClien
         pending = req;
         renderMeta();
 
-        long timeout = "hello".equals(type) ? HELLO_TIMEOUT_MS : "refresh".equals(type) ? 13_000 : 8_000;
+        boolean waitsForRefresh = "refresh".equals(type)
+                || ("prepare".equals(type) && brandControls && "LIXIANG".equals(brand));
+        long timeout = "hello".equals(type) ? HELLO_TIMEOUT_MS : waitsForRefresh ? 13_000 : 8_000;
         main.postDelayed(requestTimeoutTask, timeout);
         try {
             JSONObject request = "car_image".equals(type)
@@ -862,8 +864,9 @@ public final class WatchActivity extends Activity implements BluetoothPhoneClien
         List<String> replyMapped = reply.has("mapped")
                 ? WatchProtocol.knownActions(reply.optJSONArray("mapped"))
                 : new ArrayList<>(replyAvailable);
-        replyAvailable.removeIf(action -> "LYNKCO".equals(brand) != action.startsWith("lynk_"));
-        replyMapped.removeIf(action -> "LYNKCO".equals(brand) != action.startsWith("lynk_"));
+        brandControls = reply.optBoolean("brandControls");
+        replyAvailable.removeIf(this::unsupportedBrandAction);
+        replyMapped.removeIf(this::unsupportedBrandAction);
         if (replyMapped.size() > WatchProtocol.HOME_ACTIONS) {
             replyMapped = new ArrayList<>(replyMapped.subList(0, WatchProtocol.HOME_ACTIONS));
         }
@@ -1472,7 +1475,13 @@ public final class WatchActivity extends Activity implements BluetoothPhoneClien
         }
     }
 
+    private boolean brandControls;
     private String externalBrandName = "";
+
+    private boolean unsupportedBrandAction(String action) {
+        if (action.startsWith("li_")) return !brandControls || !"LIXIANG".equals(brand);
+        return "LYNKCO".equals(brand) != action.startsWith("lynk_");
+    }
 
     private boolean externalBrand() {
         return !List.of("GALAXY", "LYNKCO", "GEELY", "ZEEKR").contains(brand);
@@ -1746,7 +1755,7 @@ public final class WatchActivity extends Activity implements BluetoothPhoneClien
             return;
         }
         if (mapped.isEmpty()) {
-            targetEmpty.setText(externalBrand() ? "当前品牌仅支持读取车况"
+            targetEmpty.setText(externalBrand() && !brandControls ? "当前品牌仅支持读取车况"
                     : linked ? "请在手机配置" + brandName() + "卡片" : "连接手机后显示已映射车控");
             targetEmpty.setVisibility(View.VISIBLE);
             return;

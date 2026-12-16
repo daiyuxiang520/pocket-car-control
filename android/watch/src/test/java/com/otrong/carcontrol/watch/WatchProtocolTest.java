@@ -11,6 +11,13 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public final class WatchProtocolTest {
+    @Test public void liControlsRequireExplicitDirection() throws Exception {
+        for (String id : new String[]{"li_remote", "li_wheel", "li_frunk", "li_left", "li_right"}) {
+            assertTrue(WatchProtocol.needsDirection(id, true));
+            assertEquals("close", WatchProtocol.readControlDirections(new JSONObject().put(id, "close"), "").get(id));
+        }
+    }
+
     @Test public void pullRefreshRequiresAnUpwardGestureAndEnoughTravel() {
         assertEquals(0, VerticalPagerView.refreshStage(-85, 0, 8, 50));
         assertEquals(0, VerticalPagerView.refreshStage(60, 62, 8, 50));

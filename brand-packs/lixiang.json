@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "LIXIANG",
   "name": "理想汽车",
-  "version": 1,
+  "version": 2,
   "packageName": "com.chehejia.oc.m01",
   "provider": "com.chehejia.oc.m01.card.view.SimpleWidgetProvider",
   "officialVersion": 7020,
@@ -17,5 +17,166 @@
     "charge": "tv_widget_charge_desc",
     "motion": "widget_text",
     "time": "widget_update_time"
+  },
+  "controls": {
+    "profile": "li_auto",
+    "vehicleContainer": "ll_widget_car",
+    "alternateLayout": "widget_layout_vehicle_app_widget",
+    "refresh": "iv_widget_refresh",
+    "iconPrefix": "ic_widget_",
+    "prompt": "再次点击",
+    "slots": [
+      {
+        "container": "control_button1",
+        "icon": "control_button_icon1",
+        "label": "control_button_text1"
+      },
+      {
+        "container": "control_button2",
+        "icon": "control_button_icon2",
+        "label": "control_button_text2"
+      },
+      {
+        "container": "control_button3",
+        "icon": "control_button_icon3",
+        "label": "control_button_text3"
+      },
+      {
+        "container": "control_button4",
+        "icon": "control_button_icon4",
+        "label": "control_button_text4"
+      }
+    ],
+    "actions": [
+      {
+        "id": "lock",
+        "label": "车锁",
+        "unlock": [
+          "lock"
+        ],
+        "lock": [
+          "unlock"
+        ]
+      },
+      {
+        "id": "find",
+        "label": "寻车",
+        "tap": [
+          "control_search"
+        ]
+      },
+      {
+        "id": "climate",
+        "label": "空调",
+        "open": [
+          "ac"
+        ],
+        "close": [
+          "ac_open"
+        ]
+      },
+      {
+        "id": "trunk",
+        "label": "尾门",
+        "open": [
+          "tail",
+          "mxi_tail_off"
+        ],
+        "close": [
+          "tail_selected",
+          "mxi_tail_on"
+        ]
+      },
+      {
+        "id": "window_open",
+        "label": "车窗",
+        "open": [
+          "control_window_off"
+        ],
+        "close": [
+          "control_window_on"
+        ]
+      },
+      {
+        "id": "cool",
+        "label": "极速制冷",
+        "open": [
+          "control_fastcool_off"
+        ],
+        "close": [
+          "control_fastcool_on"
+        ]
+      },
+      {
+        "id": "heat",
+        "label": "极速制热",
+        "open": [
+          "control_fasthot_off"
+        ],
+        "close": [
+          "control_fasthot_on"
+        ]
+      },
+      {
+        "id": "defrost",
+        "label": "除雪除冰",
+        "open": [
+          "control_deicing_off"
+        ],
+        "close": [
+          "control_deicing_on"
+        ]
+      },
+      {
+        "id": "li_remote",
+        "label": "授权驾驶",
+        "open": [
+          "control_remote_off"
+        ],
+        "close": [
+          "control_remote_on"
+        ]
+      },
+      {
+        "id": "li_frunk",
+        "label": "前备厢",
+        "open": [
+          "control_frunk_off"
+        ],
+        "close": [
+          "control_frunk_on"
+        ]
+      },
+      {
+        "id": "li_left",
+        "label": "左侧滑门",
+        "open": [
+          "control_door_l_off"
+        ],
+        "close": [
+          "control_door_l_on"
+        ]
+      },
+      {
+        "id": "li_right",
+        "label": "右侧滑门",
+        "open": [
+          "control_door_r_off"
+        ],
+        "close": [
+          "control_door_r_on"
+        ]
+      },
+      {
+        "id": "li_wheel",
+        "label": "方向盘加热",
+        "open": [
+          "control_wheel_off"
+        ],
+        "close": [
+          "control_wheel_on"
+        ]
+      }
+    ]
   }
 }

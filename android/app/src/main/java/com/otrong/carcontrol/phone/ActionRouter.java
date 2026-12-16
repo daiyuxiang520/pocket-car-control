@@ -49,7 +49,7 @@ final class ActionRouter {
     }
 
     enum VoiceRoute { REJECTED, TEST, CONFIRMATION_PAGE, LEGACY_MI_HOME_CONTROL }
-    private enum LegacyEntry { MI_HOME, WEAR, PHONE_KEY, QUICK_ISLAND, QUICK_TILE, PROXIMITY, LYNK_PROXIMITY }
+    private enum LegacyEntry { MI_HOME, WEAR, PHONE_KEY, QUICK_ISLAND, QUICK_TILE, PROXIMITY, LYNK_PROXIMITY, PHONE_WIDGET }
 
     private record AuthorizedTarget(LegacyEntry entry, WearTransport.Session session, CarAction action,
                                     BrandAdapter.Target target, LynkConfirmation expected, String voiceTitle,
@@ -114,7 +114,49 @@ final class ActionRouter {
         legacyLynk = new LegacyLynkConfirmation(app);
     }
 
+    private record LiPending(WearTransport.Session session, String token, BrandAdapter.Target target,
+                             BooleanSupplier entryReady,
+                             LiAuto.Confirmation window, GalaxyWidgets.RefreshResult result) {}
+    private LiPending liPending;
+    private long liGeneration;
+
+    void disconnect(WearTransport.Session session) {
+        confirmations.disconnect(session);
+        if (liPending != null && session.equals(liPending.session())) finishLi(liPending, false);
+    }
+
+    void cancel(WearTransport.Session session, String token) {
+        confirmations.cancel(session, token);
+        if (liPending != null && session.equals(liPending.session()) && liPending.token().equals(token))
+            finishLi(liPending, false);
+    }
+
+    private void finishLi(LiPending pending, boolean prompt) {
+        if (liPending != pending) return;
+        liPending = null;
+        try {
+            if (app.brand.controls != null && app.isArmed()
+                    && pending.entryReady().getAsBoolean()
+                    && pending.window().consume(SystemClock.elapsedRealtime(), prompt)
+                    && app.widgets.confirmLi(pending.target())) {
+                pending.result().accept("dispatched", "已转交理想汽车，请核对车况");
+                return;
+            }
+        } catch (RuntimeException unavailable) {
+            pending.result().accept("unknown", "请在理想汽车 App 核对结果");
+            return;
+        }
+        pending.window().cancel();
+        pending.result().accept("blocked", "理想确认已取消、超时或卡片变化");
+    }
+
+    private void resetLi() {
+        liGeneration++;
+        if (liPending != null) finishLi(liPending, false);
+    }
+
     void revoke() {
+        resetLi();
         confirmations.clearWearable();
         confirmations.clearMiHome();
         confirmations.clearOppoPage();
@@ -127,6 +169,7 @@ final class ActionRouter {
     }
 
     void onBrandChanged() {
+        resetLi();
         for (PendingControl pending : inFlight.snapshot()) main.removeCallbacks(pending.timeout);
         inFlight.clear();
         receipts.clear();
@@ -142,6 +185,10 @@ final class ActionRouter {
             app.reportMiHomeControl(pending.title(), ControlStage.BLOCKED, "车控按钮已变化，确认已取消");
         }
         boolean confirming = app.widgets.hasOfficialConfirmation(id);
+        if (liPending != null && liPending.target().cardId() == id && confirming) {
+            finishLi(liPending, true);
+            return;
+        }
         if (handledConfirmation == id && !confirming) {
             handledConfirmation = AppWidgetManager.INVALID_APPWIDGET_ID;
         }
@@ -345,12 +392,92 @@ final class ActionRouter {
     }
 
     void prepare(WearTransport.Session session, BandMessage request) {
+        if (app.brand.controls == null) {
+            prepareCurrent(session, request);
+            return;
+        }
+        if (!legacyWear(session) || !app.link.isCurrent(session)) return;
+        if (!app.brand.id.equals(request.brand()) || request.action() == CarAction.LI_REMOTE && request.direction() == null) {
+            app.reply(session, request, "blocked", "请核对品牌和车控方向后重新选择");
+            return;
+        }
+        refreshLi(request.action(), control(request.action()), () -> app.hasService() && app.link.isCurrent(session),
+                target -> prepareCurrent(session, request), (state, note) -> app.reply(session, request, state, note));
+    }
+
+    private void refreshLi(CarAction action, BrandAdapter.Control before, BooleanSupplier entryReady,
+                           java.util.function.Consumer<BrandAdapter.Target> ready, GalaxyWidgets.RefreshResult result) {
+        if (!entryReady.getAsBoolean() || !app.isArmed() || liPending != null || controlPause() != ControlPause.NONE
+                || before == null || !before.ready() || before.target() == null) {
+            result.accept("blocked", "请核对理想小组件和车控授权");
+            return;
+        }
+        long generation = ++liGeneration;
+        confirmations.clearWearable();
+        var widgets = app.widgets;
+        var card = widgets.primary();
+        String vehicle = widgets.liVehicle();
+        long previousTime = widgets.read().updatedAt();
+        long started = SystemClock.elapsedRealtime();
+        widgets.refresh((state, note) -> {
+            var reading = widgets.read();
+            long age = System.currentTimeMillis() - reading.updatedAt();
+            if (generation != liGeneration || !entryReady.getAsBoolean() || !app.isArmed()
+                    || widgets != app.widgets || card != widgets.primary() || !"refreshed".equals(state)
+                    || reading.updatedAt() <= previousTime || age < 0 || age > 120000
+                    || SystemClock.elapsedRealtime() - started > 10000) {
+                result.accept("blocked", "理想车况未更新，请稍后重试");
+                return;
+            }
+            var after = control(action);
+            if (vehicle.isEmpty() || !vehicle.equals(widgets.liVehicle()) || after == null || !after.ready()
+                    || after.target() == null || !before.target().slot().equals(after.target().slot())
+                    || !before.target().title().equals(after.target().title())
+                    || before.target().direction() != after.target().direction()) {
+                result.accept("blocked", "理想按钮或方向已变化，请重新选择");
+                return;
+            }
+            ready.accept(after.target());
+        });
+    }
+
+    void confirmLiOnPhone(BrandConfig brand, CarAction action, BrandAdapter.Control selected,
+                          BooleanSupplier screenReady, GalaxyWidgets.RefreshResult result) {
+        if (app.brand != brand || brand.controls == null || !selected.equals(control(action))) {
+            result.accept("blocked", "车控按钮已变化，请重新选择");
+            return;
+        }
+        refreshLi(action, selected, screenReady,
+                target -> dispatchLi(new AuthorizedTarget(LegacyEntry.PHONE_WIDGET, null, action,
+                        target, null, null), "", screenReady, result), result);
+    }
+
+    private void dispatchLi(AuthorizedTarget authorized, String token, BooleanSupplier entryReady,
+                            GalaxyWidgets.RefreshResult result) {
+        long age = System.currentTimeMillis() - app.widgets.read().updatedAt();
+        if (!entryReady.getAsBoolean() || age < 0 || age > 120000) {
+            result.accept("blocked", "理想车况或确认已失效，请重新选择");
+            return;
+        }
+        long started = SystemClock.elapsedRealtime();
+        DispatchResult sent = dispatchControl(authorized);
+        if (!"dispatched".equals(sent.state()) || !LiAuto.twice(authorized.action())) {
+            result.accept(sent.state(), sent.note());
+            return;
+        }
+        LiPending pending = new LiPending(authorized.session(), token, authorized.target(),
+                entryReady, new LiAuto.Confirmation(started), result);
+        liPending = pending;
+        main.postDelayed(() -> finishLi(pending, false), 3000);
+    }
+
+    private void prepareCurrent(WearTransport.Session session, BandMessage request) {
         if (!legacyWear(session) || !app.link.isCurrent(session)) return;
         if (request.brand().isEmpty() && app.brand.recognizedIconsOnly()) {
             app.reply(session, request, "blocked", "请更新穿戴端后使用" + app.brand.name + "车控");
             return;
         }
-        if (!request.brand().isEmpty() && !app.brand.brand.name().equals(request.brand())) {
+        if (!request.brand().isEmpty() && !app.brand.id.equals(request.brand())) {
             app.reply(session, request, "blocked", "车辆品牌已切换，请核对车况后重新选择");
             return;
         }
@@ -376,7 +503,7 @@ final class ActionRouter {
         String token = confirmations.prepare(session, request.action(), target);
         LynkConfirmation known = lynkConfirmation(target);
         String title = known == null ? target.title() : "领克 · " + known.label;
-        boolean confirmationRequired = confirmations.confirmationSettings(request.action(), target).wearable();
+        boolean confirmationRequired = app.brand.controls != null || confirmations.confirmationSettings(request.action(), target).wearable();
         app.send(session, request.id(), () -> BandMessage.reply(request.id(), "confirm", title)
                 .put("token", token).put("action", request.action().id)
                 .put("confirmationRequired", confirmationRequired));
@@ -384,6 +511,11 @@ final class ActionRouter {
 
     void execute(WearTransport.Session session, BandMessage request) {
         if (!legacyWear(session) || !app.link.isCurrent(session)) return;
+        if (liPending != null) {
+            if (!liPending.token().equals(request.token()) || !session.equals(liPending.session()))
+                app.reply(session, request, "blocked", "正在等待理想汽车确认");
+            return;
+        }
         Receipt previous = receipts.get(receiptKey(session, request));
         if (previous != null) {
             if (previous.request().equals(request)) {
@@ -409,8 +541,13 @@ final class ActionRouter {
             return;
         }
         LynkConfirmation expected = lynkConfirmation(target);
-        DispatchResult result = dispatchControl(new AuthorizedTarget(LegacyEntry.WEAR, session, request.action(),
-                target, expected, null));
+        var authorized = new AuthorizedTarget(LegacyEntry.WEAR, session, request.action(), target, expected, null);
+        if (app.brand.controls != null) {
+            dispatchLi(authorized, request.token(), () -> app.hasService() && app.link.isCurrent(session),
+                    (state, note) -> receipt(session, request, state, note));
+            return;
+        }
+        DispatchResult result = dispatchControl(authorized);
         String note = result.note();
         if ("dispatched".equals(result.state())) {
             String command = target.title();
@@ -764,6 +901,9 @@ final class ActionRouter {
     }
 
     private DispatchResult dispatchControl(AuthorizedTarget authorized) {
+        if (app.brand.controls != null && authorized.entry() != LegacyEntry.WEAR
+                && authorized.entry() != LegacyEntry.PHONE_WIDGET)
+            return new DispatchResult("blocked", "请在手机或穿戴端确认理想操作");
         DispatchResult result = executeDispatchControl(authorized);
         recordDispatch(authorized.entry().name(), authorized.action().id, result.state(), result.note());
         return result;
@@ -795,6 +935,7 @@ final class ActionRouter {
         GalaxyProximity proximity = app.loadedCarKey();
         boolean sourceReady = switch (authorized.entry()) {
             case MI_HOME -> app.miHomeReady();
+            case PHONE_WIDGET -> app.brand.controls != null;
             case WEAR -> app.hasService() && app.link.isCurrent(authorized.session());
             case PHONE_KEY -> canUseGalaxyPhoneKey();
             case QUICK_ISLAND -> app.brand == BrandConfig.GALAXY && proximity != null && proximity.running()
@@ -863,7 +1004,9 @@ final class ActionRouter {
                 lastNonProximityLockDirection = resolved;
             }
         }
-        observeControl(dispatch, function, exclusive, true);
+        if (app.brand.controls == null || !LiAuto.twice(action)) {
+            observeControl(dispatch, function, exclusive, true);
+        }
         confirmations.clearWearable();
         confirmations.clearMiHome();
         String note = switch (authorized.entry()) {
@@ -1130,9 +1273,11 @@ final class ActionRouter {
     }
 
     private ControlPause controlPause(String function, boolean exclusive) {
+        if (liPending != null) return ControlPause.DISPATCH;
         GalaxyWidgets.Card card = app.widgets == null ? null : app.widgets.primary();
         if (card != null && app.widgets.hasOfficialConfirmation(card.id)) {
-            return card.id == handledConfirmation ? ControlPause.WIDGET_UPDATE : ControlPause.PHONE_CONFIRM;
+            return card.id == handledConfirmation || app.brand.controls != null
+                    ? ControlPause.WIDGET_UPDATE : ControlPause.PHONE_CONFIRM;
         }
         return switch (inFlight.block(function, exclusive)) {
             case NONE -> ControlPause.NONE;

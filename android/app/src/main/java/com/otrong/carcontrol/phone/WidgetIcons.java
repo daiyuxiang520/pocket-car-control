@@ -63,6 +63,12 @@ final class WidgetIcons {
 
     private List<Icon> load(Resources resources) {
         List<Icon> icons = new ArrayList<>();
+        if (config.controls != null) {
+            for (var entry : config.controls.icons().entrySet()) {
+                add(icons, resources, entry.getValue(), entry.getKey());
+            }
+            return icons;
+        }
         if (config == BrandConfig.ZEEKR) {
             add(icons, resources, new Match(CarAction.LOCK, WidgetTree.LOCKED), "lock");
             add(icons, resources, new Match(CarAction.LOCK, WidgetTree.UNLOCKED), "unlock");

@@ -110,8 +110,8 @@ final class WidgetTree {
     }
 
     VehicleStatus read(View root, long now, ZoneId zone) {
-        if (loading(root) || showsZeekrGuest(root)) return VehicleStatus.EMPTY;
-        if (config.readOnly()) return config.pack.read(name -> text(named(root, name)), name -> named(root, name) != null, now, zone,
+        if (loading(root) || showsGuest(root)) return VehicleStatus.EMPTY;
+        if (config.external()) return config.pack.read(name -> text(named(root, name)), name -> named(root, name) != null, now, zone,
                 android.text.format.DateFormat.is24HourFormat(root.getContext()));
         View mileage = named(root, config.mileage);
         View motion = motionView(named(root, config.alarm));
@@ -219,7 +219,7 @@ final class WidgetTree {
 
     List<Button> buttons(ViewGroup root, String providerVersion, boolean controlsReady, WidgetIcons icons) {
         List<Button> buttons = new ArrayList<>();
-        if (confirmationVisible(root) || showsZeekrGuest(root)) return buttons;
+        if (confirmationVisible(root) || showsGuest(root)) return buttons;
 
         View settings = config == BrandConfig.ZEEKR
                 ? unique(root, view -> (config.settings.equals(resource(view)) || "iv_widget_setting".equals(resource(view)))
@@ -253,6 +253,15 @@ final class WidgetTree {
                     || icon.getWidth() <= 0 || icon.getHeight() <= 0) continue;
             try {
                 WidgetIcons.Match match = icons.identify(image, providerVersion);
+                if (config.controls != null) {
+                    if (!clickable(slot, root)) continue;
+                    String label = liLabel(slot, slotName);
+                    match = LiAuto.match(config.controls.labels().get(label), label, match, text(named(root, config.motion)));
+                    String identity = liIdentity(root, providerVersion, slotName);
+                    buttons.add(new Button(slot, slotName, fingerprint(icon, identity), bounds(root, slot),
+                            label, "", match, null, icon));
+                    continue;
+                }
                 if (match != null && match.action() == CarAction.LOCK) lockIcons++;
                 View click = unique(slot, view -> clickable(view, root));
                 if (click == null) continue;
@@ -390,11 +399,46 @@ final class WidgetTree {
         return button.match() != null && button.match().action() == CarAction.LOCK;
     }
 
+    String liVehicle(View root) {
+        return text(named(root, config.mileageValue));
+    }
+
+    private String liLabel(View slot, String name) {
+        return text(named(slot, config.controls.slotLabels().get(name)));
+    }
+
+    private String liIdentity(View root, String version, String slot) {
+        StringBuilder others = new StringBuilder();
+        for (String name : config.slots) {
+            if (!name.equals(slot)) others.append('|').append(liLabel(named(root, name), name));
+        }
+        return version + "|" + slot + others + "|" + text(named(root, config.mileageValue))
+                + "|" + text(named(root, config.time)) + "|" + text(named(root, config.motion));
+    }
+
+    boolean liPrompt(View root, String slot) {
+        return config.controls.prompt().equals(liLabel(named(root, slot), slot));
+    }
+
+    boolean confirmLi(ViewGroup root, BrandAdapter.Target target, String version) {
+        View slot = named(root, target.slot());
+        View icon = named(slot, config.slot(target.slot()).icon());
+        return !showsGuest(root) && liPrompt(root, target.slot())
+                && config.slots.stream().filter(s -> liPrompt(root, s)).count() == 1
+                && icon != null && icon.getWidth() > 0 && icon.getHeight() > 0
+                && target.fingerprint().equals(fingerprint(icon, liIdentity(root, version, target.slot())))
+                && clickable(slot, root) && slot.performClick();
+    }
+
     boolean confirmationVisible(View root) {
+        if (config.controls != null) return config.slots.stream().anyMatch(s -> liPrompt(root, s));
         return named(root, config.confirm) != null;
     }
 
-    boolean showsZeekrGuest(View root) {
+    boolean showsGuest(View root) {
+        if (config.controls != null)
+            return !LiAuto.available(named(root, config.pack.login()) != null, named(root, config.mileage) != null,
+                    text(named(root, config.mileageValue)), text(named(root, config.motion)));
         return config == BrandConfig.ZEEKR
                 && (named(root, "fl_visitor") != null || named(root, config.mileage) == null);
     }

@@ -197,6 +197,9 @@ public final class MainActivity extends Activity {
     private Button addWidget;
     private Button liveControl;
     private Button phoneConfirmation;
+    private Button externalControl;
+    private Button externalRefresh;
+    private boolean externalControlBusy;
     private Switch voiceToggle;
     private AlertDialog officialDialog;
     private AlertDialog voiceConfirmationDialog;
@@ -321,7 +324,7 @@ public final class MainActivity extends Activity {
         } catch (PackageManager.NameNotFoundException unavailable) {
             // The official app may be missing or have been removed since the last load.
         }
-        if (brand.readOnly()) return getDrawable(android.R.drawable.sym_def_app_icon);
+        if (brand.external()) return getDrawable(android.R.drawable.sym_def_app_icon);
         return getDrawable(brand == BrandConfig.GEELY ? R.drawable.ic_brand_geely : R.drawable.ic_brand_galaxy);
     }
 
@@ -554,6 +557,15 @@ public final class MainActivity extends Activity {
         phoneConfirmation = button("处理银河官方确认".replace("银河", app.brand.name), this::showOfficialConfirmation);
         phoneConfirmation.setActivated(true);
         add(controlPanel, phoneConfirmation, 8);
+        externalControl = button("在手机控车", this::chooseExternalControl);
+        externalControl.setVisibility(View.GONE);
+        add(controlPanel, externalControl, 8);
+        externalRefresh = button("刷新车况", () -> app.actions.refresh((state, note) -> {
+            toast(note);
+            updateScreen();
+        }));
+        externalRefresh.setVisibility(View.GONE);
+        add(controlPanel, externalRefresh, 8);
         add(screen, controlPanel, 14);
 
         homeFeatures = column();
@@ -856,7 +868,7 @@ public final class MainActivity extends Activity {
         }
         boolean controlFeature = feature == HomeFeature.QUICK_TILES || feature == HomeFeature.VOICE;
         homeFeaturePanels.get(feature).setVisibility(showsHomeFeature(feature)
-                && !(app.brand.readOnly() && controlFeature) ? View.VISIBLE : View.GONE);
+                && !(app.brand.external() && controlFeature) ? View.VISIBLE : View.GONE);
     }
 
     private LinearLayout addSettingsGroup(LinearLayout parent, String label, int top) {
@@ -1192,8 +1204,8 @@ public final class MainActivity extends Activity {
         autoExitButton.setText("息屏自动退出 · " + (autoExit <= 0 ? "关闭" : autoExit + " 秒"));
         hapticsToggle.setChecked(app.wearableHaptics());
         GalaxyWidgets.Card card = app.widgets == null ? null : app.widgets.primary();
-        showWidget(app.brand.readOnly() ? null : card);
-        if (app.brand.readOnly()) {
+        showWidget(app.brand.external() ? null : card);
+        if (app.brand.external()) {
             setupPanel.setVisibility(card == null ? View.VISIBLE : View.GONE);
             readOnlyStatus.setVisibility(card == null ? View.GONE : View.VISIBLE);
             if (card != null) updateReadOnlyStatus();
@@ -1254,11 +1266,11 @@ public final class MainActivity extends Activity {
 
     private void updateVoiceControls() {
         voiceToggle.setChecked(app.voiceEnabled());
-        voiceToggle.setEnabled(!app.brand.readOnly());
-        voiceSetup.setEnabled(!app.needsBrandSelection() && !app.brand.readOnly());
+        voiceToggle.setEnabled(!app.brand.external());
+        voiceSetup.setEnabled(!app.needsBrandSelection() && !app.brand.external());
         updateMiHomeVoiceStatus();
         boolean oppoAvailable = ModuleRegistry.Voice.OPPO.isInstalled(this);
-        oppoTrial.setVisibility(oppoAvailable && !app.brand.readOnly() ? View.VISIBLE : View.GONE);
+        oppoTrial.setVisibility(oppoAvailable && !app.brand.external() ? View.VISIBLE : View.GONE);
         oppoTrial.setEnabled(!app.needsBrandSelection());
         oppoConfirmation.setVisibility(oppoAvailable && app.oppoEnabled() && app.actions.confirmations.pendingOppoPage() != null
                 ? View.VISIBLE : View.GONE);
@@ -1688,13 +1700,18 @@ public final class MainActivity extends Activity {
         lynkIconStatus.setVisibility(recognized.isEmpty() ? View.GONE : View.VISIBLE);
         if (!recognized.isEmpty()) lynkIconStatus.setText("自动识别 · " + String.join("、", recognized));
         String setupHint = "请刷新车况或在" + app.brand.appName + " App 核对小组件按钮";
-        String armedHint = "车控已授权 · 可用米家语音或穿戴端控车";
+        String armedHint = app.brand.controls == null ? "车控已授权 · 可用米家语音或穿戴端控车"
+                : "车控已授权 · 每次操作需在手机或穿戴端确认";
         boolean compactControl = armed
                 && app.actions.confirmations.pendingMiHome() == null
                 && app.actions.phoneConfirmationCard() == null;
         controlStatus.setVisibility(compactControl ? View.GONE : View.VISIBLE);
         controlStatus.setText(armed ? armedHint
                 : hasReady ? "车控未授权 · 点击下方允许后即可控车" : setupHint);
+        externalRefresh.setVisibility(app.brand.controls != null ? View.VISIBLE : View.GONE);
+        externalRefresh.setEnabled(!externalControlBusy && app.actions.controlPause() == ActionRouter.ControlPause.NONE);
+        externalControl.setVisibility(app.brand.controls != null && armed ? View.VISIBLE : View.GONE);
+        externalControl.setEnabled(hasReady && !externalControlBusy && app.actions.controlPause() == ActionRouter.ControlPause.NONE);
         liveControl.setText(armed ? "关闭车控" : "允许车控");
         liveControl.setActivated(!armed);
         liveControl.setEnabled(armed || hasReady);
@@ -1703,7 +1720,39 @@ public final class MainActivity extends Activity {
         phoneConfirmation.setVisibility(app.actions.phoneConfirmationCard() != null ? View.VISIBLE : View.GONE);
     }
 
+    private void chooseExternalControl() {
+        if (app.brand.controls == null || !app.isArmed() || externalControlBusy) return;
+        var brand = app.brand;
+        var controls = app.widgets.resolve().entrySet().stream().filter(entry -> entry.getValue().ready()).collect(java.util.stream.Collectors.toList());
+        if (controls.isEmpty()) return;
+        String vehicle = app.widgets.liVehicle();
+        var labels = controls.stream().map(entry -> entry.getValue().target().title()).toArray(String[]::new);
+        dialogs.builder().setTitle(brand.name).setItems(labels, (dialog, which) -> {
+            var selected = controls.get(which);
+            var target = selected.getValue().target();
+            dialogs.builder().setTitle(target.title()).setMessage("车辆 · " + vehicle)
+                    .setNegativeButton("取消", null)
+                    .setPositiveButton("确认", (confirm, button) -> {
+                        externalControlBusy = true;
+                        updateScreen();
+                        app.actions.confirmLiOnPhone(brand, selected.getKey(), selected.getValue(),
+                                () -> resumed && !isFinishing() && !isDestroyed() && vehicle.equals(app.widgets.liVehicle()),
+                                (state, note) -> {
+                                    externalControlBusy = false;
+                                    toast(note);
+                                    updateScreen();
+                                });
+                    }).show();
+        }).show();
+    }
+
     private void showControlConfirmationSettings() {
+        if (app.brand.controls != null) {
+            dialogs.builder().setTitle("理想汽车二次确认")
+                    .setMessage("每次操作都需确认，并刷新车况核对按钮和方向。车锁、车窗、尾门和授权驾驶还需官方卡片显示“再次点击”。")
+                    .setPositiveButton("知道了", null).show();
+            return;
+        }
         List<Map.Entry<CarAction, BrandAdapter.Control>> controls = new ArrayList<>(app.widgets.resolve().entrySet());
         controls.removeIf(entry -> entry.getValue().target() == null);
         if (controls.isEmpty()) return;
@@ -2692,7 +2741,8 @@ public final class MainActivity extends Activity {
         }
         dialogs.builder()
                 .setTitle("允许车控")
-                .setMessage("请确认当前卡片选中目标车辆，且映射按钮与" + app.brand.name + "小组件配置一致。穿戴和米家语音会按各动作的二次确认选项触发对应的官方按钮。"
+                .setMessage(app.brand.controls != null ? "请确认官方小组件选中目标车辆。手机和穿戴端每次操作都需要确认，授权驾驶可能启动车辆。"
+                        : "请确认当前卡片选中目标车辆，且映射按钮与" + app.brand.name + "小组件配置一致。穿戴和米家语音会按各动作的二次确认选项触发对应的官方按钮。"
                         + (app.brand == BrandConfig.LYNKCO ? "领克语音无需穿戴设备。切换车锁、车窗或后备箱会点击对应的官方按钮，由车主判断当前状态。与本次动作匹配的官方弹窗可由伴侣提交。" : "")
                         + "\n\n安全与免责提示：本工具为独立开源项目，与吉利汽车及小米无官方关联。远程控车存在通信与刷新延迟，车辆实际状态以" + app.brand.appName + " App 为准；"
                         + "请谨慎设置米家触发口令；如搭配穿戴设备使用，请开启锁屏密码，离车或非本人佩戴时及时关闭车控授权。")

@@ -229,6 +229,7 @@ public final class GarageApp extends Application {
         widgets.setListening(false);
         brand = selected;
         widgets = createWidgets();
+        if (brand.external()) widgets.restore();
         actions.onBrandChanged();
         loggedMissingCarImage = false;
         lastResult = "品牌已切换，请核对或重新绑定" + brand.name + "小组件" + (brand.readOnly() ? "" : "并重新授权");
@@ -248,7 +249,7 @@ public final class GarageApp extends Application {
     long phoneForegroundRevision() { return phoneForegroundRevision; }
     String lastResult() { return lastResult; }
     boolean voiceEnabled() { return voiceEnabled(ModuleRegistry.Voice.MI_HOME); }
-    boolean voiceEnabled(ModuleRegistry.Voice source) { return modules.voiceEnabled(source, brand); }
+    boolean voiceEnabled(ModuleRegistry.Voice source) { return !brand.external() && modules.voiceEnabled(source, brand); }
     boolean voiceListenerConnected() { return voiceListenerConnected; }
     String oppoTestResult() { return oppoTestResult; }
     String vehicleName() { return vehicleName; }
@@ -634,7 +635,7 @@ public final class GarageApp extends Application {
     void setWearServiceEnabled(boolean enabled) { modules.setWearEnabled(enabled); }
 
     private void onWearDisconnected(WearTransport.Session session) {
-        actions.confirmations.disconnect(session);
+        actions.disconnect(session);
         nodeThemeDay.remove(session);
         if (themeSync.disconnected(session)) {
             scheduleThemeSyncExpiry();
@@ -675,7 +676,7 @@ public final class GarageApp extends Application {
     boolean hasDeferredControlAuthorization() {
         return armedCardId != AppWidgetManager.INVALID_APPWIDGET_ID
                 && widgets != null && widgets.primary() == null
-                && brand.brand.name().equals(prefs.getString(ARMED_BRAND, ""))
+                && brand.id.equals(prefs.getString(ARMED_BRAND, ""))
                 && widgets.hasPersistedCard(armedCardId);
     }
 
@@ -697,7 +698,7 @@ public final class GarageApp extends Application {
     private void restoreControlAuthorization() {
         armedCardId = prefs.getInt(ARMED_CARD_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
         if (armedCardId == AppWidgetManager.INVALID_APPWIDGET_ID) return;
-        if (brand.brand.name().equals(prefs.getString(ARMED_BRAND, ""))) {
+        if (brand.id.equals(prefs.getString(ARMED_BRAND, ""))) {
             widgets.restore();
             if (isArmed() || hasDeferredControlAuthorization()) {
                 updateWidgetListening();
@@ -714,7 +715,7 @@ public final class GarageApp extends Application {
                 .anyMatch(BrandAdapter.Control::ready);
         if (ControlPolicy.canArm(card != null, hasReady)) {
             armedCardId = card.id;
-            prefs.edit().putInt(ARMED_CARD_ID, card.id).putString(ARMED_BRAND, brand.brand.name()).apply();
+            prefs.edit().putInt(ARMED_CARD_ID, card.id).putString(ARMED_BRAND, brand.id).apply();
             appendEvent("车控授权已开启", "当前" + brand.name + "中号卡片", false);
             updateWidgetListening();
             changed();
@@ -852,7 +853,7 @@ public final class GarageApp extends Application {
                     else if ("prepare".equals(request.type())) actions.prepare(session, request);
                     else actions.execute(session, request);
                 }
-                case "cancel" -> actions.confirmations.cancel(session, request.token());
+                case "cancel" -> actions.cancel(session, request.token());
                 case "car_image" -> sendCarImageChunk(session, request);
                 case "control_icon" -> sendControlIconChunk(session, request);
                 case BandMessage.THEME_ASSET_FEATURE -> sendThemeAssetChunk(session, request);
@@ -942,11 +943,12 @@ public final class GarageApp extends Application {
                 .put("theme", wearableThemeReply())
                 .put("brand", brand.id).put("brandName", brand.name).put("available", available).put("vehicle", widgets.read().json());
 
+        if (brand.external()) response.put("brandControls", !brand.readOnly());
         if (brand.readOnly()) return response.put("mapped", new JSONArray())
                 .put("controlNotice", "当前品牌仅支持读取车况");
         ActionRouter.ControlPause pause = actions.wearControlPause();
         String status = response.optString("status");
-        if (pause == ActionRouter.ControlPause.NONE && ("ready".equals(status) || "cached".equals(status))) {
+        if (!brand.external() && pause == ActionRouter.ControlPause.NONE && ("ready".equals(status) || "cached".equals(status))) {
             JSONObject saved = widgets.cachedWearReading("cached".equals(status));
             if (saved != null) return WearVehicleCache.apply(response, saved);
             if (widgets.wearRefreshTimedOut() && widgets.read().updatedAt() == 0) {

@@ -415,7 +415,7 @@ test('wearable motion dots distinguish parked, driving, charging, warning and un
 test('external brand receives read-only vehicle status', () => {
   const link = startLite()
   link.hello({ brand: 'LIXIANG', brandName: '理想汽车' })
-  const wire = process.env.POCKET_BRAND_PACK_WIRE
+  const wire = process.env.POCKET_BRAND_PACK_V1_WIRE
   link.reply(wire ? { ...JSON.parse(Buffer.from(wire, 'base64').toString('utf8')), id: link.sent.at(-1).data.id }
     : { brand: 'LIXIANG', brandName: '理想汽车', available: [], mapped: [],
     controlNotice: '当前品牌仅支持读取车况',
@@ -427,4 +427,29 @@ test('external brand receives read-only vehicle status', () => {
   assert.equal(link.page.electric, '123')
   assert.equal(link.page.fuel, '456')
   assert.equal(link.page.electricPercent, 71)
+})
+
+test('control-enabled Li Auto pack shows authorized driving with explicit direction', () => {
+  const link = startLite()
+  link.hello({ brand: 'LIXIANG', brandName: '理想汽车' })
+  const wire = process.env.POCKET_BRAND_PACK_WIRE
+  link.reply(wire ? { ...JSON.parse(Buffer.from(wire, 'base64').toString('utf8')), id: link.sent.at(-1).data.id }
+    : { brand: 'LIXIANG', brandName: '理想汽车', brandControls: true, available: ['li_remote'], mapped: ['li_remote'],
+      controlDirections: { li_remote: 'open' }, vehicle: { electricKm: 123, electricPercent: 71 } })
+  assert.equal(link.page.brand, 'LIXIANG')
+  assert.ok(link.page.available.includes('li_remote'))
+  assert.ok(link.page.mapped.includes('li_remote'))
+  assert.equal(link.page.controlDirections.li_remote, 'open')
+  link.page.select('li_remote')
+  const prepare = link.sent.at(-1).data
+  assert.equal(prepare.type, 'prepare')
+  assert.equal(prepare.brand, 'LIXIANG')
+  assert.equal(prepare.controlDirection, 'open')
+  const token = 'a'.repeat(36)
+  link.reply({ brand: 'LIXIANG', brandControls: true, available: ['li_remote'], mapped: ['li_remote'],
+    controlDirections: { li_remote: 'open' }, status: 'confirm', confirmationRequired: true,
+    action: 'li_remote', token, message: '授权驾驶' })
+  link.page.execute()
+  assert.equal(link.sent.at(-1).data.type, 'execute')
+  assert.equal(link.sent.at(-1).data.token, token)
 })

@@ -14,8 +14,9 @@ import java.util.regex.Pattern;
 record BrandPack(String id, String name, int version, String packageName, String provider,
                  long officialVersion, String certificate, String layout, String vehicleName,
                  String login, String electric, String battery, String fuel, String charge,
-                 String motion, String time) {
+                 String motion, String time, LiAuto.Profile controls) {
     private static final Pattern CLOCK = Pattern.compile("([0-9]{1,2}):([0-5][0-9])(?::([0-5][0-9]))?");
+    private static final Pattern DATED_SECONDS = Pattern.compile("(.* [0-9]{1,2}:[0-5][0-9]):([0-5][0-9])");
     private static final Pattern UNAVAILABLE = Pattern.compile("未登录|登录已?失效|未选择车辆|无可用车辆|暂无车辆|无车辆|未绑定|离线|升级中|OTA|不可用");
 
     static BrandPack parse(JSONObject value) throws JSONException {
@@ -31,14 +32,15 @@ record BrandPack(String id, String name, int version, String packageName, String
                 value.getLong("officialVersion"), field(value, "certificate", "[a-f0-9]{64}"), resource(value, "layout"),
                 resource(fields, "vehicleName"), resource(fields, "login"), resource(fields, "electric"),
                 resource(fields, "battery"), resource(fields, "fuel"), resource(fields, "charge"),
-                resource(fields, "motion"), resource(fields, "time"));
+                resource(fields, "motion"), resource(fields, "time"),
+                value.has("controls") ? LiAuto.Profile.parse(value.getJSONObject("controls"), value.getInt("version")) : null);
     }
 
-    private static String resource(JSONObject value, String key) throws JSONException {
+    static String resource(JSONObject value, String key) throws JSONException {
         return field(value, key, "[a-zA-Z_][a-zA-Z0-9_]{0,79}");
     }
 
-    private static String field(JSONObject value, String key, String pattern) throws JSONException {
+    static String field(JSONObject value, String key, String pattern) throws JSONException {
         String text = value.getString(key);
         if (!text.matches(pattern) || !text.equals(text.trim())) throw new JSONException("无效字段 " + key);
         return text;
@@ -87,6 +89,11 @@ record BrandPack(String id, String name, int version, String packageName, String
             }
             stamp = local.toLocalDate() + " " + hour + ":" + clock.group(2);
             if (clock.group(3) != null) seconds = Integer.parseInt(clock.group(3));
+        }
+        var datedSeconds = DATED_SECONDS.matcher(stamp);
+        if (datedSeconds.matches()) {
+            stamp = datedSeconds.group(1);
+            seconds = Integer.parseInt(datedSeconds.group(2));
         }
         String charging = text.apply(charge);
         String detail = status.isEmpty() ? charging : status + (charging.isEmpty() ? "" : " · " + charging);

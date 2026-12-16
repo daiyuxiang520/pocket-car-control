@@ -16,7 +16,9 @@ final class BrandConfig {
     final Brand brand;
     final String id;
     final BrandPack pack;
-    boolean readOnly() { return pack != null; }
+    final LiAuto.Profile controls;
+    boolean external() { return pack != null; }
+    boolean readOnly() { return external() && controls == null; }
     final String name;
     final String appName;
     final SlotMode slotMode;
@@ -55,6 +57,7 @@ final class BrandConfig {
     final String namespace;
     BrandConfig(BrandPack pack) {
         this.pack = pack;
+        controls = pack.controls();
         brand = Brand.EXTERNAL;
         id = pack.id();
         name = appName = pack.name();
@@ -65,18 +68,27 @@ final class BrandConfig {
         normalLayout = pack.layout();
         slotMode = SlotMode.DYNAMIC;
         heightDp = 150;
-        slotModels = List.of();
-        slots = energyBars = loading = refreshViews = List.of();
-        setupLayout = unavailableLayout = settings = refresh = confirm = accept = cancel = confirmTitle = null;
-        mileage = mileageValue = mileageUnit = electric = electricBar = oil = oilBar = alarm = motion = time = null;
-        energyValue = energyUnit = slotLoading = slotIcon = iconPrefix = null;
-        namespace = id + "_READ_ONLY";
+        slotModels = controls == null ? List.of() : controls.slots();
+        slots = Collections.unmodifiableList(slotModels.stream().map(Slot::container).collect(Collectors.toList()));
+        energyBars = loading = List.of();
+        refresh = controls == null ? null : controls.refresh();
+        refreshViews = refresh == null ? List.of() : List.of(refresh);
+        setupLayout = unavailableLayout = settings = confirm = accept = cancel = confirmTitle = null;
+        mileage = controls == null ? null : controls.vehicleContainer();
+        mileageValue = pack.vehicleName();
+        motion = pack.motion();
+        time = pack.time();
+        mileageUnit = electric = electricBar = oil = oilBar = alarm = null;
+        energyValue = energyUnit = slotLoading = slotIcon = null;
+        iconPrefix = controls == null ? null : controls.iconPrefix();
+        namespace = id + "_EXTERNAL";
     }
 
     private BrandConfig(Brand brand) {
         this.brand = brand;
         id = brand.name();
         pack = null;
+        controls = null;
         if (brand == Brand.ZEEKR) {
             name = "极氪";
             appName = name;
@@ -174,7 +186,7 @@ final class BrandConfig {
         iconPrefix = lynk ? null : geely ? "wg_" : "car_wg_funicon_";
         namespace = lynk ? "LYNKCO_V1" : geely ? "GEELY_V1" : GALAXY_NAMESPACE;
     }
-    boolean recognizedIconsOnly() { return this == GEELY || this == ZEEKR; }
+    boolean recognizedIconsOnly() { return controls != null || this == GEELY || this == ZEEKR; }
 
     Slot slot(String container) { return slotModels.stream().filter(slot -> slot.container().equals(container)).findFirst().orElse(null); }
     static List<BrandConfig> options() { return ModuleRegistry.BRAND_CONFIGS; }
