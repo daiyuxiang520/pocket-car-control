@@ -39,6 +39,7 @@ final class BrandPackSmoke {
             if (!new BrandPackStore(app).installed().contains(pack)) throw new AssertionError("Pack replaced");
         }
 
+        if (pack.owner() != null) return exerciseOwner(app, pack, card);
         if (pack.controls() == null) {
             var updateFile = new java.io.File(app.getFilesDir(), "lixiang-v2.brandpack");
             try (var update = Files.newInputStream(updateFile.toPath())) {
@@ -161,6 +162,67 @@ final class BrandPackSmoke {
         } finally {
             devices.remove(device);
         }
+        app.setVoiceEnabled(true);
+        app.setVoiceListenerConnected(true);
+        long now = System.currentTimeMillis();
+        String code = app.brand.namespace + ":LI_REMOTE";
+        var notice = new VoiceAdapter.Notice(MiHomeVoice.PACKAGE, "fixture-cancel", now, code, null, null);
+        if (!app.onVoiceNotification(notice)) throw new AssertionError("Mi Home notification rejected");
+        var pending = app.actions.confirmations.pendingMiHome();
+        if (pending == null || clicks[0] != 4) throw new AssertionError("Mi Home must wait for confirmation");
+        app.actions.respondToVoiceConfirmation(pending, false, () -> true);
+        app.actions.respondToVoiceConfirmation(pending, true, () -> true);
+        if (clicks[0] != 4 || app.actions.confirmations.pendingMiHome() != null)
+            throw new AssertionError("Cancelled Mi Home request remained executable");
+        var proposal = new MiHomeVoice().parse(app.brand, notice);
+        app.actions.onVoiceProposal(new VoiceIngress.Accepted("fixture-accept", proposal));
+        pending = app.actions.confirmations.pendingMiHome();
+        if (pending == null || !pending.title().contains("授权驾驶")) throw new AssertionError("Mi Home confirmation absent");
+        app.actions.respondToVoiceConfirmation(pending, true, () -> true);
+        publishRefresh.run();
+        if (clicks[0] != 5) throw new AssertionError("Mi Home failed to wait for the official prompt");
+        app.actions.onWidgetChange(card.id);
+        if (clicks[0] != 6) throw new AssertionError("Mi Home did not perform the second click");
+
+        app.setOppoEnabled(true);
+        var oppo = new OppoVoiceAdapter().parse(app.brand, new VoiceAdapter.Notice(OppoVoiceAdapter.PACKAGE,
+                "fixture-oppo", System.currentTimeMillis(), app.brand.namespace + ":OPEN_CONFIRMATION", null, null));
+        if (!app.actions.onVoiceProposal(new VoiceIngress.Accepted("fixture-oppo", oppo))
+                || app.actions.confirmations.pendingOppoPage() == null || clicks[0] != 6)
+            throw new AssertionError("OPPO should request a page without dispatching a control");
+        app.actions.confirmations.acknowledgeOppoPage(app.actions.confirmations.pendingOppoPage());
+        if (app.actions.confirmations.pendingOppoPage() != null) throw new AssertionError("OPPO page was replayable");
+
+        int lockIcon = res.getIdentifier("ic_widget_lock", "mipmap", pack.packageName());
+        if (lockIcon == 0) lockIcon = res.getIdentifier("ic_widget_lock", "drawable", pack.packageName());
+        if (lockIcon == 0) throw new AssertionError("Missing official lock icon");
+        views.setImageViewResource(node.applyAsInt(slot.icon()), lockIcon);
+        views.setTextViewText(node.applyAsInt(label), "车锁");
+        views.setTextViewText(node.applyAsInt(pack.motion()), "已锁车");
+        card.view.updateAppWidget(views);
+        bindClicks.run();
+        if (QuickTiles.componentFor(app, CarAction.LOCK) == null) throw new AssertionError("Missing system tile");
+        app.setQuickTilesEnabled(true);
+        var tile = new QuickSettingsTilePolicy.Request(CarAction.LOCK, host.resolve().get(CarAction.LOCK).target(),
+                android.os.SystemClock.elapsedRealtime());
+        var direct = app.actions.executeQuickTileControl(CarAction.LOCK, tile);
+        if (!"blocked".equals(direct.state()) || clicks[0] != 6) throw new AssertionError("Tile bypassed confirmation");
+        result[0] = null;
+        app.actions.confirmLiTile(app.brand, CarAction.LOCK, tile, (state, note) -> result[0] = state);
+        publishRefresh.run();
+        if (clicks[0] != 7 || result[0] != null) throw new AssertionError("Tile did not wait for the official prompt: " + result[0]);
+        app.actions.onWidgetChange(card.id);
+        if (clicks[0] != 8 || !"dispatched".equals(result[0])) throw new AssertionError("Tile did not complete exactly once");
+        app.actions.confirmLiTile(app.brand, CarAction.LOCK, tile, (state, note) -> result[0] = state);
+        if (clicks[0] != 8 || !"blocked".equals(result[0])) throw new AssertionError("Tile request was replayable");
+        app.setQuickTilesEnabled(false);
+        views.setImageViewResource(node.applyAsInt(slot.icon()), image);
+        views.setTextViewText(node.applyAsInt(pack.motion()), "授权驾驶已关闭");
+        views.setTextViewText(node.applyAsInt(label), "授权驾驶");
+        card.view.updateAppWidget(views);
+        app.setOppoEnabled(false);
+        app.setVoiceEnabled(false);
+
         var withState = GarageApp.class.getDeclaredMethod("withState", JSONObject.class, Boolean.class);
         withState.setAccessible(true);
         var reply = (JSONObject) withState.invoke(app, BandMessage.reply("fixture", "ready", ""), null);
@@ -176,9 +238,48 @@ final class BrandPackSmoke {
         service.setBoolean(app, false);
         visible.setBoolean(app, false);
         app.disarm();
-        return "PASS signature, official layout, phone and wear two-click controls, direction and replay protection, guest invalidation\nWIRE="
+        return "PASS signature, official layout, phone and wear two-click controls, direction and replay protection, guest invalidation\nPASS Mi Home confirmation and cancel, OPPO page-only proposal, tile confirmation and replay protection\nWIRE="
                 + Base64.getEncoder().encodeToString(reply.toString().getBytes(StandardCharsets.UTF_8));
     }
+    private static String exerciseOwner(GarageApp app, BrandPack pack, GalaxyWidgets.Card card) throws Exception {
+        var res = app.getPackageManager().getResourcesForApplication(pack.packageName());
+        var time = java.time.LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT));
+        for (String prefix : java.util.List.of("", "night_", "follow_system_")) {
+            var views = new RemoteViews(pack.packageName(), res.getIdentifier(prefix + pack.layout(), "layout", pack.packageName()));
+            java.util.function.ToIntFunction<String> id = name -> res.getIdentifier(name, "id", pack.packageName());
+            views.setViewVisibility(id.applyAsInt(pack.login()), View.GONE);
+            views.setViewVisibility(id.applyAsInt(pack.owner().panel()), View.VISIBLE);
+            views.setViewVisibility(id.applyAsInt(pack.owner().loading()), View.GONE);
+            views.setTextViewText(id.applyAsInt(pack.time()), time);
+            views.setTextViewText(id.applyAsInt(pack.electric()), "119");
+            views.setTextViewText(id.applyAsInt(pack.owner().electricUnit()), "km");
+            views.setTextViewText(id.applyAsInt(pack.fuel()), "129");
+            views.setTextViewText(id.applyAsInt(pack.owner().fuelUnit()), "km");
+            views.setViewVisibility(id.applyAsInt("pbWidgetBattery"), View.VISIBLE);
+            views.setViewVisibility(id.applyAsInt("pbWidgetBatteryLow"), View.GONE);
+            views.setViewVisibility(id.applyAsInt("pbWidgetBatteryV2G"), View.GONE);
+            views.setProgressBar(id.applyAsInt("pbWidgetBattery"), 100, 64, false);
+            card.view.updateAppWidget(views);
+            var reading = app.widgets.read();
+            if (!Integer.valueOf(119).equals(reading.electricKm()) || !Integer.valueOf(129).equals(reading.fuelKm())
+                    || !Integer.valueOf(64).equals(reading.electricPercent()))
+                throw new AssertionError(prefix + " cannot read " + reading);
+            app.arm();
+            if (app.isArmed() || !app.widgets.resolve().isEmpty()) throw new AssertionError("Read-only controls were enabled");
+            var withState = GarageApp.class.getDeclaredMethod("withState", JSONObject.class, Boolean.class);
+            withState.setAccessible(true);
+            var reply = (JSONObject) withState.invoke(app, BandMessage.reply("fixture", "ready", ""), null);
+            if (!pack.id().equals(reply.getString("brand")) || reply.getBoolean("brandControls")
+                    || reply.getJSONArray("available").length() != 0 || reply.getJSONArray("mapped").length() != 0
+                    || reply.getJSONObject("vehicle").getInt("electricPercent") != 64) throw new AssertionError(reply);
+            views.setViewVisibility(id.applyAsInt(pack.login()), View.VISIBLE);
+            views.setViewVisibility(id.applyAsInt(pack.owner().panel()), View.GONE);
+            card.view.updateAppWidget(views);
+            if (!VehicleStatus.EMPTY.equals(app.widgets.read())) throw new AssertionError("Guest retained status");
+        }
+        return "PASS " + pack.id() + " signed pack, three official layouts, range, battery, guest reset and read-only wearable reply";
+    }
+
     private static String currentToken(Object tracker, WearTransport.Session session) throws Exception {
         var lookup = tracker.getClass().getDeclaredField("pending");
         lookup.setAccessible(true);

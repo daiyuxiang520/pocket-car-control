@@ -165,14 +165,44 @@ final class QuickTiles {
             }
             var request = new QuickSettingsTilePolicy.Request(action, control.target(), android.os.SystemClock.elapsedRealtime());
             pending = request;
-            if (view.requiresUnlock() && isLocked()) unlockAndRun(() -> executeAction(app, request));
-            else executeAction(app, request);
+            BrandConfig brand = app.brand;
+            Runnable activate = () -> {
+                if (pending != request || brand != app.brand) return;
+                if (brand.controls == null) {
+                    executeAction(app, request);
+                    return;
+                }
+                String vehicle = app.widgets.liVehicle();
+                var confirmation = new android.app.AlertDialog.Builder(this)
+                        .setTitle(control.target().title())
+                        .setMessage(brand.name + " · " + vehicle)
+                        .setNegativeButton("取消", null)
+                        .setPositiveButton("确认执行", (dialog, which) -> {
+                            if (pending != request || brand != app.brand) return;
+                            pending = null;
+                            if (!vehicle.equals(app.widgets.liVehicle())) {
+                                reportResult(app, new ActionRouter.DispatchResult("blocked", "车辆已变化，请重新点击"));
+                                return;
+                            }
+                            app.actions.confirmLiTile(brand, action, request,
+                                    (state, note) -> reportResult(app, new ActionRouter.DispatchResult(state, note)));
+                        }).create();
+                confirmation.setOnDismissListener(dialog -> {
+                    if (pending == request) pending = null;
+                });
+                showDialog(confirmation);
+            };
+            if (view.requiresUnlock() && isLocked()) unlockAndRun(activate);
+            else activate.run();
         }
 
         private void executeAction(GarageApp app, QuickSettingsTilePolicy.Request request) {
             if (pending != request) return;
             pending = null;
-            ActionRouter.DispatchResult result = app.actions.executeQuickTileControl(action, request);
+            reportResult(app, app.actions.executeQuickTileControl(action, request));
+        }
+
+        private void reportResult(GarageApp app, ActionRouter.DispatchResult result) {
             feedbackSubtitle = result.note();
             if ("blocked".equals(result.state()) || "unknown".equals(result.state())) {
                 app.note("控制中心 · " + action.label, result.note(), true);

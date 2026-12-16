@@ -191,6 +191,12 @@ final class BrandConfig {
     Slot slot(String container) { return slotModels.stream().filter(slot -> slot.container().equals(container)).findFirst().orElse(null); }
     static List<BrandConfig> options() { return ModuleRegistry.BRAND_CONFIGS; }
 
+    static final String LI_AUTO_NAMESPACE = "LIXIANG_EXTERNAL";
+
+    static boolean knownVoiceNamespace(String namespace) {
+        return LI_AUTO_NAMESPACE.equals(namespace) || options().stream().anyMatch(brand -> brand.namespace.equals(namespace));
+    }
+
     static String canonicalVoiceNamespace(String namespace) {
         return "GARAGE_V1".equals(namespace) ? GALAXY_NAMESPACE : namespace;
     }

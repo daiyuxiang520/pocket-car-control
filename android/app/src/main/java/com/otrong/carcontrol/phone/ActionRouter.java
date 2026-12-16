@@ -14,8 +14,6 @@ import android.util.Log;
 
 import com.otrong.carcontrol.phone.MiHomeVoiceStatus.ControlStage;
 
-import java.util.function.BooleanSupplier;
-
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -225,7 +223,7 @@ final class ActionRouter {
     }
 
     static VoiceRoute classifyVoice(VoiceAdapter.Proposal proposal, BrandConfig brand) {
-        if (proposal.source() == null || !brand.namespace.equals(proposal.namespace())) return VoiceRoute.REJECTED;
+        if (brand.readOnly() || proposal.source() == null || !brand.namespace.equals(proposal.namespace())) return VoiceRoute.REJECTED;
         boolean hasControl = proposal.action() != null || proposal.toggle() != null || proposal.direction() != null;
         if (proposal.kind() == VoiceAdapter.Kind.TEST && !hasControl) return VoiceRoute.TEST;
         if (proposal.source() == ModuleRegistry.Voice.OPPO) {
@@ -309,8 +307,9 @@ final class ActionRouter {
             result = new DispatchResult("blocked", blocked);
         } else if (confirmations.pendingMiHome() != null) {
             result = new DispatchResult("blocked", "已有语音指令等待手机确认");
-        } else if (confirmations.confirmationSettings(action, control.target()).voice()) {
-            confirmations.requestMiHome(id, action, control.target(), proposal.label(), toggle);
+        } else if (app.brand.controls != null || confirmations.confirmationSettings(action, control.target()).voice()) {
+            String title = app.brand.controls == null ? proposal.label() : control.target().title();
+            confirmations.requestMiHome(id, action, control.target(), title, toggle);
             result = new DispatchResult("confirm", "请在手机确认米家语音操作");
         } else {
             result = dispatchControl(new AuthorizedTarget(LegacyEntry.MI_HOME, null, action, control.target(),
@@ -348,7 +347,8 @@ final class ActionRouter {
         return control != null && control.target() != null && pending.targetKey().equals(control.target().key());
     }
 
-    void respondToVoiceConfirmation(ConfirmationCoordinator.VoiceConfirmation pending, boolean accept) {
+    void respondToVoiceConfirmation(ConfirmationCoordinator.VoiceConfirmation pending, boolean accept,
+                                    BooleanSupplier screenReady) {
         if (!pending.equals(confirmations.pendingMiHome())) {
             app.setResult("米家语音确认已失效，请重新触发");
             return;
@@ -363,6 +363,12 @@ final class ActionRouter {
         if (!app.voiceEnabled() || pending.brand() != app.brand.brand || !voiceTargetMatches(pending, control)) blocked = "车控授权或按钮已变化";
         else if (pending.toggle() != null && !app.widgets.hasValidReading(control.target().cardId())) {
             blocked = "当前卡片状态不可读，请先刷新领克车况";
+        }
+        if (blocked.isEmpty() && app.brand.controls != null) {
+            confirmLi(app.brand, pending.action(), control, LegacyEntry.MI_HOME,
+                    () -> screenReady.getAsBoolean() && app.miHomeReady(),
+                    (state, note) -> reportMiHomeResult(pending.title(), new DispatchResult(state, note)));
+            return;
         }
         DispatchResult result = blocked.isEmpty()
                 ? dispatchControl(new AuthorizedTarget(LegacyEntry.MI_HOME, null, pending.action(), control.target(),
@@ -443,13 +449,18 @@ final class ActionRouter {
 
     void confirmLiOnPhone(BrandConfig brand, CarAction action, BrandAdapter.Control selected,
                           BooleanSupplier screenReady, GalaxyWidgets.RefreshResult result) {
-        if (app.brand != brand || brand.controls == null || !selected.equals(control(action))) {
+        confirmLi(brand, action, selected, LegacyEntry.PHONE_WIDGET, screenReady, result);
+    }
+
+    private void confirmLi(BrandConfig brand, CarAction action, BrandAdapter.Control selected,
+                           LegacyEntry entry, BooleanSupplier entryReady, GalaxyWidgets.RefreshResult result) {
+        if (app.brand != brand || brand.controls == null || selected == null || !selected.equals(control(action))) {
             result.accept("blocked", "车控按钮已变化，请重新选择");
             return;
         }
-        refreshLi(action, selected, screenReady,
-                target -> dispatchLi(new AuthorizedTarget(LegacyEntry.PHONE_WIDGET, null, action,
-                        target, null, null), "", screenReady, result), result);
+        refreshLi(action, selected, entryReady,
+                target -> dispatchLi(new AuthorizedTarget(entry, null, action, target, null, null),
+                        "", entryReady, result), result);
     }
 
     private void dispatchLi(AuthorizedTarget authorized, String token, BooleanSupplier entryReady,
@@ -460,7 +471,12 @@ final class ActionRouter {
             return;
         }
         long started = SystemClock.elapsedRealtime();
-        DispatchResult sent = dispatchControl(authorized);
+        if (!app.isArmed() || app.brand.controls == null || liPending != null) {
+            result.accept("blocked", "理想车控授权已失效或有操作等待确认");
+            return;
+        }
+        DispatchResult sent = executeDispatchControl(authorized);
+        recordDispatch(authorized.entry().name(), authorized.action().id, sent.state(), sent.note());
         if (!"dispatched".equals(sent.state()) || !LiAuto.twice(authorized.action())) {
             result.accept(sent.state(), sent.note());
             return;
@@ -595,6 +611,7 @@ final class ActionRouter {
 
     DispatchResult executeQuickTileControl(CarAction action, QuickSettingsTilePolicy.Request request) {
         if (action == null) return new DispatchResult("blocked", "不支持的控制功能");
+        if (app.brand.controls != null) return new DispatchResult("blocked", "请先确认理想车控操作");
         if (!app.quickTilesEnabled()) {
             return new DispatchResult("blocked", "控制中心快捷开关未启用");
         }
@@ -619,6 +636,23 @@ final class ActionRouter {
         BrandAdapter.Target target = control.target();
         return dispatchControl(new AuthorizedTarget(LegacyEntry.QUICK_TILE, null, action,
                 target, lynkConfirmation(target), null));
+    }
+
+    void confirmLiTile(BrandConfig brand, CarAction action, QuickSettingsTilePolicy.Request request,
+                       GalaxyWidgets.RefreshResult result) {
+        if (app.brand != brand || brand.controls == null || !tileAuthorized()
+                || confirmations.pendingMiHome() != null) {
+            result.accept("blocked", "车控授权已变化或有语音操作等待确认");
+            return;
+        }
+        var current = control(action);
+        long now = SystemClock.elapsedRealtime();
+        if (now < nextTileAt || request == null || !request.consume(action, current, now)) {
+            result.accept("blocked", "操作已过期或卡片已变化，请重新点击");
+            return;
+        }
+        nextTileAt = now + 2000L;
+        confirmLi(brand, action, current, LegacyEntry.QUICK_TILE, this::tileAuthorized, result);
     }
 
     DispatchResult executeGalaxyQuickNoticeControl(GalaxyProximity.Binding selected, ControlDirection direction) {
@@ -901,8 +935,7 @@ final class ActionRouter {
     }
 
     private DispatchResult dispatchControl(AuthorizedTarget authorized) {
-        if (app.brand.controls != null && authorized.entry() != LegacyEntry.WEAR
-                && authorized.entry() != LegacyEntry.PHONE_WIDGET)
+        if (app.brand.controls != null)
             return new DispatchResult("blocked", "请在手机或穿戴端确认理想操作");
         DispatchResult result = executeDispatchControl(authorized);
         recordDispatch(authorized.entry().name(), authorized.action().id, result.state(), result.note());
@@ -931,7 +964,7 @@ final class ActionRouter {
     }
 
     private DispatchResult executeDispatchControl(AuthorizedTarget authorized) {
-        boolean fromVoice = authorized.entry() == LegacyEntry.MI_HOME;
+        boolean fromVoice = authorized.entry() == LegacyEntry.MI_HOME && app.brand.controls == null;
         GalaxyProximity proximity = app.loadedCarKey();
         boolean sourceReady = switch (authorized.entry()) {
             case MI_HOME -> app.miHomeReady();

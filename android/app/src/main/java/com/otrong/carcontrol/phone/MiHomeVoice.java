@@ -23,7 +23,12 @@ final class MiHomeVoice implements VoiceAdapter {
         SENTRY(CarAction.SENTRY),
         WINDOW_CLOSE(CarAction.WINDOW_OPEN, "关闭车窗", ControlDirection.CLOSE),
         ENGINE(null, "发动机", null),
-        SUNROOF(null, "天窗", null);
+        SUNROOF(null, "天窗", null),
+        LI_REMOTE(CarAction.LI_REMOTE, "授权驾驶", ControlDirection.OPEN),
+        LI_FRUNK(CarAction.LI_FRUNK),
+        LI_LEFT(CarAction.LI_LEFT),
+        LI_RIGHT(CarAction.LI_RIGHT),
+        LI_WHEEL(CarAction.LI_WHEEL);
 
         final String code;
         final CarAction action;
@@ -48,6 +53,12 @@ final class MiHomeVoice implements VoiceAdapter {
     }
 
     static boolean enabled(String namespace, Command command) {
+        if (BrandConfig.LI_AUTO_NAMESPACE.equals(namespace)) return switch (command) {
+            case TEST, LOCK, UNLOCK, CLIMATE, TRUNK, FIND, WINDOW_OPEN, WINDOW_CLOSE, HEAT, COOL, DEFROST,
+                    LI_REMOTE, LI_FRUNK, LI_LEFT, LI_RIGHT, LI_WHEEL -> true;
+            default -> false;
+        };
+        if (command.name().startsWith("LI_")) return false;
         if ("ZEEKR_V1".equals(namespace) || "GEELY_V1".equals(namespace)) return switch (command) {
             case TEST, LOCK_TOGGLE, LOCK, UNLOCK, CLIMATE, FIND -> true;
             case TRUNK, TRUNK_TOGGLE -> "ZEEKR_V1".equals(namespace);
@@ -102,7 +113,7 @@ final class MiHomeVoice implements VoiceAdapter {
             }
             if (command == null) continue;
             if (!fieldNamespace.equals(activeNamespace)) {
-                if (BrandConfig.options().stream().anyMatch(brand -> brand.namespace.equals(fieldNamespace))) return null;
+                if (BrandConfig.knownVoiceNamespace(fieldNamespace)) return null;
                 continue;
             }
             if (!enabled(activeNamespace, command)) return null;
@@ -128,7 +139,7 @@ final class MiHomeVoice implements VoiceAdapter {
     }
 
     @Override public Proposal parse(BrandConfig brand, Notice notice) {
-        if (!isSource(notice.sourcePackage())) return null;
+        if (brand.readOnly() || !isSource(notice.sourcePackage())) return null;
         Match match = match(brand.namespace, notice.text(), notice.bigText(), notice.title());
         if (match == null) return null;
         Command command = match.command();

@@ -80,6 +80,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 
 public final class MainActivity extends Activity {
     static final String SHOW_CONFIRMATION = "com.garage.bandcontrol.SHOW_CONFIRMATION";
@@ -370,10 +371,7 @@ public final class MainActivity extends Activity {
                         new Rect(0, 0, keyPanel.getWidth(), dp(96)), true));
             }
         }
-        if (entry != null && SHOW_OPPO_CONFIRMATION.equals(entry.getAction())) {
-            entry.setAction(null);
-            showOppoConfirmation(entry.getData() == null ? null : entry.getData().getSchemeSpecificPart());
-        }
+        handleConfirmationIntent(entry);
         if (app.wearServiceEnabled() && !app.hasService()) app.tryResumeWearCommunication();
         app.tryResumeKeyMonitoring();
         continueGalaxyPermissionAction();
@@ -868,7 +866,7 @@ public final class MainActivity extends Activity {
         }
         boolean controlFeature = feature == HomeFeature.QUICK_TILES || feature == HomeFeature.VOICE;
         homeFeaturePanels.get(feature).setVisibility(showsHomeFeature(feature)
-                && !(app.brand.external() && controlFeature) ? View.VISIBLE : View.GONE);
+                && !(app.brand.readOnly() && controlFeature) ? View.VISIBLE : View.GONE);
     }
 
     private LinearLayout addSettingsGroup(LinearLayout parent, String label, int top) {
@@ -1266,11 +1264,11 @@ public final class MainActivity extends Activity {
 
     private void updateVoiceControls() {
         voiceToggle.setChecked(app.voiceEnabled());
-        voiceToggle.setEnabled(!app.brand.external());
-        voiceSetup.setEnabled(!app.needsBrandSelection() && !app.brand.external());
+        voiceToggle.setEnabled(!app.brand.readOnly());
+        voiceSetup.setEnabled(!app.needsBrandSelection() && !app.brand.readOnly());
         updateMiHomeVoiceStatus();
         boolean oppoAvailable = ModuleRegistry.Voice.OPPO.isInstalled(this);
-        oppoTrial.setVisibility(oppoAvailable && !app.brand.external() ? View.VISIBLE : View.GONE);
+        oppoTrial.setVisibility(oppoAvailable && !app.brand.readOnly() ? View.VISIBLE : View.GONE);
         oppoTrial.setEnabled(!app.needsBrandSelection());
         oppoConfirmation.setVisibility(oppoAvailable && app.oppoEnabled() && app.actions.confirmations.pendingOppoPage() != null
                 ? View.VISIBLE : View.GONE);
@@ -1481,6 +1479,15 @@ public final class MainActivity extends Activity {
         if (!app.oppoEnabled() || keyguard == null || keyguard.isDeviceLocked()) return;
         ConfirmationCoordinator.OppoPage pending = app.actions.confirmations.pendingOppoPage();
         boolean requested = pending != null && (id == null || id.equals(pending.id()));
+        if (app.brand.controls != null) {
+            if (id != null && !requested) {
+                toast("小布确认请求已失效");
+                return;
+            }
+            if (requested) app.actions.confirmations.acknowledgeOppoPage(pending);
+            chooseExternalControl(() -> app.oppoEnabled(), "小布 · 选择车控操作");
+            return;
+        }
         dialogs.builder().setTitle("车控确认页")
                 .setMessage(app.brand.name + " · " + (requested ? "已收到小布的确认页请求。" : "请核对当前车辆品牌。")
                         + "\n如需操作车辆，请在品牌官方 App 完成。")
@@ -1721,13 +1728,23 @@ public final class MainActivity extends Activity {
     }
 
     private void chooseExternalControl() {
-        if (app.brand.controls == null || !app.isArmed() || externalControlBusy) return;
+        chooseExternalControl(() -> true, app.brand.name);
+    }
+
+    private void chooseExternalControl(BooleanSupplier sourceReady, String title) {
+        if (app.brand.controls == null || !app.isArmed() || externalControlBusy || !sourceReady.getAsBoolean()) {
+            toast("请先核对官方小组件并允许车控");
+            return;
+        }
         var brand = app.brand;
         var controls = app.widgets.resolve().entrySet().stream().filter(entry -> entry.getValue().ready()).collect(java.util.stream.Collectors.toList());
-        if (controls.isEmpty()) return;
+        if (controls.isEmpty()) {
+            toast("请刷新车况并核对小组件按钮");
+            return;
+        }
         String vehicle = app.widgets.liVehicle();
         var labels = controls.stream().map(entry -> entry.getValue().target().title()).toArray(String[]::new);
-        dialogs.builder().setTitle(brand.name).setItems(labels, (dialog, which) -> {
+        dialogs.builder().setTitle(title).setItems(labels, (dialog, which) -> {
             var selected = controls.get(which);
             var target = selected.getValue().target();
             dialogs.builder().setTitle(target.title()).setMessage("车辆 · " + vehicle)
@@ -1736,7 +1753,7 @@ public final class MainActivity extends Activity {
                         externalControlBusy = true;
                         updateScreen();
                         app.actions.confirmLiOnPhone(brand, selected.getKey(), selected.getValue(),
-                                () -> resumed && !isFinishing() && !isDestroyed() && vehicle.equals(app.widgets.liVehicle()),
+                                () -> controlScreenReady() && sourceReady.getAsBoolean() && vehicle.equals(app.widgets.liVehicle()),
                                 (state, note) -> {
                                     externalControlBusy = false;
                                     toast(note);
@@ -1844,10 +1861,19 @@ public final class MainActivity extends Activity {
         if (SHOW_CONFIRMATION.equals(intent.getAction())) {
             intent.setAction(null);
             showOfficialConfirmation();
+        } else if (resumed && SHOW_OPPO_CONFIRMATION.equals(intent.getAction())) {
+            intent.setAction(null);
+            showOppoConfirmation(intent.getData() == null ? null : intent.getData().getSchemeSpecificPart());
         } else if (SHOW_VOICE_CONFIRMATION.equals(intent.getAction())) {
             intent.setAction(null);
             if (intent.getData() != null) showVoiceConfirmation(intent.getData().getSchemeSpecificPart());
         }
+    }
+
+    private boolean controlScreenReady() {
+        var keyguard = getSystemService(android.app.KeyguardManager.class);
+        return resumed && !isFinishing() && !isDestroyed() && keyguard != null
+                && !keyguard.isDeviceLocked() && !keyguard.isKeyguardLocked();
     }
 
     private void showVoiceConfirmation(String id) {
@@ -1857,10 +1883,11 @@ public final class MainActivity extends Activity {
             return;
         }
         if (voiceConfirmationDialog != null) voiceConfirmationDialog.dismiss();
+        String vehicle = app.brand.controls == null ? "" : app.widgets.liVehicle();
         voiceConfirmationDialog = dialogs.builder().setTitle("确认米家语音操作")
-                .setMessage(app.brand.name + " · " + pending.title())
-                .setNegativeButton("取消指令", (dialog, which) -> app.actions.respondToVoiceConfirmation(pending, false))
-                .setPositiveButton("确认执行", (dialog, which) -> app.actions.respondToVoiceConfirmation(pending, true))
+                .setMessage(app.brand.name + (vehicle.isEmpty() ? "" : " · " + vehicle) + " · " + pending.title())
+                .setNegativeButton("取消指令", (dialog, which) -> app.actions.respondToVoiceConfirmation(pending, false, this::controlScreenReady))
+                .setPositiveButton("确认执行", (dialog, which) -> app.actions.respondToVoiceConfirmation(pending, true, this::controlScreenReady))
                 .show();
     }
 

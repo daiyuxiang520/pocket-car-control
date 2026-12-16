@@ -42,7 +42,7 @@ final class MiHomeCommandList {
         else state = CardState.PARTIAL;
 
         List<Row> rows = new ArrayList<>();
-        for (MiHomeVoice.Command command : MiHomeVoice.commands(brand.namespace)) {
+        for (MiHomeVoice.Command command : brand.readOnly() ? new MiHomeVoice.Command[0] : MiHomeVoice.commands(brand.namespace)) {
             rows.add(new Row(label(brand, command), status(brand, command, visibleControls, state),
                     brand.namespace + ":" + command.name()));
         }

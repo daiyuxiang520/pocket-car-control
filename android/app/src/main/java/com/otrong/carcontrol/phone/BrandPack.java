@@ -7,6 +7,8 @@ import org.json.JSONObject;
 
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
@@ -14,10 +16,14 @@ import java.util.regex.Pattern;
 record BrandPack(String id, String name, int version, String packageName, String provider,
                  long officialVersion, String certificate, String layout, String vehicleName,
                  String login, String electric, String battery, String fuel, String charge,
-                 String motion, String time, LiAuto.Profile controls) {
+                 String motion, String time, OwnerLayout owner, LiAuto.Profile controls) {
+    private static final String RESOURCE_NAME = "[a-zA-Z_][a-zA-Z_0-9]{0,79}";
     private static final Pattern CLOCK = Pattern.compile("([0-9]{1,2}):([0-5][0-9])(?::([0-5][0-9]))?");
     private static final Pattern DATED_SECONDS = Pattern.compile("(.* [0-9]{1,2}:[0-5][0-9]):([0-5][0-9])");
     private static final Pattern UNAVAILABLE = Pattern.compile("未登录|登录已?失效|未选择车辆|无可用车辆|暂无车辆|无车辆|未绑定|离线|升级中|OTA|不可用");
+
+    record OwnerLayout(String panel, String loading, String electricUnit, String fuelUnit,
+                       String batteryUnit, List<String> batteryBars) {}
 
     static BrandPack parse(JSONObject value) throws JSONException {
         if (value.getInt("schema") != 1 || value.getInt("version") < 1 || value.getLong("officialVersion") < 1)
@@ -27,17 +33,45 @@ record BrandPack(String id, String name, int version, String packageName, String
             throw new JSONException("品牌标识已占用");
         String packageName = field(value, "packageName", "[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+");
         JSONObject fields = value.getJSONObject("fields");
+        JSONObject panel = value.optJSONObject("ownerLayout");
+        OwnerLayout owner = panel == null ? null : new OwnerLayout(resource(panel, "panel"),
+                resource(panel, "loading"), resource(panel, "electricUnit"), resource(panel, "fuelUnit"),
+                resource(panel, "batteryUnit"), resources(panel, "batteryBars"));
+        if (owner != null && value.has("controls")) throw new JSONException("车控配置需要车辆名称字段");
         return new BrandPack(id, field(value, "name", "[^\\p{C}]{1,24}"), value.getInt("version"), packageName,
-                field(value, "provider", Pattern.quote(packageName) + "\\.[A-Za-z0-9_.$]+"),
+                field(value, "provider", "[A-Za-z_$][A-Za-z0-9_$]*(\\.[A-Za-z_$][A-Za-z0-9_$]*)+"),
                 value.getLong("officialVersion"), field(value, "certificate", "[a-f0-9]{64}"), resource(value, "layout"),
-                resource(fields, "vehicleName"), resource(fields, "login"), resource(fields, "electric"),
-                resource(fields, "battery"), resource(fields, "fuel"), resource(fields, "charge"),
-                resource(fields, "motion"), resource(fields, "time"),
+                owner == null ? resource(fields, "vehicleName") : "", resource(fields, "login"), resource(fields, "electric"),
+                optionalResource(fields, "battery", owner), resource(fields, "fuel"), optionalResource(fields, "charge", owner),
+                resource(fields, "motion"), resource(fields, "time"), owner,
                 value.has("controls") ? LiAuto.Profile.parse(value.getJSONObject("controls"), value.getInt("version")) : null);
     }
 
+    private static List<String> resources(JSONObject value, String key) throws JSONException {
+        var array = value.getJSONArray(key);
+        if (array.length() > 8) throw new JSONException("无效字段 " + key);
+        var names = new ArrayList<String>();
+        for (int i = 0; i < array.length(); i++) {
+            String name = array.getString(i);
+            if (!name.matches(RESOURCE_NAME)) throw new JSONException("无效字段 " + key);
+            names.add(name);
+        }
+        return List.copyOf(names);
+    }
+
+    private static String optionalResource(JSONObject fields, String key, OwnerLayout owner) throws JSONException {
+        return owner != null && !fields.has(key) ? "" : resource(fields, key);
+    }
+
+    boolean matchesLayout(String candidate) {
+        if (candidate == null) return false;
+        if (layout.equals(candidate)) return true;
+        if (controls != null) return controls.alternateLayout().equals(candidate);
+        return owner != null && (candidate.equals("night_" + layout) || candidate.equals("follow_system_" + layout));
+    }
+
     static String resource(JSONObject value, String key) throws JSONException {
-        return field(value, key, "[a-zA-Z_][a-zA-Z0-9_]{0,79}");
+        return field(value, key, RESOURCE_NAME);
     }
 
     static String field(JSONObject value, String key, String pattern) throws JSONException {
@@ -63,14 +97,16 @@ record BrandPack(String id, String name, int version, String packageName, String
         return bytes;
     }
 
-    VehicleStatus read(Function<String, String> text, Predicate<String> visible, long now, ZoneId zone, boolean clock24) {
+    VehicleStatus read(Function<String, String> text, Predicate<String> visible, Function<List<String>, Integer> progressPercent,
+                       long now, ZoneId zone, boolean clock24) {
         String vehicle = text.apply(vehicleName);
         String status = text.apply(motion);
-        if (visible.test(login) || vehicle.isEmpty() || vehicle.matches("--|—|无车辆|选择我的车辆")
-                || UNAVAILABLE.matcher(status).find()) return VehicleStatus.EMPTY;
+        boolean validOwner = owner == null ? !vehicle.isEmpty() && !vehicle.matches("--|—|无车辆|选择我的车辆")
+                : visible.test(owner.panel()) && !visible.test(owner.loading());
+        if (!validOwner || visible.test(login) || UNAVAILABLE.matcher(status).find()) return VehicleStatus.EMPTY;
         String distance = text.apply(electric);
         String percent = text.apply(battery);
-        if (percent.isEmpty() && units(distance, "").percent() != null) {
+        if (owner == null && percent.isEmpty() && units(distance, "").percent() != null) {
             percent = distance;
             distance = "";
         }
@@ -81,7 +117,7 @@ record BrandPack(String id, String name, int version, String packageName, String
         if (clock.matches()) {
             var local = Instant.ofEpochMilli(now).atZone(zone);
             int hour = Integer.parseInt(clock.group(1));
-            if (!clock24) {
+            if (owner == null && !clock24) {
                 if (hour < 1 || hour > 12) return VehicleStatus.EMPTY;
                 hour = hour % 12 + local.getHour() / 12 * 12;
                 if (hour > local.getHour()) hour -= 12;
@@ -98,13 +134,20 @@ record BrandPack(String id, String name, int version, String packageName, String
         String charging = text.apply(charge);
         String detail = status.isEmpty() ? charging : status + (charging.isEmpty() ? "" : " · " + charging);
         if (detail.length() > 80) detail = detail.substring(0, 80);
+        var electricDistance = owner == null ? units(distance, "km") : new WidgetReadings.Distance(distance, text.apply(owner.electricUnit()));
+        var fuelDistance = owner == null ? units(text.apply(fuel), "km") : new WidgetReadings.Distance(text.apply(fuel), text.apply(owner.fuelUnit()));
+        Integer electricPercent = owner == null ? units(percent, "%").percent()
+                : new WidgetReadings.Distance(percent, text.apply(owner.batteryUnit())).percent();
+        if (owner != null && electricPercent == null && electricDistance.kilometers() != null) {
+            electricPercent = progressPercent.apply(owner.batteryBars());
+        }
         var reading = WidgetReadings.parse(units("", ""),
-                new WidgetReadings.Energy(units(distance, "km"), units(percent, "%").percent()),
-                new WidgetReadings.Energy(units(text.apply(fuel), "km"), null), detail, stamp, now, zone);
+                new WidgetReadings.Energy(electricDistance, electricPercent),
+                new WidgetReadings.Energy(fuelDistance, fuelDistance.percent()), detail, stamp, now, zone);
         long updated = reading.updatedAt() + seconds * 1000L;
         if (reading.updatedAt() == 0 || updated > now) return VehicleStatus.EMPTY;
         return new VehicleStatus(null, reading.electricKm(), reading.fuelKm(), reading.electricPercent(),
-                null, reading.motion(), updated, label);
+                reading.fuelPercent(), reading.motion(), updated, label);
     }
 
     private static WidgetReadings.Distance units(String text, String unit) {

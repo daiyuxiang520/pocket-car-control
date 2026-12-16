@@ -262,7 +262,7 @@ class GalaxyWidgets implements BrandAdapter {
         addCard(id, info, new ArrayList<>());
         // On first bind the system may have dropped the previously empty host.
         // Register again now that createView has populated its widget ID list.
-        if (config.controls != null && listening) host.startListening();
+        if (config.external() && listening) host.startListening();
         persist();
         onChange.accept(id);
         return true;
@@ -475,9 +475,9 @@ class GalaxyWidgets implements BrandAdapter {
     }
 
     private boolean hasNormalLayout(Card card) {
-        return cards.get(card.id) == card && (config.normalLayout.equals(card.view.layout)
-                || config.controls != null && config.controls.alternateLayout().equals(card.view.layout))
-                && (!config.external() || config.pack.matchesInstalled(context.getPackageManager()));
+        return cards.get(card.id) == card && (config.external()
+                ? config.pack.matchesLayout(card.view.layout) && config.pack.matchesInstalled(context.getPackageManager())
+                : config.normalLayout.equals(card.view.layout));
     }
 
     boolean canReadControlConfiguration(Card card) {

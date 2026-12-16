@@ -111,7 +111,8 @@ final class WidgetTree {
 
     VehicleStatus read(View root, long now, ZoneId zone) {
         if (loading(root) || showsGuest(root)) return VehicleStatus.EMPTY;
-        if (config.external()) return config.pack.read(name -> text(named(root, name)), name -> named(root, name) != null, now, zone,
+        if (config.external()) return config.pack.read(name -> text(named(root, name)), name -> named(root, name) != null,
+                names -> progressPercent(unique(root, view -> view instanceof ProgressBar && names.contains(resource(view)))), now, zone,
                 android.text.format.DateFormat.is24HourFormat(root.getContext()));
         View mileage = named(root, config.mileage);
         View motion = motionView(named(root, config.alarm));

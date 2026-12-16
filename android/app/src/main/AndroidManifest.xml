@@ -24,6 +24,11 @@
         <intent>
             <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
         </intent>
+        <!-- Some official widgets use a non-exported receiver. Their app is visible via its launcher entry. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
         <package android:name="com.geelygalaxy.customer" />
         <package android:name="com.geely.consumer" />
         <package android:name="com.zeekrlife.mobile" />

@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "DEEPAL",
+  "name": "深蓝汽车",
+  "version": 1,
+  "packageName": "deepal.com.cn.app",
+  "provider": "deepal.com.cn.carwidget.CarAppWidgetMedium",
+  "officialVersion": 1918,
+  "certificate": "820d7db2975176dd917cfd10c9195632c17101d4185adf64f125344653607868",
+  "layout": "car_app_widget_medium",
+  "fields": {
+    "login": "flNotLoginView",
+    "electric": "tvWidgetPowerMileage",
+    "fuel": "tvWidgetOilAmount",
+    "motion": "tvMainInfo",
+    "time": "tvWidgetTime",
+    "battery": "tvWidgetPowerPercent",
+    "charge": "tvWidgetChargeTime"
+  },
+  "ownerLayout": {
+    "panel": "rlLoginView",
+    "loading": "pbWidgetProgress",
+    "electricUnit": "tvWidgetPowerMileageUnit",
+    "fuelUnit": "tvWidgetOilAmountUnit",
+    "batteryUnit": "tvWidgetPowerPercentUnit",
+    "batteryBars": [
+      "pbWidgetBattery",
+      "pbWidgetBatteryLow",
+      "pbWidgetBatteryV2G"
+    ]
+  }
+}

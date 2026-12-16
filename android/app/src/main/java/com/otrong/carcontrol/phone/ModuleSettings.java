@@ -38,15 +38,15 @@ final class ModuleSettings {
 
     private static String voiceKey(ModuleRegistry.Voice source, BrandConfig brand) {
         // The legacy switch is always for the selected brand and resets on a switch.
-        return source == ModuleRegistry.Voice.MI_HOME ? MI_HOME_ENABLED : "voice.oppo." + brand.brand.name();
+        return source == ModuleRegistry.Voice.MI_HOME ? MI_HOME_ENABLED : "voice.oppo." + brand.id;
     }
 
     boolean voiceEnabled(ModuleRegistry.Voice source, BrandConfig brand) {
-        return !brand.external() && hasBrand() && brand == brand() && prefs.getBoolean(voiceKey(source, brand), false);
+        return !brand.readOnly() && hasBrand() && brand == brand() && prefs.getBoolean(voiceKey(source, brand), false);
     }
 
     void setVoiceEnabled(ModuleRegistry.Voice source, BrandConfig brand, boolean enabled) {
-        if (!brand.external() && hasBrand() && brand == brand()) prefs.edit().putBoolean(voiceKey(source, brand), enabled).apply();
+        if (!brand.readOnly() && hasBrand() && brand == brand()) prefs.edit().putBoolean(voiceKey(source, brand), enabled).apply();
     }
 
     boolean wearEnabled() { return prefs.getBoolean(WEAR_ENABLED, false); }

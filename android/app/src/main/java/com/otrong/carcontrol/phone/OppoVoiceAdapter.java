@@ -6,7 +6,7 @@ final class OppoVoiceAdapter implements VoiceAdapter {
     static final String OPEN_CONFIRMATION = "OPEN_CONFIRMATION";
 
     @Override public Proposal parse(BrandConfig brand, Notice notice) {
-        if (!PACKAGE.equals(notice.sourcePackage())) return null;
+        if (brand.readOnly() || !PACKAGE.equals(notice.sourcePackage())) return null;
         CharSequence[] fields = {notice.text(), notice.bigText(), notice.title()};
         String[] labels = {"正文", "展开正文", "标题"};
         Kind kind = null;
@@ -18,7 +18,7 @@ final class OppoVoiceAdapter implements VoiceAdapter {
             if (separator < 0) continue;
             String namespace = BrandConfig.canonicalVoiceNamespace(text.substring(0, separator));
             if (!brand.namespace.equals(namespace)) {
-                if (BrandConfig.options().stream().anyMatch(other -> other.namespace.equals(namespace))) return null;
+                if (BrandConfig.knownVoiceNamespace(namespace)) return null;
                 continue;
             }
             Kind candidate = switch (text.substring(separator + 1)) {

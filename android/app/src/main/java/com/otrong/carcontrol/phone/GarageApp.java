@@ -249,7 +249,7 @@ public final class GarageApp extends Application {
     long phoneForegroundRevision() { return phoneForegroundRevision; }
     String lastResult() { return lastResult; }
     boolean voiceEnabled() { return voiceEnabled(ModuleRegistry.Voice.MI_HOME); }
-    boolean voiceEnabled(ModuleRegistry.Voice source) { return !brand.external() && modules.voiceEnabled(source, brand); }
+    boolean voiceEnabled(ModuleRegistry.Voice source) { return !brand.readOnly() && modules.voiceEnabled(source, brand); }
     boolean voiceListenerConnected() { return voiceListenerConnected; }
     String oppoTestResult() { return oppoTestResult; }
     String vehicleName() { return vehicleName; }
