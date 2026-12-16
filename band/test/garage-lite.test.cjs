@@ -410,3 +410,21 @@ test('wearable motion dots distinguish parked, driving, charging, warning and un
     assert.equal(link.page.motionDotColor, color)
   }
 })
+
+
+test('external brand receives read-only vehicle status', () => {
+  const link = startLite()
+  link.hello({ brand: 'LIXIANG', brandName: '理想汽车' })
+  const wire = process.env.POCKET_BRAND_PACK_WIRE
+  link.reply(wire ? { ...JSON.parse(Buffer.from(wire, 'base64').toString('utf8')), id: link.sent.at(-1).data.id }
+    : { brand: 'LIXIANG', brandName: '理想汽车', available: [], mapped: [],
+    controlNotice: '当前品牌仅支持读取车况',
+    vehicle: { electricKm: 123, fuelKm: 456, electricPercent: 71, updatedAt: 1700000000000 } })
+  assert.equal(link.page.brand, 'LIXIANG')
+  assert.equal(link.page.brandName(), '理想汽车')
+  assert.equal(link.page.available.length, 0)
+  assert.equal(link.page.mapped.length, 0)
+  assert.equal(link.page.electric, '123')
+  assert.equal(link.page.fuel, '456')
+  assert.equal(link.page.electricPercent, 71)
+})

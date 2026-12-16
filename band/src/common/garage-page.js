@@ -75,7 +75,7 @@ const REQUEST_FEATURES = {
 const WINDOW_ACTIONS = ['window_vent', 'window_open']
 const SWITCH_LABELS = { climate: '空调', heat: '升温', cool: '降温', purify: '净化', defrost: '除霜', sentry: '哨兵' }
 const DEFAULT_VEHICLE_NAME = '我的座驾'
-const OPTIONAL_STATUS_BRANDS = ['LYNKCO', 'ZEEKR']
+const BUILTIN_REQUIRED_STATUS = ['GALAXY', 'GEELY']
 const NO_ACTION = {
   id: '', label: '', displayLabel: '', displayHint: '', labelToneStyle: '', style: '', tileStateStyle: '', icon: '', iconStyle: '', symbolStyle: '', labelStyle: '', hintStyle: '',
   watchOrbStyle: '', watchOrbSizeStyle: '', watchOrbDayStyle: '', watchOrbIconStyle: '', watchCellStyle: '',
@@ -333,6 +333,7 @@ export function createGaragePage(options = {}) {
     refreshing: false,
     vehicleName: DEFAULT_VEHICLE_NAME,
     brand: 'GALAXY',
+    externalBrandName: '',
     carImageSrc: '',
     displayRows: [],
     mode: '',
@@ -937,6 +938,7 @@ export function createGaragePage(options = {}) {
     readSnapshot((snapshot, value) => {
       if (this.destroyed || this.hasReply || this.compatibilityNotice) return
       const brand = this.normalizeBrand(snapshot.brand)
+      this.externalBrandName = this.displayBrandName(snapshot.brandName)
       if (this.brand !== brand) {
         this.brand = brand
         this.carImageHash = ''
@@ -2143,16 +2145,23 @@ export function createGaragePage(options = {}) {
   },
 
   normalizeBrand(value) {
-    return value === 'LYNKCO' || value === 'GEELY' || value === 'ZEEKR' ? value : 'GALAXY'
+    return typeof value === 'string' && /^[A-Z][A-Z0-9_]{1,23}$/.test(value) ? value : 'GALAXY'
   },
 
   brandName() {
     if (this.brand === 'ZEEKR') return '极氪'
-    return this.brand === 'LYNKCO' ? '领克' : this.brand === 'GEELY' ? '吉利汽车' : '银河'
+    if (this.brand === 'LYNKCO') return '领克'
+    if (this.brand === 'GEELY') return '吉利汽车'
+    return this.brand === 'GALAXY' ? '银河' : this.externalBrandName || '车辆'
   },
 
-  applyBrand(value) {
+  displayBrandName(name) {
+    return typeof name === 'string' && name.length <= 24 && name.trim() ? name.trim() : '车辆'
+  },
+
+  applyBrand(value, name) {
     const brand = this.normalizeBrand(value)
+    this.externalBrandName = this.displayBrandName(name)
     if (brand === this.brand) return
     this.brand = brand
     this.clearConfirmation()
@@ -2219,7 +2228,7 @@ export function createGaragePage(options = {}) {
     if (request.type === 'hello') {
       if (reply.type === 'hello-reply' && typeof reply.v === 'number' && typeof reply.protocol === 'number') {
         this.recordEvent('recv', request, 'hello-reply')
-        this.applyBrand(reply.brand)
+        this.applyBrand(reply.brand, reply.brandName)
         this.finishHello(reply)
       }
       return
@@ -2312,7 +2321,7 @@ export function createGaragePage(options = {}) {
     if (reply.mode !== 'demo' && reply.mode !== 'live') return
     this.recordEvent('recv', request)
     this.reconnectAttempt = 0
-    this.applyBrand(reply.brand)
+    this.applyBrand(reply.brand, reply.brandName)
     this.receiveTheme(reply.theme)
     this.receiveHaptics(reply.haptics)
     this.receiveAutoExit(reply.autoExitSeconds)
@@ -2353,7 +2362,8 @@ export function createGaragePage(options = {}) {
         || !needsDirection(action, this.controlDirectionsSupported) && !(action === 'lock' && cachedVehicle)))
     this.controlDirections = this.controlPending && !firstReply && !cachedVehicle
       ? Object.assign({}, this.controlDirections, directions) : directions
-    this.emptyLabel = '请在手机配置' + this.brandName() + '卡片'
+    const externalBrand = !['GALAXY', 'LYNKCO', 'GEELY', 'ZEEKR'].includes(this.brand)
+    this.emptyLabel = externalBrand ? '当前品牌仅支持读取车况' : '请在手机配置' + this.brandName() + '卡片'
     this.syncActionIconMetadata(reply.actionIcons)
     this.updateRows()
     if (typeof reply.vehicleName === 'string') {
@@ -2368,7 +2378,7 @@ export function createGaragePage(options = {}) {
     if (this.homePhase !== previousHomePhase) this.scheduleFocusActive()
     if (this.mode === 'live') {
       const snapshot = vehicle.updatedAt > 0
-        ? JSON.stringify(Object.assign({}, vehicle, { brand: this.brand, mapped: this.mapped,
+        ? JSON.stringify(Object.assign({}, vehicle, { brand: this.brand, brandName: this.externalBrandName, mapped: this.mapped,
           vehicleName: this.vehicleName, controlLabels: this.lynkControlLabels },
         this.brand === 'LYNKCO' ? { controlStates: this.controlStates } : {}))
         : ''
@@ -2621,7 +2631,7 @@ export function createGaragePage(options = {}) {
     this.fuel = fuel.value
     this.fuelUnit = fuel.unit
     const motion = typeof data.motion === 'string' ? data.motion.trim() : ''
-    this.motion = OPTIONAL_STATUS_BRANDS.includes(this.brand) && ['', '状态未知', '未知', '--', '—'].includes(motion)
+    this.motion = !BUILTIN_REQUIRED_STATUS.includes(this.brand) && ['', '状态未知', '未知', '--', '—'].includes(motion)
       ? '' : motion || '状态未知'
     this.updated = data.updatedLabel || '等待车况'
     this.vehicleReady = data.updatedAt > 0 || total.value !== '—' || electric.value !== '—'

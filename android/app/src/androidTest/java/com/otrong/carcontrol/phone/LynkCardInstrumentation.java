@@ -51,6 +51,7 @@ public final class LynkCardInstrumentation extends Instrumentation {
     private boolean widgetClickSmoke;
     private boolean wakeSmoke;
     private boolean wakeCallbacks;
+    private boolean brandPackSmoke;
 
     @Override public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
@@ -64,6 +65,7 @@ public final class LynkCardInstrumentation extends Instrumentation {
         widgetClickSmoke = arguments != null && "true".equals(arguments.getString("widgetClick"));
         wakeSmoke = arguments != null && "true".equals(arguments.getString("keyWake"));
         wakeCallbacks = arguments != null && "true".equals(arguments.getString("wakeCallbacks"));
+        brandPackSmoke = arguments != null && "true".equals(arguments.getString("brandPack"));
         if (arguments != null && arguments.containsKey("theme")) themeSmoke = arguments;
         start();
     }
@@ -91,7 +93,7 @@ public final class LynkCardInstrumentation extends Instrumentation {
             }
             return;
         }
-        FutureTask<String> check = new FutureTask<>(this::exerciseCards);
+        FutureTask<String> check = new FutureTask<>(brandPackSmoke ? () -> BrandPackSmoke.exercise(this) : this::exerciseCards);
         runOnMainSync(check);
         try {
             result.putString("stream", "\n" + check.get() + "\n");

@@ -6,7 +6,7 @@ import java.util.stream.Collectors;
 
 /** Resource and host identities for the supported official widgets. */
 final class BrandConfig {
-    enum Brand { GALAXY, LYNKCO, GEELY, ZEEKR }
+    enum Brand { GALAXY, LYNKCO, GEELY, ZEEKR, EXTERNAL }
     enum SlotMode { DYNAMIC, CONFIGURABLE }
     static final String GALAXY_NAMESPACE = "GALAXY_V1";
     static final BrandConfig GALAXY = new BrandConfig(Brand.GALAXY);
@@ -14,6 +14,9 @@ final class BrandConfig {
     static final BrandConfig GEELY = new BrandConfig(Brand.GEELY);
     static final BrandConfig ZEEKR = new BrandConfig(Brand.ZEEKR);
     final Brand brand;
+    final String id;
+    final BrandPack pack;
+    boolean readOnly() { return pack != null; }
     final String name;
     final String appName;
     final SlotMode slotMode;
@@ -50,8 +53,30 @@ final class BrandConfig {
     final String slotIcon;
     final String iconPrefix;
     final String namespace;
+    BrandConfig(BrandPack pack) {
+        this.pack = pack;
+        brand = Brand.EXTERNAL;
+        id = pack.id();
+        name = appName = pack.name();
+        hostId = pack.hostId();
+        cardsKey = "brandPack.cards." + id;
+        packageName = pack.packageName();
+        provider = pack.provider();
+        normalLayout = pack.layout();
+        slotMode = SlotMode.DYNAMIC;
+        heightDp = 150;
+        slotModels = List.of();
+        slots = energyBars = loading = refreshViews = List.of();
+        setupLayout = unavailableLayout = settings = refresh = confirm = accept = cancel = confirmTitle = null;
+        mileage = mileageValue = mileageUnit = electric = electricBar = oil = oilBar = alarm = motion = time = null;
+        energyValue = energyUnit = slotLoading = slotIcon = iconPrefix = null;
+        namespace = id + "_READ_ONLY";
+    }
+
     private BrandConfig(Brand brand) {
         this.brand = brand;
+        id = brand.name();
+        pack = null;
         if (brand == Brand.ZEEKR) {
             name = "极氪";
             appName = name;
@@ -119,7 +144,7 @@ final class BrandConfig {
             case LYNKCO -> "com.lynkco.vehicle.widget.ListWidgetProvider";
             case GEELY -> "com.geely.consumer.carcontrol.widget.appwidget.Wg_Middle";
             case GALAXY -> "com.geely.galaxy.car.weight.appwidget.WgProviderMiddle";
-            case ZEEKR -> throw new AssertionError(brand);
+            case ZEEKR, EXTERNAL -> throw new AssertionError(brand);
         };
         normalLayout = lynk ? "layout_widget" : "wg_middle_normal";
         setupLayout = lynk ? null : geely ? "wg_middle_unbound" : "wg_middle_init";

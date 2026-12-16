@@ -98,6 +98,8 @@ public final class GarageApp extends Application {
         washMode = new GalaxyWashMode(prefs);
         lynkKey = new LynkKeyAutomation(this, prefs);
         modules = new ModuleSettings(prefs);
+        brandPacks = new BrandPackStore(this);
+        loadExternalBrands();
         miHomeVoiceStatus = new MiHomeVoiceStatus(prefs);
         vehicleName = normalizeVehicleName(prefs.getString(VEHICLE_NAME_KEY, DEFAULT_VEHICLE_NAME));
         ThemeConfig savedWearableTheme = ThemeConfig.parse(prefs.getString(WEARABLE_THEME_KEY, ""));
@@ -158,6 +160,28 @@ public final class GarageApp extends Application {
         return host;
     }
 
+    private BrandPackStore brandPacks;
+    private List<BrandConfig> externalBrands = List.of();
+
+    private void loadExternalBrands() {
+        externalBrands = brandPacks.installed().stream()
+                .map(pack -> pack.equals(brand.pack) ? brand : new BrandConfig(pack))
+                .collect(java.util.stream.Collectors.toList());
+        modules.setExternalBrands(externalBrands);
+    }
+
+    List<BrandConfig> brandOptions() {
+        var options = new ArrayList<>(BrandConfig.options());
+        options.addAll(externalBrands);
+        return options;
+    }
+
+    BrandConfig importBrandPack(java.io.InputStream input) throws java.io.IOException {
+        var installed = brandPacks.install(input);
+        loadExternalBrands();
+        return externalBrands.stream().filter(config -> config.id.equals(installed.id())).findFirst().orElseThrow();
+    }
+
     boolean needsBrandSelection() { return !modules.hasBrand(); }
 
     boolean hasCarKey() { return !needsBrandSelection() && ModuleRegistry.CarKey.forBrand(brand) != null; }
@@ -207,7 +231,7 @@ public final class GarageApp extends Application {
         widgets = createWidgets();
         actions.onBrandChanged();
         loggedMissingCarImage = false;
-        lastResult = "品牌已切换，请核对或重新绑定" + brand.name + "小组件并重新授权";
+        lastResult = "品牌已切换，请核对或重新绑定" + brand.name + "小组件" + (brand.readOnly() ? "" : "并重新授权");
         syncNotificationListener();
         updateWidgetListening();
         changed();
@@ -215,7 +239,7 @@ public final class GarageApp extends Application {
 
     boolean isArmed() {
         GalaxyWidgets.Card card = widgets == null ? null : widgets.primary();
-        return card != null && armedCardId == card.id
+        return !brand.readOnly() && card != null && armedCardId == card.id
                 && (!brand.recognizedIconsOnly() || !(widgets.showsSetup(card) || widgets.showsUnavailable(card)));
     }
     boolean hasService() { return serviceRunning; }
@@ -684,6 +708,7 @@ public final class GarageApp extends Application {
     }
 
     void arm() {
+        if (brand.readOnly()) return;
         GalaxyWidgets.Card card = widgets.primary();
         boolean hasReady = card != null && widgets.resolve().values().stream()
                 .anyMatch(BrandAdapter.Control::ready);
@@ -793,7 +818,7 @@ public final class GarageApp extends Application {
             switch (request.type()) {
                 case "hello" -> sendReply(session, request.id(), () -> {
                     JSONObject hello = BandMessage.helloReply(request.id(), BuildConfig.VERSION_NAME)
-                            .put("brand", brand.brand.name())
+                            .put("brand", brand.id).put("brandName", brand.name)
                             .put("haptics", wearableHaptics)
                             .put("theme", wearableThemeReply());
                     if (session.transport() == ModuleRegistry.Wear.VELA) {
@@ -806,7 +831,8 @@ public final class GarageApp extends Application {
                     updateThemeSync(session, request.themeSync());
                     if (request.themeDay() != null) nodeThemeDay.put(session, request.themeDay());
                     if (session.transport() == ModuleRegistry.Wear.VELA) saveBandDisplay(bandDisplay.accept(request.bandDisplay()));
-                    reply(session, request, "ready", "已读取手机车况");
+                    reply(session, request, "ready", brand.readOnly() && widgets.read().updatedAt() == 0
+                            ? "暂无官方车况，请在手机打开官方 App" : "已读取手机车况");
                 }
                 case "refresh" -> {
                     GalaxyWidgets host = widgets;
@@ -821,8 +847,11 @@ public final class GarageApp extends Application {
                     if (!completed[0]) host.supportWearRefresh(() -> widgets == host && link.isCurrent(session)
                             && actions.controlPause() == ActionRouter.ControlPause.NONE);
                 }
-                case "prepare" -> actions.prepare(session, request);
-                case "execute" -> actions.execute(session, request);
+                case "prepare", "execute" -> {
+                    if (brand.readOnly()) reply(session, request, "blocked", "当前品牌仅支持读取车况");
+                    else if ("prepare".equals(request.type())) actions.prepare(session, request);
+                    else actions.execute(session, request);
+                }
                 case "cancel" -> actions.confirmations.cancel(session, request.token());
                 case "car_image" -> sendCarImageChunk(session, request);
                 case "control_icon" -> sendControlIconChunk(session, request);
@@ -911,8 +940,10 @@ public final class GarageApp extends Application {
                 .put("vehicleName", vehicleName)
                 .put("haptics", wearableHaptics)
                 .put("theme", wearableThemeReply())
-                .put("brand", brand.brand.name()).put("available", available).put("vehicle", widgets.read().json());
+                .put("brand", brand.id).put("brandName", brand.name).put("available", available).put("vehicle", widgets.read().json());
 
+        if (brand.readOnly()) return response.put("mapped", new JSONArray())
+                .put("controlNotice", "当前品牌仅支持读取车况");
         ActionRouter.ControlPause pause = actions.wearControlPause();
         String status = response.optString("status");
         if (pause == ActionRouter.ControlPause.NONE && ("ready".equals(status) || "cached".equals(status))) {

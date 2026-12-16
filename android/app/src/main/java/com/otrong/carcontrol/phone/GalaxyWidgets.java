@@ -160,7 +160,7 @@ class GalaxyWidgets implements BrandAdapter {
         heightDp = config.heightDp;
         this.context = context;
         this.prefs = prefs;
-        wearCache = new WearVehicleCache(prefs, config.brand);
+        wearCache = new WearVehicleCache(prefs, config.id);
         this.main = main;
         this.onChange = onChange;
         manager = AppWidgetManager.getInstance(context);
@@ -386,7 +386,7 @@ class GalaxyWidgets implements BrandAdapter {
 
     @Override public VehicleStatus read() {
         Card card = primary();
-        return card == null ? VehicleStatus.EMPTY : card.latest;
+        return card == null || config.readOnly() && !hasNormalLayout(card) ? VehicleStatus.EMPTY : card.latest;
     }
 
     CarImage.Packaged carImage() {
@@ -472,7 +472,8 @@ class GalaxyWidgets implements BrandAdapter {
     }
 
     private boolean hasNormalLayout(Card card) {
-        return cards.get(card.id) == card && config.normalLayout.equals(card.view.layout);
+        return cards.get(card.id) == card && config.normalLayout.equals(card.view.layout)
+                && (!config.readOnly() || config.pack.matchesInstalled(context.getPackageManager()));
     }
 
     boolean canReadControlConfiguration(Card card) {
@@ -523,6 +524,12 @@ class GalaxyWidgets implements BrandAdapter {
         long readingAt = receivedAt > 0L ? receivedAt : System.currentTimeMillis();
         VehicleStatus update = normal ? tree.read(card.view, readingAt, ZoneId.systemDefault())
                 : VehicleStatus.EMPTY;
+        if (config.readOnly() && update.updatedAt() == 0) {
+            card.latest = VehicleStatus.EMPTY;
+            card.validReading = false;
+            wearCache.clear(card.id);
+            return null;
+        }
         long previousTime = card.latest.updatedAt();
         String previousLockSignature = card.lockReadingSignature;
         card.validReading = update.updatedAt() != 0 && update.updatedAt() >= previousTime;
@@ -623,7 +630,7 @@ class GalaxyWidgets implements BrandAdapter {
 
     @Override public Map<CarAction, Control> resolve() {
         Card card = primary();
-        if (card == null || !hasNormalLayout(card)) return Collections.emptyMap();
+        if (config.readOnly() || card == null || !hasNormalLayout(card)) return Collections.emptyMap();
         if (config.slotMode == BrandConfig.SlotMode.CONFIGURABLE) {
             layoutForScan(card);
             return lynkControls(card, tree.lynkSlots(card.view, providerVersion()), true);
@@ -1034,6 +1041,10 @@ class GalaxyWidgets implements BrandAdapter {
     }
 
     void refresh(RefreshResult result) {
+        if (config.readOnly()) {
+            result.accept("cached", "请在官方 App 刷新车况");
+            return;
+        }
         Card card = primary();
         if (card == null) {
             result.accept("blocked", "请先添加" + config.name + "小组件");
@@ -1186,6 +1197,7 @@ class GalaxyWidgets implements BrandAdapter {
     }
 
     private AppWidgetProviderInfo provider() {
+        if (config.readOnly() && !config.pack.matchesInstalled(context.getPackageManager())) return null;
         for (AppWidgetProviderInfo info : manager.getInstalledProvidersForPackage(packageName, Process.myUserHandle())) {
             if (providerName.equals(info.provider)) return info;
         }

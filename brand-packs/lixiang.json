@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "LIXIANG",
+  "name": "理想汽车",
+  "version": 1,
+  "packageName": "com.chehejia.oc.m01",
+  "provider": "com.chehejia.oc.m01.card.view.SimpleWidgetProvider",
+  "officialVersion": 7020,
+  "certificate": "271a67d86e1e9dbc1bfbf747764e49aeb961377d182af2374264bc2ae385f5ed",
+  "layout": "widget_layout",
+  "fields": {
+    "vehicleName": "widget_vehicle_name",
+    "login": "re_widget_login",
+    "electric": "widget_current_mileage",
+    "battery": "widget_battery_percent",
+    "fuel": "widget_total_mileage",
+    "charge": "tv_widget_charge_desc",
+    "motion": "widget_text",
+    "time": "widget_update_time"
+  }
+}

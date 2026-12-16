@@ -111,6 +111,8 @@ final class WidgetTree {
 
     VehicleStatus read(View root, long now, ZoneId zone) {
         if (loading(root) || showsZeekrGuest(root)) return VehicleStatus.EMPTY;
+        if (config.readOnly()) return config.pack.read(name -> text(named(root, name)), name -> named(root, name) != null, now, zone,
+                android.text.format.DateFormat.is24HourFormat(root.getContext()));
         View mileage = named(root, config.mileage);
         View motion = motionView(named(root, config.alarm));
         return WidgetReadings.parse(config, distance(mileage, config.mileageValue, config.mileageUnit),

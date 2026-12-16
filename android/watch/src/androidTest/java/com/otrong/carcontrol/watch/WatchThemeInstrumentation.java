@@ -2,6 +2,7 @@ package com.otrong.carcontrol.watch;
 
 import android.app.Activity;
 import android.app.Instrumentation;
+import android.content.Intent;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.widget.ImageView;
@@ -17,17 +18,27 @@ import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.concurrent.FutureTask;
+import java.util.Base64;
+import java.util.List;
 
 /** Replays the installed phone's real reply frames through the installed Watch client. */
 public final class WatchThemeInstrumentation extends Instrumentation {
+    private String brandPackWire;
+
     @Override public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
+        brandPackWire = arguments == null ? null : arguments.getString("brandPackWire");
         start();
     }
 
     @Override public void onStart() {
         Bundle result = new Bundle();
         try {
+            if (brandPackWire != null) {
+                result.putString("stream", "\n" + replayBrandPack() + "\n");
+                finish(Activity.RESULT_OK, result);
+                return;
+            }
             var context = getTargetContext();
             var input = new File(context.getFilesDir(), "theme-qa-wire.json");
             var fixture = new JSONObject(new String(Files.readAllBytes(input.toPath()), StandardCharsets.UTF_8));
@@ -83,5 +94,38 @@ public final class WatchThemeInstrumentation extends Instrumentation {
             result.putString("stream", "\nFAIL " + failure + "\n");
             finish(Activity.RESULT_CANCELED, result);
         }
+    }
+
+    private String replayBrandPack() throws Exception {
+        var reply = new JSONObject(new String(Base64.getDecoder().decode(brandPackWire), StandardCharsets.UTF_8));
+        var activity = startActivitySync(new Intent(getTargetContext(), WatchActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        var check = new FutureTask<String>(() -> {
+            try {
+                Class<?> type = WatchActivity.class;
+                Class<?> requestType = Class.forName(type.getName() + "$PendingRequest");
+                var constructor = requestType.getDeclaredConstructor(String.class, String.class, String.class, String.class, String.class);
+                constructor.setAccessible(true);
+                var request = constructor.newInstance(reply.getString("id"), "status", null, null, null);
+                var handler = type.getDeclaredMethod("handleReply", requestType, JSONObject.class);
+                handler.setAccessible(true);
+                handler.invoke(activity, request, reply);
+                var snapshot = new JSONObject((String) readField(activity, "storedSnapshot"));
+                if (!snapshot.getString("brand").equals("LIXIANG") || !snapshot.getString("brandName").equals("理想汽车")
+                        || snapshot.getInt("electricKm") != 123 || snapshot.getInt("fuelKm") != 456
+                        || snapshot.getInt("electricPercent") != 71 || !((List<?>) readField(activity, "available")).isEmpty()
+                        || !((List<?>) readField(activity, "mapped")).isEmpty()) throw new AssertionError(snapshot);
+                return "PASS installed Watch Activity received and cached read-only status from the phone reply";
+            } finally {
+                activity.finish();
+            }
+        });
+        runOnMainSync(check);
+        return check.get();
+    }
+
+    private static Object readField(Activity activity, String name) throws ReflectiveOperationException {
+        var field = WatchActivity.class.getDeclaredField(name);
+        field.setAccessible(true);
+        return field.get(activity);
     }
 }
