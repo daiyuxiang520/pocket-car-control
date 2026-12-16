@@ -28,7 +28,8 @@
               </div>
             </div>
           </div>
-          <image class="{{ ui.vehicleImage }}" src="{{ carImageSrc }}" @error="onCarImageError"></image>
+          <image class="{{ ui.vehicleImage }}" if="{{ !hasRealCarImage }}" src="{{ displayCarImage }}"></image>
+          <image class="{{ ui.vehicleImage }}" if="{{ hasRealCarImage }}" src="{{ carImageSrc }}" @error="onCarImageError"></image>
           <div class="{{ ui.split }}" if="{{ showTotalRange && rangeBreakdown.length }}">
             <div class="{{ ui.energy + themeControl }}">
               <div class="{{ ui.energyReading }}">
@@ -97,7 +98,8 @@
     <div id="circleSingleShell" class="{{ 'watch-page' + (themeArt ? '' : ' watch-mileage-page-classic') }}" focusable="true" if="{{ showRoundSingle && homePhase === 'ready' }}">
       <div class="round-dial round-dial-reveal">
         <text class="{{ 'round-name' + (themeDay ? ' round-ink-day' : '') }}">{{ vehicleName }}</text>
-        <image class="round-car" src="{{ roundCarImage }}" @error="onCarImageError"></image>
+        <image class="round-car" if="{{ !hasRealCarImage }}" src="{{ roundCarImage }}"></image>
+        <image class="round-car" if="{{ hasRealCarImage }}" src="{{ carImageSrc }}" @error="onCarImageError"></image>
         <div class="round-summary">
           <text class="{{ 'round-total' + (themeDay ? ' round-ink-day' : '') }}">续航 {{ total }}{{ total === '—' ? '' : totalUnit }}</text>
           <div class="round-motion-group" if="{{ motion }}">
@@ -169,7 +171,8 @@
         </div>
       </div>
       <stack class="{{ 'square-hero' + (layoutProfile === 'rect' ? ' flat-hero-rect' : '') }}">
-        <image class="{{ 'square-car' + (layoutProfile === 'rect' ? ' flat-car-rect' : '') + (flatSingleTall ? ' flat-car-tall' : '') }}" src="{{ displayCarImage }}" @error="onCarImageError"></image>
+        <image class="{{ 'square-car' + (layoutProfile === 'rect' ? ' flat-car-rect' : '') + (flatSingleTall ? ' flat-car-tall' : '') }}" if="{{ !hasRealCarImage }}" src="{{ displayCarImage }}"></image>
+        <image class="{{ 'square-car' + (layoutProfile === 'rect' ? ' flat-car-rect' : '') + (flatSingleTall ? ' flat-car-tall' : '') }}" if="{{ hasRealCarImage }}" src="{{ carImageSrc }}" @error="onCarImageError"></image>
       </stack>
       <div class="square-summary">
         <div class="square-total">
@@ -231,7 +234,8 @@
               </div>
             </div>
           </div>
-          <image class="{{ watchHomeUi.car }}" if="{{ layoutProfile !== 'circle' || circleTwoPageLoaded || hasRealCarImage }}" src="{{ carImageSrc }}" @error="onCarImageError"></image>
+          <image class="{{ watchHomeUi.car }}" if="{{ (layoutProfile !== 'circle' || circleTwoPageLoaded) && !hasRealCarImage }}" src="{{ displayCarImage }}"></image>
+          <image class="{{ watchHomeUi.car }}" if="{{ hasRealCarImage }}" src="{{ carImageSrc }}" @error="onCarImageError"></image>
           <div class="watch-home-footer">
             <div class="watch-motion-group" if="{{ motion }}">
               <div class="vehicle-motion-dot" style="background-color: {{ motionDotColor }}"></div>
