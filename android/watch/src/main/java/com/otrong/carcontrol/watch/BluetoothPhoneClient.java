@@ -12,6 +12,9 @@ import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Handler;
 
+import com.otrong.carcontrol.protocol.WatchFraming;
+
+import java.io.BufferedInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -222,7 +225,7 @@ final class BluetoothPhoneClient {
             }
         });
         try {
-            InputStream input = connected.getInputStream();
+            InputStream input = new BufferedInputStream(connected.getInputStream());
             while (active && generation == requestGeneration) {
                 byte[] frame = WatchFraming.readFrame(input);
                 if (frame == null) break;

@@ -43,6 +43,7 @@ import com.otrong.carcontrol.appearance.ThemeDialogs;
 import com.otrong.carcontrol.appearance.ThemeEditor;
 import com.otrong.carcontrol.appearance.ThemeStyles;
 import com.otrong.carcontrol.appearance.WearThemeSync;
+import com.otrong.carcontrol.protocol.WatchFraming;
 
 import org.json.JSONArray;
 import org.json.JSONException;

@@ -3,6 +3,7 @@ package com.otrong.carcontrol.phone;
 import com.otrong.carcontrol.appearance.OnlineTheme.Asset;
 import com.otrong.carcontrol.appearance.ThemeConfig;
 import com.otrong.carcontrol.appearance.WearThemeSync;
+import com.otrong.carcontrol.protocol.WatchFraming;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -37,7 +38,7 @@ record BandMessage(String id, String type, CarAction action, String token, Contr
         this(id, type, action, token, direction, "", -1, "");
     }
 
-    static final int MAX_BYTES = 2048;
+    static final int MAX_BYTES = WatchFraming.MAX_FRAME_BYTES;
     static final String COMPACT_EXECUTE_ACK = "compact_execute_ack";
     static final String CONTROL_ICONS_FEATURE = "control_icons";
     static final String THEME_ASSET_FEATURE = "theme_asset";
