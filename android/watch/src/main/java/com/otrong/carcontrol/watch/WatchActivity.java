@@ -111,11 +111,10 @@ public final class WatchActivity extends Activity implements BluetoothPhoneClien
     private static final String DOWNLOADED_THEMES_KEY = "downloaded-themes";
 
     private record PendingRequest(String id, String type, String action, String controlDirection, String command) {}
-    private record EventEntry(long ts, String event, String id, String type, String detail) {}
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Map<String, Bitmap> assetCache = new HashMap<>();
-    private final List<EventEntry> events = new ArrayList<>();
+    private final ConnectionEventLog events = new ConnectionEventLog(this::saveEvents);
 
     private BluetoothPhoneClient client;
     private SharedPreferences prefs;
@@ -837,7 +836,8 @@ public final class WatchActivity extends Activity implements BluetoothPhoneClien
         String replyMode = reply.optString("mode");
         if (!"demo".equals(replyMode) && !"live".equals(replyMode)) return;
 
-        recordEvent("recv", request, "");
+        String receipt = "execute".equals(request.type()) ? "execute_ack:" + reply.optString("status") : "";
+        recordEvent("recv", request, receipt);
         reconnectAttempt = 0;
         applyBrand(reply.optString("brand"));
         WearThemeSync.Report previousThemeReport = themeSyncReport();
@@ -1530,32 +1530,36 @@ public final class WatchActivity extends Activity implements BluetoothPhoneClien
     }
 
     private void loadEvents() {
+        List<ConnectionEventLog.Entry> saved = new ArrayList<>();
         try {
             JSONArray array = new JSONArray(prefs.getString(EVENTS_KEY, "[]"));
-            for (int i = Math.max(0, array.length() - 20); i < array.length(); i++) {
+            for (int i = Math.max(0, array.length() - ConnectionEventLog.LIMIT); i < array.length(); i++) {
                 JSONObject item = array.getJSONObject(i);
-                events.add(new EventEntry(item.getLong("ts"), item.getString("event"),
+                saved.add(new ConnectionEventLog.Entry(item.getLong("ts"), item.getString("event"),
                         item.optString("id"), item.optString("type"), item.optString("detail")));
             }
         } catch (JSONException ignored) {
-            events.clear();
+            saved.clear();
         }
+        events.restore(saved);
     }
 
     private void recordEvent(String event, PendingRequest req, String detail) {
-        events.add(new EventEntry(System.currentTimeMillis(), event,
+        events.append(new ConnectionEventLog.Entry(System.currentTimeMillis(), event,
                 req == null ? "" : req.id(), req == null ? "" : req.type(), detail == null ? "" : detail));
-        while (events.size() > 20) events.remove(0);
+        if (settingsOpen) renderDiagnostics();
+    }
+
+    private void saveEvents(List<ConnectionEventLog.Entry> entries) {
         JSONArray array = new JSONArray();
         try {
-            for (EventEntry entry : events) {
+            for (ConnectionEventLog.Entry entry : entries) {
                 array.put(new JSONObject().put("ts", entry.ts()).put("event", entry.event())
                         .put("id", entry.id()).put("type", entry.type()).put("detail", entry.detail()));
             }
             prefs.edit().putString(EVENTS_KEY, array.toString()).apply();
         } catch (JSONException ignored) {
         }
-        if (settingsOpen) renderDiagnostics();
     }
 
     private void showToast(String message) {
@@ -1856,16 +1860,17 @@ public final class WatchActivity extends Activity implements BluetoothPhoneClien
     private void renderDiagnostics() {
         diagnosticsBox.removeAllViews();
         diagnosticsBox.addView(text("连接记录", 14, 13, INK, true));
-        if (events.isEmpty()) {
+        List<ConnectionEventLog.Entry> recent = events.recent();
+        if (recent.isEmpty()) {
             TextView none = text("暂无记录", 12, 11, MUTED, false);
             none.setPadding(0, r(4), 0, 0);
             diagnosticsBox.addView(none);
             return;
         }
         SimpleDateFormat fmt = new SimpleDateFormat("HH:mm:ss", Locale.getDefault());
-        int start = Math.max(0, events.size() - 3);
-        for (int i = events.size() - 1; i >= start; i--) {
-            EventEntry entry = events.get(i);
+        int start = Math.max(0, recent.size() - 3);
+        for (int i = recent.size() - 1; i >= start; i--) {
+            ConnectionEventLog.Entry entry = recent.get(i);
             StringBuilder line = new StringBuilder(fmt.format(new Date(entry.ts())))
                     .append(' ').append(entry.event());
             if (!entry.type().isEmpty()) line.append(' ').append(entry.type());

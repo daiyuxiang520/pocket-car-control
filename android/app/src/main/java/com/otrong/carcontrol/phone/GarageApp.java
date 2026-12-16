@@ -82,7 +82,8 @@ public final class GarageApp extends Application {
     private int wearableAutoExitSeconds = DEFAULT_AUTO_EXIT_SECONDS;
     private int armedCardId = AppWidgetManager.INVALID_APPWIDGET_ID;
     record UiEvent(long time, String title, String detail, boolean warning) {}
-    private final List<UiEvent> uiEvents = new ArrayList<>();
+    private final UiEventLog uiEvents = new UiEventLog(
+            flush -> main.postDelayed(flush, 5_000), this::saveUiEvents);
     private String observedLink = "";
     private String observedBlock = "";
     private String observedWindowBlock = "";
@@ -122,16 +123,18 @@ public final class GarageApp extends Application {
         bandDisplay = new BandDisplay(prefs.getBoolean(BAND_DISPLAY_TWO_PAGE, false), prefs.getLong(BAND_DISPLAY_REV, 0));
         wearableHaptics = prefs.getBoolean(HAPTICS_ENABLED_KEY, true);
         wearableAutoExitSeconds = normalizeAutoExitSeconds(prefs.getInt(AUTO_EXIT_SECONDS_KEY, DEFAULT_AUTO_EXIT_SECONDS));
+        List<UiEvent> savedEvents = new ArrayList<>();
         try {
             JSONArray saved = new JSONArray(prefs.getString("uiEvents", "[]"));
-            for (int i = Math.max(0, saved.length() - 40); i < saved.length(); i++) {
+            for (int i = Math.max(0, saved.length() - UiEventLog.LIMIT); i < saved.length(); i++) {
                 JSONObject entry = saved.getJSONObject(i);
-                uiEvents.add(new UiEvent(entry.getLong("time"), entry.getString("title"),
+                savedEvents.add(new UiEvent(entry.getLong("time"), entry.getString("title"),
                         entry.optString("detail"), entry.optBoolean("warning")));
             }
         } catch (JSONException invalid) {
-            uiEvents.clear();
+            savedEvents.clear();
         }
+        uiEvents.restore(savedEvents);
         brand = modules.brand();
         link = new WearLink(this, prefs, main, this::onBandMessage, this::onWearDisconnected, this::changed, this::note);
         actions = new ActionRouter(this, prefs, main);
@@ -420,7 +423,7 @@ public final class GarageApp extends Application {
         changed();
     }
 
-    List<UiEvent> uiEvents() { return List.copyOf(uiEvents); }
+    List<UiEvent> uiEvents() { return uiEvents.snapshot(); }
 
     String exportDiagnostics() {
         String model = (Build.MANUFACTURER + " " + Build.MODEL).trim();
@@ -446,12 +449,11 @@ public final class GarageApp extends Application {
                 snapshot,
                 actions.recentDispatches(),
                 brand == BrandConfig.LYNKCO ? lynkKey.recentTransitions() : key == null ? List.of() : key.recentTransitions(),
-                uiEvents);
+                uiEvents());
     }
 
     void clearUiEvents() {
         uiEvents.clear();
-        saveUiEvents();
         changed();
     }
 
@@ -465,15 +467,13 @@ public final class GarageApp extends Application {
     }
 
     private void appendEvent(UiEvent event) {
-        uiEvents.add(event);
-        if (uiEvents.size() > 40) uiEvents.remove(0);
-        saveUiEvents();
+        uiEvents.append(event);
     }
 
-    private void saveUiEvents() {
+    private void saveUiEvents(List<UiEvent> events) {
         JSONArray saved = new JSONArray();
         try {
-            for (UiEvent entry : uiEvents) saved.put(new JSONObject().put("time", entry.time())
+            for (UiEvent entry : events) saved.put(new JSONObject().put("time", entry.time())
                     .put("title", entry.title()).put("detail", entry.detail()).put("warning", entry.warning()));
             prefs.edit().putString("uiEvents", saved.toString()).apply();
         } catch (JSONException invalid) {
