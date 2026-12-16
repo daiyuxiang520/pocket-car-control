@@ -16,6 +16,9 @@ import android.os.Build;
 import android.os.Handler;
 import android.util.Log;
 
+import com.otrong.carcontrol.protocol.WatchFraming;
+
+import java.io.BufferedInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -359,7 +362,7 @@ final class BluetoothWatchLink implements WearTransport {
         private void readLoop() {
             String reason = "peer_closed";
             try {
-                InputStream input = socket.getInputStream();
+                InputStream input = new BufferedInputStream(socket.getInputStream());
                 while (!closed && active && generation == requestGeneration) {
                     byte[] frame = WatchFraming.readFrame(input);
                     if (frame == null) break;

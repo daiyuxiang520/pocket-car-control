@@ -1,6 +1,7 @@
 param(
     [switch]$IncludeVelaIconVariants,
-    [switch]$FailOnSizeBudget
+    [switch]$FailOnSizeBudget,
+    [switch]$IncludeInstaller
 )
 
 $ErrorActionPreference = 'Stop'
@@ -79,4 +80,8 @@ foreach ($name in $sizeBudgets.Keys) {
 }
 if ($FailOnSizeBudget -and $overBudget.Count -gt 0) {
     throw ("Build artifact size budget exceeded:`n" + ($overBudget -join "`n"))
+}
+
+if ($IncludeInstaller) {
+    & (Join-Path $PSScriptRoot 'build-installer.ps1') -PackageDirectory $artifacts
 }

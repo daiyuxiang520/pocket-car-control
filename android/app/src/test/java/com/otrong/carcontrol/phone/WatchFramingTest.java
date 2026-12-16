@@ -1,7 +1,10 @@
 package com.otrong.carcontrol.phone;
 
+import com.otrong.carcontrol.protocol.WatchFraming;
+
 import org.junit.Test;
 
+import java.io.BufferedInputStream;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -12,6 +15,11 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 
 public final class WatchFramingTest {
+    @Test public void bandMessageUsesTheSameFrameLimit() {
+        assertEquals(2048, WatchFraming.MAX_FRAME_BYTES);
+        assertEquals(WatchFraming.MAX_FRAME_BYTES, BandMessage.MAX_BYTES);
+    }
+
     @Test public void readsMultipleDelimitedUtf8FramesAndSkipsEmptyLines() throws Exception {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         WatchFraming.writeFrame(out, "{\"v\":1,\"type\":\"hello\"}");
@@ -19,7 +27,7 @@ public final class WatchFramingTest {
         out.write('\r');
         WatchFraming.writeFrame(out, "{\"v\":1,\"message\":\"已发送\"}");
 
-        ByteArrayInputStream in = new ByteArrayInputStream(out.toByteArray());
+        var in = new BufferedInputStream(new ByteArrayInputStream(out.toByteArray()));
         assertEquals("{\"v\":1,\"type\":\"hello\"}", new String(WatchFraming.readFrame(in), StandardCharsets.UTF_8));
         assertEquals("{\"v\":1,\"message\":\"已发送\"}", new String(WatchFraming.readFrame(in), StandardCharsets.UTF_8));
         assertNull(WatchFraming.readFrame(in));
@@ -30,7 +38,7 @@ public final class WatchFramingTest {
         String valid = "{\"v\":1,\"type\":\"status\"}";
         byte[] stream = (oversized + "\n" + valid + "\n").getBytes(StandardCharsets.UTF_8);
 
-        ByteArrayInputStream in = new ByteArrayInputStream(stream);
+        var in = new BufferedInputStream(new ByteArrayInputStream(stream));
         assertEquals(valid, new String(WatchFraming.readFrame(in), StandardCharsets.UTF_8));
         assertNull(WatchFraming.readFrame(in));
 
