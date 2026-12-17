@@ -29,6 +29,18 @@ import java.util.function.ToIntFunction;
 final class BrandPackSmoke {
     static String exercise(Instrumentation runner) throws Exception {
         var app = (GarageApp) runner.getTargetContext().getApplicationContext();
+        if (app.brand.pack == null) throw new AssertionError("Select an external test pack first");
+        try {
+            return exerciseBoundCard(runner, app);
+        } finally {
+            // Instrumentation can exit before the asynchronous preference write completes.
+            app.disarm();
+            if (!app.getSharedPreferences("garage", android.content.Context.MODE_PRIVATE).edit().commit())
+                throw new AssertionError("Could not persist test cleanup");
+        }
+    }
+
+    private static String exerciseBoundCard(Instrumentation runner, GarageApp app) throws Exception {
         var pack = app.brand.pack;
         var host = app.widgets;
         host.setListening(true);
@@ -395,6 +407,15 @@ final class BrandPackSmoke {
                 throw new AssertionError("Wear lock did not dispatch once: " + clicks[0] + " " + clicked[0]);
             app.actions.execute(session, new BandMessage("fixture-lock-replay", "execute", CarAction.LOCK, lockToken, null));
             if (clicks[0] != 1) throw new AssertionError("Wear lock token was replayable");
+            int beforeRetry = refreshes[0];
+            for (var action : new CarAction[]{CarAction.LOCK, CarAction.UNLOCK}) {
+                if (!app.actions.wearFunctionPending(action, app.widgets.resolve().get(action)))
+                    throw new AssertionError("Missing lock observation for " + action);
+                app.actions.prepare(session, new BandMessage("retry-" + action.id, "prepare", action,
+                        "", action == CarAction.LOCK ? ControlDirection.LOCK : null, "", -1, pack.id()));
+                if (refreshes[0] != beforeRetry || clicks[0] != 1 || currentToken(app.actions, session) != null)
+                    throw new AssertionError("New request bypassed lock observation: " + action);
+            }
             app.actions.finishControlObservation();
 
             sendPrepare.accept(new BandMessage("fixture-climate-prepare", "prepare",
@@ -429,6 +450,7 @@ final class BrandPackSmoke {
         withState.setAccessible(true);
         var reply = (JSONObject) withState.invoke(app, BandMessage.reply("fixture", "ready", ""), null);
         if (!pack.id().equals(reply.getString("brand")) || !reply.getBoolean("brandControls")
+                || !reply.getBoolean("refreshBeforePrepare")
                 || reply.getJSONArray("mapped").length() != 4 || reply.getJSONArray("available").length() != 4
                 || reply.getJSONObject("vehicle").getInt("electricPercent") != 71
                 || reply.getJSONObject("vehicle").getInt("electricKm") != 119

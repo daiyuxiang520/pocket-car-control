@@ -43,6 +43,9 @@ $packages = [ordered]@{
     'wrist-car-control.rpk' = Join-Path $bandDir "dist\$rpk"
     'wrist-car-control-lite.rpk' = Join-Path $bandDir "dist\$liteRpk"
 }
+foreach ($pack in @('lixiang.brandpack', 'deepal-v2.brandpack', 'changan.brandpack')) {
+    $packages[$pack] = Join-Path $project "brand-packs/$pack"
+}
 $checksums = foreach ($name in $packages.Keys) {
     $target = Join-Path $artifacts $name
     Copy-Item -LiteralPath $packages[$name] -Destination $target -Force

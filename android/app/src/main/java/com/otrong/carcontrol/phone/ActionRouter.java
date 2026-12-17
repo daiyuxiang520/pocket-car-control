@@ -503,7 +503,7 @@ final class ActionRouter {
         }
         DispatchResult sent = executeDispatchControl(authorized);
         recordDispatch(authorized.entry().name(), authorized.action().id, sent.state(), sent.note());
-        boolean waitPrompt = app.brand.controls.isLiAuto() && LiAuto.twice(authorized.action());
+        boolean waitPrompt = app.brand.requiresSecondTap(authorized.action());
         if (!"dispatched".equals(sent.state()) || !waitPrompt) {
             result.accept(sent.state(), sent.note());
             return;
@@ -1107,7 +1107,7 @@ if (app.brand.externalControl())
                 lastNonProximityLockDirection = resolved;
             }
         }
-        if (app.brand.controls == null || !LiAuto.twice(action)) {
+        if (!app.brand.requiresSecondTap(action)) {
             observeControl(dispatch, function, exclusive, true);
         }
         confirmations.clearWearable();

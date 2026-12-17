@@ -19,6 +19,10 @@ final class BrandConfig {
     final LiAuto.Profile controls;
     final OwnerButtons ownerButtons;
     boolean external() { return pack != null; }
+    boolean requiresSecondTap(CarAction action) {
+        return controls != null && controls.isLiAuto() && LiAuto.twice(action);
+    }
+
     boolean externalControl() { return controls != null || ownerButtons != null; }
     boolean readOnly() { return external() && !externalControl(); }
     final String name;

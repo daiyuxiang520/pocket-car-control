@@ -429,6 +429,23 @@ test('external brand receives read-only vehicle status', () => {
   assert.equal(link.page.electricPercent, 71)
 })
 
+test('slow Changan prepare survives 8 seconds and expires at 13 seconds', () => {
+  for (const [capability, timeout] of [[true, 13000], [undefined, 13000], [false, 8000]]) {
+    const link = startLite()
+    link.hello({ brand: 'CHANGAN' })
+    link.reply({ brand: 'CHANGAN', brandControls: true, refreshBeforePrepare: capability,
+      available: ['unlock'], mapped: ['unlock'], vehicle: { electricKm: 123 } })
+    link.page.select('unlock')
+    const request = link.sent.at(-1).data
+    assert.equal(request.type, 'prepare')
+    assert.equal(request.brand, 'CHANGAN')
+    link.advance(timeout - 1)
+    assert.equal(link.page.pending?.id, request.id)
+    link.advance(1)
+    assert.notEqual(link.page.pending?.id, request.id)
+  }
+})
+
 test('control-enabled Li Auto pack shows authorized driving with explicit direction', () => {
   const link = startLite()
   link.hello({ brand: 'LIXIANG', brandName: '理想汽车' })

@@ -13,6 +13,19 @@ import java.util.List;
 import static org.junit.Assert.*;
 
 public final class ChanganBrandPackTest {
+    @Test public void signedReleasePacksUseTheirOwnConfirmationPolicies() throws Exception {
+        Path dir = List.of("../../brand-packs", "../brand-packs", "brand-packs").stream()
+                .map(Path::of).filter(Files::isDirectory).findFirst().orElseThrow();
+        for (String file : List.of("lixiang", "deepal-v2", "changan")) {
+            var pack = BrandPackStore.verified(Files.readAllBytes(dir.resolve(file + ".brandpack")));
+            var config = new BrandConfig(pack);
+            assertTrue(config.externalControl());
+            assertEquals(file.equals("lixiang"), config.requiresSecondTap(CarAction.LOCK));
+            assertEquals(!file.equals("deepal-v2"), config.controls != null);
+            if (file.equals("deepal-v2")) assertEquals(2, pack.version());
+        }
+    }
+
     private static JSONObject changan() throws Exception {
         for (String name : List.of("../../brand-packs/changan.json", "../brand-packs/changan.json", "brand-packs/changan.json")) {
             Path path = Path.of(name);
@@ -78,6 +91,22 @@ public final class ChanganBrandPackTest {
         assertEquals("widget_bt1", config.slotModels.get(0).icon());
         assertEquals("widget_bt1_anim", config.slotModels.get(0).progress());
         assertEquals(controls, config.controls);
+    }
+
+    @Test public void lockBlocksBothLockAndUnlockUntilObservationFinishes() throws Exception {
+        var config = new BrandConfig(BrandPack.parse(changan()));
+        assertFalse(config.requiresSecondTap(CarAction.LOCK));
+        assertFalse(config.requiresSecondTap(CarAction.UNLOCK));
+        var pending = new ControlDispatches<Object>();
+        var command = new Object();
+        String lock = ControlDispatches.function(CarAction.LOCK);
+        String unlock = ControlDispatches.function(CarAction.UNLOCK);
+        pending.add(lock, command, false);
+        assertEquals(ControlDispatches.Block.FUNCTION, pending.block(lock, false));
+        assertEquals(ControlDispatches.Block.FUNCTION, pending.block(unlock, false));
+        assertFalse(pending.remove(lock, new Object()));
+        assertTrue(pending.remove(lock, command));
+        assertEquals(ControlDispatches.Block.NONE, pending.block(unlock, false));
     }
 
     @Test public void rejectsUnsafeOrAmbiguousIconButtonConfigurations() throws Exception {

@@ -342,6 +342,7 @@ export function createGaragePage(options = {}) {
     vehicleName: DEFAULT_VEHICLE_NAME,
     brand: 'GALAXY',
     externalBrandName: '',
+    refreshBeforePrepare: false,
     carImageSrc: '',
     displayRows: [],
     mode: '',
@@ -2103,7 +2104,7 @@ export function createGaragePage(options = {}) {
     this.pendingCommand = command
     this.busy = type !== 'status' && !assetRequest(type)
     this.refreshing = type === 'refresh'
-    const waitsForRefresh = type === 'refresh' || (type === 'prepare' && this.brand === 'LIXIANG')
+    const waitsForRefresh = type === 'refresh' || (type === 'prepare' && this.refreshBeforePrepare)
     this.requestTimer = setTimeout(() => {
       if (this.pending !== request) return
       this.recordEvent('timeout', request)
@@ -2331,6 +2332,8 @@ export function createGaragePage(options = {}) {
     this.recordEvent('recv', request)
     this.reconnectAttempt = 0
     this.applyBrand(reply.brand, reply.brandName)
+    this.refreshBeforePrepare = typeof reply.refreshBeforePrepare === 'boolean'
+      ? reply.refreshBeforePrepare : ['LIXIANG', 'CHANGAN'].includes(this.brand)
     this.receiveTheme(reply.theme)
     this.receiveHaptics(reply.haptics)
     this.receiveAutoExit(reply.autoExitSeconds)

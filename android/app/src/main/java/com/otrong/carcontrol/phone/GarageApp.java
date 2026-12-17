@@ -948,7 +948,8 @@ public final class GarageApp extends Application {
                 .put("theme", wearableThemeReply())
                 .put("brand", brand.id).put("brandName", brand.name).put("available", available).put("vehicle", widgets.read().json());
 
-        if (brand.external()) response.put("brandControls", !brand.readOnly());
+        if (brand.external()) response.put("brandControls", !brand.readOnly())
+                .put("refreshBeforePrepare", brand.controls != null);
         if (brand.readOnly()) return response.put("mapped", new JSONArray())
                 .put("controlNotice", "当前品牌仅支持读取车况");
         ActionRouter.ControlPause pause = actions.wearControlPause();

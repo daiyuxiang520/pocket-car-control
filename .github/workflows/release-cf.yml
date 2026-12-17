@@ -59,7 +59,7 @@ jobs:
           foreach ($tag in (@($companionTag, $installerTag) + $archiveTags | Select-Object -Unique)) {
             $dir = "artifacts/$tag"
             New-Item -ItemType Directory -Force -Path $dir | Out-Null
-            gh release download $tag --repo $repo --dir $dir --pattern '*.apk' --pattern '*.rpk' --pattern 'vela-icon-variants.zip' --pattern SHA256SUMS.txt
+            gh release download $tag --repo $repo --dir $dir --pattern '*.apk' --pattern '*.rpk' --pattern '*.brandpack' --pattern 'vela-icon-variants.zip' --pattern SHA256SUMS.txt
             if ($LASTEXITCODE -ne 0) { throw "Asset download failed for $tag." }
             if ($tag -match '^(phone|wear)-v') {
               $notes = gh release view $tag --repo $repo --json body --jq .body

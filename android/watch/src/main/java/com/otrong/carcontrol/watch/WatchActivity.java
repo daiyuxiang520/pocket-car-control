@@ -644,9 +644,8 @@ public final class WatchActivity extends Activity implements BluetoothPhoneClien
         pending = req;
         renderMeta();
 
-        boolean waitsForRefresh = "refresh".equals(type)
-                || ("prepare".equals(type) && brandControls && "LIXIANG".equals(brand));
-        long timeout = "hello".equals(type) ? HELLO_TIMEOUT_MS : waitsForRefresh ? 13_000 : 8_000;
+        long timeout = "hello".equals(type) ? HELLO_TIMEOUT_MS
+                : WatchProtocol.requestTimeout(type, refreshBeforePrepare);
         main.postDelayed(requestTimeoutTask, timeout);
         try {
             JSONObject request = "car_image".equals(type)
@@ -865,6 +864,7 @@ public final class WatchActivity extends Activity implements BluetoothPhoneClien
                 ? WatchProtocol.knownActions(reply.optJSONArray("mapped"))
                 : new ArrayList<>(replyAvailable);
         brandControls = reply.optBoolean("brandControls");
+        refreshBeforePrepare = WatchProtocol.refreshBeforePrepare(reply);
         replyAvailable.removeIf(this::unsupportedBrandAction);
         replyMapped.removeIf(this::unsupportedBrandAction);
         if (replyMapped.size() > WatchProtocol.HOME_ACTIONS) {
@@ -1476,6 +1476,7 @@ public final class WatchActivity extends Activity implements BluetoothPhoneClien
     }
 
     private boolean brandControls;
+    private boolean refreshBeforePrepare;
     private String externalBrandName = "";
 
     private boolean unsupportedBrandAction(String action) {

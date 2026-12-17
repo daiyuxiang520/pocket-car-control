@@ -12,6 +12,17 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 final class WatchProtocol {
+    static boolean refreshBeforePrepare(JSONObject reply) {
+        String brand = reply.optString("brand");
+        return reply.optBoolean("refreshBeforePrepare",
+                "LIXIANG".equals(brand) || "CHANGAN".equals(brand));
+    }
+
+    static long requestTimeout(String type, boolean refreshBeforePrepare) {
+        return "refresh".equals(type) || ("prepare".equals(type) && refreshBeforePrepare)
+                ? 13_000 : 8_000;
+    }
+
     static final int PROTOCOL = 1;
     static final String COMPACT_EXECUTE_ACK = "compact_execute_ack";
     static final String CONTROL_ICONS_FEATURE = "control_icons";
