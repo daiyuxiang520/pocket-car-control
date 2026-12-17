@@ -44,6 +44,8 @@ final class WatchProtocol {
         ACTION_LABELS.put("li_wheel", "方向盘加热");
         SWITCH_LABELS.put("li_wheel", "方向盘加热");
         ACTION_LABELS.put("sentry", "哨兵");
+        ACTION_LABELS.put("unlock", "解锁");
+        ACTION_LABELS.put("climate_toggle", "空调");
 
         ACTION_LABELS.put("lynk_unlock", "功能1");
         ACTION_LABELS.put("lynk_window", "功能2");
@@ -340,6 +342,8 @@ final class WatchProtocol {
 
     static String iconAsset(String action, String direction, String lynkLabel) {
         if ("lock".equals(action) && "lock".equals(direction)) return "lock-open.png";
+        if ("unlock".equals(action)) return "lock.png";
+        if ("climate_toggle".equals(action)) return "climate.png";
         if (action.startsWith("lynk_")) return switch (lynkLabel) {
             case "车锁", "解锁" -> "lock.png";
             case "上锁" -> "lock-open.png";

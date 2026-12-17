@@ -1765,8 +1765,11 @@ public final class MainActivity extends Activity {
 
     private void showControlConfirmationSettings() {
         if (app.brand.controls != null) {
-            dialogs.builder().setTitle("理想汽车二次确认")
-                    .setMessage("每次操作都需确认，并刷新车况核对按钮和方向。车锁、车窗、尾门和授权驾驶还需官方卡片显示“再次点击”。")
+            boolean iconButtons = app.brand.controls.isIconButtons();
+            dialogs.builder().setTitle(app.brand.name + "二次确认")
+                    .setMessage(iconButtons
+                            ? "每次操作都需确认，并刷新车况核对按钮。控制会转交" + app.brand.appName + "小组件执行，请以手机确认弹窗为准。"
+                            : "每次操作都需确认，并刷新车况核对按钮和方向。车锁、车窗、尾门和授权驾驶还需官方卡片显示“再次点击”。")
                     .setPositiveButton("知道了", null).show();
             return;
         }

@@ -70,7 +70,8 @@ final class BrandConfig {
         heightDp = 150;
         slotModels = controls == null ? List.of() : controls.slots();
         slots = Collections.unmodifiableList(slotModels.stream().map(Slot::container).collect(Collectors.toList()));
-        energyBars = loading = List.of();
+        energyBars = List.of();
+        loading = controls == null ? List.of() : controls.loading();
         refresh = controls == null ? null : controls.refresh();
         refreshViews = refresh == null ? List.of() : List.of(refresh);
         setupLayout = unavailableLayout = settings = confirm = accept = cancel = confirmTitle = null;

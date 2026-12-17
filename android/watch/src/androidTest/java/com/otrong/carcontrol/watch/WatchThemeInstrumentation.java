@@ -18,6 +18,7 @@ import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.concurrent.FutureTask;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 
@@ -110,12 +111,22 @@ public final class WatchThemeInstrumentation extends Instrumentation {
                 handler.setAccessible(true);
                 handler.invoke(activity, request, reply);
                 var snapshot = new JSONObject((String) readField(activity, "storedSnapshot"));
-                var expected = reply.optBoolean("brandControls") ? List.of("li_remote") : List.of();
-                if (!snapshot.getString("brand").equals("LIXIANG") || !snapshot.getString("brandName").equals("理想汽车")
-                        || snapshot.getInt("electricKm") != 123 || snapshot.getInt("fuelKm") != 456
-                        || snapshot.getInt("electricPercent") != 71 || !expected.equals(readField(activity, "available"))
-                        || !expected.equals(readField(activity, "mapped"))) throw new AssertionError(snapshot);
-                return "PASS installed Watch Activity received vehicle status and expected controls from the phone reply";
+                var vehicle = reply.getJSONObject("vehicle");
+                List<String> expectedAvailable = new ArrayList<>();
+                for (int i = 0; i < reply.getJSONArray("available").length(); i++)
+                    expectedAvailable.add(reply.getJSONArray("available").getString(i));
+                List<String> expectedMapped = new ArrayList<>();
+                for (int i = 0; i < reply.getJSONArray("mapped").length(); i++)
+                    expectedMapped.add(reply.getJSONArray("mapped").getString(i));
+                if (!snapshot.getString("brand").equals(reply.getString("brand"))
+                        || !snapshot.getString("brandName").equals(reply.getString("brandName"))
+                        || snapshot.getInt("electricKm") != vehicle.getInt("electricKm")
+                        || snapshot.getInt("fuelKm") != vehicle.getInt("fuelKm")
+                        || snapshot.getInt("electricPercent") != vehicle.getInt("electricPercent")
+                        || !expectedAvailable.equals(readField(activity, "available"))
+                        || !expectedMapped.equals(readField(activity, "mapped"))) throw new AssertionError(snapshot);
+                return "PASS installed Watch Activity received " + reply.getString("brandName")
+                        + " vehicle status and controls " + expectedMapped + " from the phone reply";
             } finally {
                 activity.finish();
             }

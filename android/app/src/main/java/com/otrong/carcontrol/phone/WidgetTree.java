@@ -130,7 +130,7 @@ final class WidgetTree {
         if (config == BrandConfig.LYNKCO) {
             return named(root, "fr_sx") != null && named(root, "ll_loading_auth") == null;
         }
-        return config == BrandConfig.GALAXY && loading(root);
+        return (config == BrandConfig.GALAXY || config.controls != null) && loading(root);
     }
 
     View stalledRefreshTarget(ViewGroup root) {
@@ -255,6 +255,16 @@ final class WidgetTree {
             try {
                 WidgetIcons.Match match = icons.identify(image, providerVersion);
                 if (config.controls != null) {
+                    if (config.controls.isIconButtons()) {
+                        if (match == null) continue;
+                        View click = clickable(slot, root) ? slot : unique(slot, view -> clickable(view, root));
+                        if (click == null) continue;
+                        String label = config.controls.actionLabels().getOrDefault(match.action(), match.action().label);
+                        String identity = iconIdentity(root, providerVersion, slotName, match);
+                        buttons.add(new Button(click, slotName, fingerprint(icon, identity), bounds(root, click),
+                                label, "", match, null, icon));
+                        continue;
+                    }
                     if (!clickable(slot, root)) continue;
                     String label = liLabel(slot, slotName);
                     match = LiAuto.match(config.controls.labels().get(label), label, match, text(named(root, config.motion)));
@@ -417,11 +427,19 @@ final class WidgetTree {
                 + "|" + text(named(root, config.time)) + "|" + text(named(root, config.motion));
     }
 
+    private String iconIdentity(View root, String version, String slot, WidgetIcons.Match match) {
+        return version + "|" + slot + "|" + match.action().id + "|" + match.lockState() + "|"
+                + (match.direction() == null ? "" : match.direction().id)
+                + "|" + text(named(root, config.mileageValue)) + "|" + text(named(root, config.time))
+                + "|" + text(named(root, config.motion));
+    }
+
     boolean liPrompt(View root, String slot) {
         return config.controls.prompt().equals(liLabel(named(root, slot), slot));
     }
 
     boolean confirmLi(ViewGroup root, BrandAdapter.Target target, String version) {
+        if (config.controls == null || !config.controls.isLiAuto()) return false;
         View slot = named(root, target.slot());
         View icon = named(slot, config.slot(target.slot()).icon());
         return !showsGuest(root) && liPrompt(root, target.slot())
@@ -432,7 +450,10 @@ final class WidgetTree {
     }
 
     boolean confirmationVisible(View root) {
-        if (config.controls != null) return config.slots.stream().anyMatch(s -> liPrompt(root, s));
+        if (config.controls != null) {
+            if (!config.controls.isLiAuto()) return false;
+            return config.slots.stream().anyMatch(s -> liPrompt(root, s));
+        }
         return named(root, config.confirm) != null;
     }
 

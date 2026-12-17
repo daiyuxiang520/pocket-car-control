@@ -20,7 +20,9 @@ enum CarAction {
     LYNK_UNLOCK("lynk_unlock", "车锁槽位（待验证）"),
     LYNK_WINDOW("lynk_window", "车窗槽位（待验证）"),
     LYNK_KJCK("lynk_kjck", "kjck（待验证）"),
-    LYNK_CCQK("lynk_ccqk", "ccqk（待验证）");
+    LYNK_CCQK("lynk_ccqk", "ccqk（待验证）"),
+    UNLOCK("unlock", "解锁"),
+    CLIMATE_TOGGLE("climate_toggle", "空调");
 
     final String id;
     final String label;

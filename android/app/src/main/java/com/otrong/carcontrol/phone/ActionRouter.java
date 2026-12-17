@@ -413,9 +413,10 @@ final class ActionRouter {
 
     private void refreshLi(CarAction action, BrandAdapter.Control before, BooleanSupplier entryReady,
                            java.util.function.Consumer<BrandAdapter.Target> ready, GalaxyWidgets.RefreshResult result) {
+        String brandName = externalCarBrand();
         if (!entryReady.getAsBoolean() || !app.isArmed() || liPending != null || controlPause() != ControlPause.NONE
                 || before == null || !before.ready() || before.target() == null) {
-            result.accept("blocked", "请核对理想小组件和车控授权");
+            result.accept("blocked", "请核对" + brandName + "小组件和车控授权");
             return;
         }
         long generation = ++liGeneration;
@@ -428,11 +429,15 @@ final class ActionRouter {
         widgets.refresh((state, note) -> {
             var reading = widgets.read();
             long age = System.currentTimeMillis() - reading.updatedAt();
+            boolean sameTimeRefresh = app.brand.controls != null && app.brand.controls.minutePrecision()
+                    && reading.updatedAt() == previousTime;
             if (generation != liGeneration || !entryReady.getAsBoolean() || !app.isArmed()
                     || widgets != app.widgets || card != widgets.primary() || !"refreshed".equals(state)
-                    || reading.updatedAt() <= previousTime || age < 0 || age > 120000
+                    || reading.updatedAt() < previousTime
+                    || reading.updatedAt() == previousTime && !sameTimeRefresh
+                    || age < 0 || age > 120000
                     || SystemClock.elapsedRealtime() - started > 10000) {
-                result.accept("blocked", "理想车况未更新，请稍后重试");
+                result.accept("blocked", brandName + "车况未更新，请稍后重试");
                 return;
             }
             var after = control(action);
@@ -440,7 +445,7 @@ final class ActionRouter {
                     || after.target() == null || !before.target().slot().equals(after.target().slot())
                     || !before.target().title().equals(after.target().title())
                     || before.target().direction() != after.target().direction()) {
-                result.accept("blocked", "理想按钮或方向已变化，请重新选择");
+                result.accept("blocked", brandName + "按钮或方向已变化，请重新选择");
                 return;
             }
             ready.accept(after.target());
@@ -463,21 +468,30 @@ final class ActionRouter {
                         "", entryReady, result), result);
     }
 
+    private String externalCarBrand() {
+        return app.brand.controls != null && app.brand.controls.isIconButtons() ? app.brand.name : "理想";
+    }
+
+    private String externalCarApp() {
+        return app.brand.controls != null && app.brand.controls.isIconButtons() ? app.brand.appName : "理想汽车";
+    }
+
     private void dispatchLi(AuthorizedTarget authorized, String token, BooleanSupplier entryReady,
                             GalaxyWidgets.RefreshResult result) {
         long age = System.currentTimeMillis() - app.widgets.read().updatedAt();
         if (!entryReady.getAsBoolean() || age < 0 || age > 120000) {
-            result.accept("blocked", "理想车况或确认已失效，请重新选择");
+            result.accept("blocked", externalCarBrand() + "车况或确认已失效，请重新选择");
             return;
         }
         long started = SystemClock.elapsedRealtime();
         if (!app.isArmed() || app.brand.controls == null || liPending != null) {
-            result.accept("blocked", "理想车控授权已失效或有操作等待确认");
+            result.accept("blocked", externalCarBrand() + "车控授权已失效或有操作等待确认");
             return;
         }
         DispatchResult sent = executeDispatchControl(authorized);
         recordDispatch(authorized.entry().name(), authorized.action().id, sent.state(), sent.note());
-        if (!"dispatched".equals(sent.state()) || !LiAuto.twice(authorized.action())) {
+        boolean waitPrompt = app.brand.controls.isLiAuto() && LiAuto.twice(authorized.action());
+        if (!"dispatched".equals(sent.state()) || !waitPrompt) {
             result.accept(sent.state(), sent.note());
             return;
         }
@@ -611,7 +625,7 @@ final class ActionRouter {
 
     DispatchResult executeQuickTileControl(CarAction action, QuickSettingsTilePolicy.Request request) {
         if (action == null) return new DispatchResult("blocked", "不支持的控制功能");
-        if (app.brand.controls != null) return new DispatchResult("blocked", "请先确认理想车控操作");
+        if (app.brand.controls != null) return new DispatchResult("blocked", "请先确认" + externalCarBrand() + "车控操作");
         if (!app.quickTilesEnabled()) {
             return new DispatchResult("blocked", "控制中心快捷开关未启用");
         }
@@ -936,7 +950,7 @@ final class ActionRouter {
 
     private DispatchResult dispatchControl(AuthorizedTarget authorized) {
         if (app.brand.controls != null)
-            return new DispatchResult("blocked", "请在手机或穿戴端确认理想操作");
+            return new DispatchResult("blocked", "请在手机或穿戴端确认" + externalCarBrand() + "操作");
         DispatchResult result = executeDispatchControl(authorized);
         recordDispatch(authorized.entry().name(), authorized.action().id, result.state(), result.note());
         return result;

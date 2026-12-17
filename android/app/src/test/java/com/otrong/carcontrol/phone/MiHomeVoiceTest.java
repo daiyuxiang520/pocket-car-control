@@ -99,7 +99,8 @@ public final class MiHomeVoiceTest {
             if (command.action != null) mapped.add(command.action);
         }
         EnumSet<CarAction> galaxy = EnumSet.allOf(CarAction.class);
-        galaxy.removeIf(action -> action.id.startsWith("lynk_") || action.id.startsWith("li_"));
+        galaxy.removeIf(action -> action.id.startsWith("lynk_") || action.id.startsWith("li_")
+                || action == CarAction.UNLOCK || action == CarAction.CLIMATE_TOGGLE);
         assertEquals(galaxy, mapped);
         assertEquals(16, MiHomeVoice.commands("GALAXY_V1").length);
     }

@@ -27,6 +27,8 @@ const ACTIONS = [
   ['li_right', '右侧滑门'],
   ['li_wheel', '方向盘加热'],
   ['sentry', '哨兵'],
+  ['unlock', '解锁'],
+  ['climate_toggle', '空调'],
   ['lynk_unlock', '功能1'], ['lynk_window', '功能2'],
   ['lynk_kjck', '功能3'], ['lynk_ccqk', '功能4']
 ]

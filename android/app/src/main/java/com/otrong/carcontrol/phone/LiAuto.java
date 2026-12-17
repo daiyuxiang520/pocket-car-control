@@ -11,12 +11,29 @@ import java.util.Map;
 final class LiAuto {
     private LiAuto() {}
 
-    record Profile(String vehicleContainer, String alternateLayout, String refresh, String iconPrefix,
+    record Profile(String profile, String vehicleContainer, String alternateLayout, String refresh, String iconPrefix,
                    String prompt, List<BrandConfig.Slot> slots, Map<String, String> slotLabels,
-                   Map<String, CarAction> labels, Map<String, WidgetIcons.Match> icons) {
+                   Map<String, CarAction> labels, Map<String, WidgetIcons.Match> icons,
+                   Map<CarAction, String> actionLabels, List<String> loading, boolean minutePrecision) {
+        boolean isLiAuto() {
+            return "li_auto".equals(profile);
+        }
+
+        boolean isIconButtons() {
+            return "icon_buttons".equals(profile);
+        }
+
         static Profile parse(JSONObject value, int version) throws JSONException {
-            if (version < 2 || !"li_auto".equals(value.getString("profile")))
-                throw new JSONException("不支持的车控配置");
+            String profile = value.getString("profile");
+            if ("li_auto".equals(profile)) {
+                if (version < 2) throw new JSONException("不支持的车控配置");
+                return parseLiAuto(value);
+            }
+            if ("icon_buttons".equals(profile)) return parseIconButtons(value);
+            throw new JSONException("不支持的车控配置");
+        }
+
+        private static Profile parseLiAuto(JSONObject value) throws JSONException {
             var slots = new ArrayList<BrandConfig.Slot>();
             var slotLabels = new LinkedHashMap<String, String>();
             var slotsJson = value.getJSONArray("slots");
@@ -48,10 +65,72 @@ final class LiAuto {
                 }
             }
             if (icons.isEmpty()) throw new JSONException("缺少车控图标");
-            return new Profile(BrandPack.resource(value, "vehicleContainer"), BrandPack.resource(value, "alternateLayout"),
-                    BrandPack.resource(value, "refresh"), BrandPack.resource(value, "iconPrefix"),
-                    BrandPack.field(value, "prompt", "[^\\p{C}]{1,24}"), List.copyOf(slots), Map.copyOf(slotLabels),
-                    Map.copyOf(labels), Map.copyOf(icons));
+            return new Profile("li_auto", BrandPack.resource(value, "vehicleContainer"),
+                    BrandPack.resource(value, "alternateLayout"), BrandPack.resource(value, "refresh"),
+                    BrandPack.resource(value, "iconPrefix"), BrandPack.field(value, "prompt", "[^\\p{C}]{1,24}"),
+                    List.copyOf(slots), Map.copyOf(slotLabels), Map.copyOf(labels), Map.copyOf(icons),
+                    Map.of(), List.of(), false);
+        }
+
+        private static Profile parseIconButtons(JSONObject value) throws JSONException {
+            var slots = new ArrayList<BrandConfig.Slot>();
+            var containers = new java.util.HashSet<String>();
+            var slotIcons = new java.util.HashSet<String>();
+            var slotsJson = value.getJSONArray("slots");
+            if (slotsJson.length() < 1 || slotsJson.length() > 6) throw new JSONException("车控位置数量无效");
+            for (int i = 0; i < slotsJson.length(); i++) {
+                var slot = slotsJson.getJSONObject(i);
+                String container = BrandPack.resource(slot, "container");
+                String icon = BrandPack.resource(slot, "icon");
+                String progress = slot.has("progress") ? BrandPack.resource(slot, "progress") : "";
+                if (!containers.add(container) || !slotIcons.add(icon))
+                    throw new JSONException("车控位置重复");
+                slots.add(new BrandConfig.Slot(container, icon, progress));
+            }
+            var actionLabels = new LinkedHashMap<CarAction, String>();
+            var icons = new LinkedHashMap<String, WidgetIcons.Match>();
+            var actions = value.getJSONArray("actions");
+            if (actions.length() < 1 || actions.length() > 6) throw new JSONException("车控动作数量无效");
+            for (int i = 0; i < actions.length(); i++) {
+                var entry = actions.getJSONObject(i);
+                var action = CarAction.fromId(entry.getString("id"));
+                if (action == null || actionLabels.containsKey(action))
+                    throw new JSONException("无效或重复的车控动作");
+                actionLabels.put(action, BrandPack.field(entry, "label", "[^\\p{C}]{1,24}"));
+                ControlDirection direction = null;
+                if (entry.has("direction")) {
+                    direction = ControlDirection.fromId(BrandPack.field(entry, "direction", "[a-z_]+"));
+                    if (direction == null) throw new JSONException("无效的车控方向");
+                }
+                if (action == CarAction.LOCK) {
+                    if (direction == null) throw new JSONException("车锁动作需要方向");
+                } else if (direction != null && !action.acceptsDirection(direction)) {
+                    throw new JSONException("车控动作不支持该方向");
+                }
+                addIcons(icons, entry, "tap", new WidgetIcons.Match(action, "", direction));
+            }
+            if (icons.isEmpty()) throw new JSONException("缺少车控图标");
+            String timePrecision = value.optString("timePrecision", "second");
+            if (!"second".equals(timePrecision) && !"minute".equals(timePrecision))
+                throw new JSONException("无效的车控时间精度");
+            return new Profile("icon_buttons", BrandPack.resource(value, "vehicleContainer"),
+                    value.has("alternateLayout") ? BrandPack.resource(value, "alternateLayout") : "",
+                    BrandPack.resource(value, "refresh"), BrandPack.resource(value, "iconPrefix"), "",
+                    List.copyOf(slots), Map.of(), Map.of(), Map.copyOf(icons), Map.copyOf(actionLabels),
+                    value.has("loading") ? resources(value, "loading") : List.of(), "minute".equals(timePrecision));
+        }
+
+        private static List<String> resources(JSONObject value, String key) throws JSONException {
+            var array = value.getJSONArray(key);
+            if (array.length() > 8) throw new JSONException("无效字段 " + key);
+            var names = new ArrayList<String>();
+            for (int i = 0; i < array.length(); i++) {
+                String name = array.getString(i);
+                if (!name.matches("[a-zA-Z_][a-zA-Z_0-9]{0,79}") || names.contains(name))
+                    throw new JSONException("无效字段 " + key);
+                names.add(name);
+            }
+            return List.copyOf(names);
         }
 
         private static void addIcons(Map<String, WidgetIcons.Match> icons, JSONObject entry, String key,
