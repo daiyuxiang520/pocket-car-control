@@ -39,7 +39,11 @@ record BrandPack(String id, String name, int version, String packageName, String
     }
 
     enum OfficialStatus { MATCHED, NOT_INSTALLED, UNRECOGNIZED, VERSION_MISMATCH }
-    record OfficialState(OfficialStatus status, long installedVersion, String installedVersionName) {}
+    record OfficialState(OfficialStatus status, long installedVersion, String installedVersionName) {
+        boolean trusted() {
+            return status == OfficialStatus.MATCHED || status == OfficialStatus.VERSION_MISMATCH;
+        }
+    }
 
     boolean hasVerifiedPayload() {
         return payloadSha256 != null && payloadSha256.matches("[0-9a-f]{64}");
@@ -145,7 +149,22 @@ record BrandPack(String id, String name, int version, String packageName, String
     int hostId() { return 0x40000000 | (id.hashCode() & 0x3fffffff); }
 
     boolean matchesInstalled(PackageManager packages) {
-        return officialState(packages).status() == OfficialStatus.MATCHED;
+        return officialState(packages).trusted();
+    }
+
+    OfficialState evaluateOfficialState(boolean installed, boolean certificateMatched,
+                                        long installedVersion, String installedVersionName) {
+        if (!installed) {
+            return new OfficialState(OfficialStatus.NOT_INSTALLED, 0, "");
+        }
+        String normalizedName = installedVersionName == null ? "" : installedVersionName;
+        if (!certificateMatched) {
+            return new OfficialState(OfficialStatus.UNRECOGNIZED, installedVersion, normalizedName);
+        }
+        if (installedVersion != officialVersion) {
+            return new OfficialState(OfficialStatus.VERSION_MISMATCH, installedVersion, normalizedName);
+        }
+        return new OfficialState(OfficialStatus.MATCHED, installedVersion, normalizedName);
     }
 
     OfficialState officialState(PackageManager packages) {
@@ -153,16 +172,11 @@ record BrandPack(String id, String name, int version, String packageName, String
             var info = packages.getPackageInfo(packageName, 0);
             long installed = info.getLongVersionCode();
             String versionName = info.versionName == null ? "" : info.versionName;
-            if (!packages.hasSigningCertificate(packageName, decodeHex(certificate),
-                    PackageManager.CERT_INPUT_SHA256)) {
-                return new OfficialState(OfficialStatus.UNRECOGNIZED, installed, versionName);
-            }
-            if (installed != officialVersion) {
-                return new OfficialState(OfficialStatus.VERSION_MISMATCH, installed, versionName);
-            }
-            return new OfficialState(OfficialStatus.MATCHED, installed, versionName);
+            boolean certMatched = packages.hasSigningCertificate(packageName, decodeHex(certificate),
+                    PackageManager.CERT_INPUT_SHA256);
+            return evaluateOfficialState(true, certMatched, installed, versionName);
         } catch (PackageManager.NameNotFoundException missing) {
-            return new OfficialState(OfficialStatus.NOT_INSTALLED, 0, "");
+            return evaluateOfficialState(false, false, 0, "");
         }
     }
 

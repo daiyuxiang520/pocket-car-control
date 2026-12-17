@@ -130,7 +130,7 @@ otrong.com/
 | 新字段 | 用途 |
 | --- | --- |
 | minPhoneVersionCode | 手机端最低构建号，本地导入也检查 |
-| officialVersionName | 面向用户显示，匹配仍使用官方 versionCode 与证书 |
+| officialVersionName | 面向用户展示参考测试样本；运行时校验官方包名、签名证书与小组件布局，不限制官方 App 版本号 |
 | icon.path、icon.sha256 | 同版本目录内的图标相对路径与文件 SHA-256 |
 | darkIcon | 可选，结构与 icon 相同 |
 | changeNotes | 可选，纯文本更新摘要 |

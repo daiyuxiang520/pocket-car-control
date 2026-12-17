@@ -604,4 +604,34 @@ public final class BrandCenterTest {
         assertFalse(BrandResourceCenter.shouldAutoCommitDirectDownload(
                 true, BrandResourceCenter.ImportOperation.UPDATE_OTHER_BRAND));
     }
+
+    @Test public void officialAppVerificationEnforcesCertificateWithoutHardVersionLock() throws Exception {
+        BrandPack lixiangV3 = BrandPackStore.verified(Files.readAllBytes(brandPacks().resolve("lixiang-v3.brandpack")));
+        long sampleCode = lixiangV3.officialVersion();
+
+        // Missing package -> NOT_INSTALLED, not trusted.
+        BrandPack.OfficialState missing = lixiangV3.evaluateOfficialState(false, false, 0, "");
+        assertEquals(BrandPack.OfficialStatus.NOT_INSTALLED, missing.status());
+        assertFalse(missing.trusted());
+
+        // Forged/repackaged app with wrong signing certificate (even at exact versionCode) -> UNRECOGNIZED, not trusted.
+        BrandPack.OfficialState badCert = lixiangV3.evaluateOfficialState(true, false, sampleCode, "8.28.3");
+        assertEquals(BrandPack.OfficialStatus.UNRECOGNIZED, badCert.status());
+        assertFalse(badCert.trusted());
+
+        // Genuine vendor-signed app at exact sample versionCode -> MATCHED, trusted.
+        BrandPack.OfficialState exact = lixiangV3.evaluateOfficialState(true, true, sampleCode, "8.28.3");
+        assertEquals(BrandPack.OfficialStatus.MATCHED, exact.status());
+        assertTrue(exact.trusted());
+
+        // Genuine vendor-signed app at newer or older versionCode -> trusted (no hard version lock).
+        BrandPack.OfficialState newer = lixiangV3.evaluateOfficialState(true, true, sampleCode + 85, "8.32.0");
+        assertEquals(BrandPack.OfficialStatus.VERSION_MISMATCH, newer.status());
+        assertTrue(newer.trusted());
+        assertTrue(BrandResourceCenter.officialMessage(lixiangV3, newer).contains("不限制版本"));
+
+        BrandPack.OfficialState older = lixiangV3.evaluateOfficialState(true, true, sampleCode - 20, "8.27.1");
+        assertEquals(BrandPack.OfficialStatus.VERSION_MISMATCH, older.status());
+        assertTrue(older.trusted());
+    }
 }

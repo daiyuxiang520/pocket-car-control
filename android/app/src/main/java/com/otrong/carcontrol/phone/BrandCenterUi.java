@@ -540,7 +540,7 @@ final class BrandCenterUi {
         if (showExternal) {
             boolean installedOnly = activeFilter == FilterTab.INSTALLED;
             addSectionHeader(installedOnly ? "已下载适配包" : "在线品牌适配包",
-                    installedOnly ? "本机已验签保存的品牌适配包" : "无需校验官方 App 是否安装，点击即可直接下载");
+                    installedOnly ? "本机已验签保存的品牌适配包，不限制官方 App 版本" : "免预检直接下载，不限制官方 App 版本");
             addExternalCards(catalogEntries, installedExternal, installedOnly);
         }
 
@@ -588,8 +588,7 @@ final class BrandCenterUi {
                 update = matching;
             }
             needsIconRepair = current.pack.icon() != null && BrandIcons.verifiedCached(activity, current.pack) == null;
-            summary = "适配包 v" + current.pack.version() + " · 适配官方 "
-                    + shortOfficialVersion(current.pack.officialVersionName(), current.pack.officialVersion())
+            summary = "外置适配包 v" + current.pack.version()
                     + (update != null ? " · 可更新 v" + update.version() : "");
         } else {
             summary = "内置品牌 · " + builtInCapabilitySummary(current);
@@ -865,14 +864,12 @@ final class BrandCenterUi {
         add(meta, titleRow, 0);
 
         String subtitle = switch (plan.primary()) {
-            case UPDATE -> "已装 v" + pack.version() + " → 最新 v" + entry.version()
-                    + " · 适配官方 " + entry.officialVersionName();
+            case UPDATE -> "已装 v" + pack.version() + " → 最新 v" + entry.version();
             case NEWER_INSTALLED -> "已装较新版本 v" + pack.version() + " · 在线目录 v" + entry.version();
-            case REPAIR_ICON -> "已下载 v" + pack.version() + " · 品牌图标待修复";
-            case LEGACY_NEEDS_UPDATE -> "已下载旧版 v" + pack.version() + " · 缺少签名图标摘要";
-            case UPGRADE_PHONE -> "v" + entry.version() + " · 需要手机端构建号 " + entry.minPhoneVersionCode();
-            default -> (installed != null ? "已下载 v" + pack.version() : "适配包 v" + entry.version())
-                    + " · 适配官方 " + entry.officialVersionName();
+            case REPAIR_ICON -> "适配包 v" + pack.version() + " · 品牌图标待修复";
+            case LEGACY_NEEDS_UPDATE -> "旧版适配包 v" + pack.version() + " · 缺少签名图标摘要";
+            case UPGRADE_PHONE -> "适配包 v" + entry.version() + " · 需要手机端构建号 " + entry.minPhoneVersionCode();
+            default -> "适配包 v" + (installed != null ? pack.version() : entry.version());
         };
         if (!currentBrand && installed != null && !app.needsBrandSelection() && app.hasSavedBrandProfile(installed)) {
             subtitle += " · 已保留配置";
@@ -1007,8 +1004,7 @@ final class BrandCenterUi {
         String iconNote = hasIconDigest && !iconVerified ? " · 图标待修复" : "";
         String savedNote = !currentBrand && !app.needsBrandSelection() && app.hasSavedBrandProfile(brand)
                 ? " · 已保留配置" : "";
-        String subtitle = "适配包 v" + pack.version() + " · 适配官方 "
-                + shortOfficialVersion(pack.officialVersionName(), pack.officialVersion()) + iconNote + savedNote;
+        String subtitle = "适配包 v" + pack.version() + iconNote + savedNote;
         add(meta, makeText(subtitle, 12, Tone.MUTED, false), 3);
 
         LinearLayout.LayoutParams metaParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
@@ -1263,8 +1259,8 @@ final class BrandCenterUi {
                 ? "\n\n当前旧版适配包缺少签名图标摘要，如需品牌图标请更新新版适配包。"
                 : (!iconVerified ? "\n\n品牌图标尚未缓存，可点击「修复图标」重新获取。"
                         : "\n\n适配包已在本地保存，无需重复导入。");
-        String message = pack.name() + " 适配包 v" + pack.version() + " 已安装（适配官方 App "
-                + BrandResourceCenter.officialVersionLabel(pack) + "）。"
+        String message = pack.name() + " 适配包 v" + pack.version() + " 已安装（参考官方样本 "
+                + BrandResourceCenter.officialVersionLabel(pack) + "，不限制官方 App 版本）。"
                 + iconHint;
         boolean canUse = installed != app.brand || app.needsBrandSelection();
         AlertDialog.Builder builder = activity.dialogBuilder().setTitle("已安装该适配包")
@@ -1427,7 +1423,7 @@ final class BrandCenterUi {
                 && installedPack.officialVersion() != pack.officialVersion()) {
             officialTarget = BrandResourceCenter.officialVersionLabel(installedPack) + " → " + officialTarget;
         }
-        addConfirmRow(details, "适配官方版本", officialTarget, colors);
+        addConfirmRow(details, "参考测试样本", officialTarget + "（不限制官方 App 版本）", colors);
 
         if (features != null && !features.isEmpty()) {
             addConfirmRow(details, "支持功能", String.join("、", features), colors);
@@ -1558,7 +1554,7 @@ final class BrandCenterUi {
                 ? "当前使用的品牌和车控授权保持不变。"
                 : "现在即可切换至该品牌，或稍后在品牌列表中启用。";
         String message = summary
-                + "\n适配官方版本：" + BrandResourceCenter.officialVersionLabel(pack)
+                + "\n参考测试样本：" + BrandResourceCenter.officialVersionLabel(pack) + "（不限制官方 App 版本）"
                 + "\n来源：" + source
                 + "\n\n" + tail;
         AlertDialog.Builder builder = activity.dialogBuilder().setTitle(title)
@@ -1595,10 +1591,6 @@ final class BrandCenterUi {
         return brand == BrandConfig.GALAXY || brand == BrandConfig.LYNKCO
                 ? "车况 · 车控 · 蓝牙钥匙"
                 : "车况 · 车控 · 快捷磁贴";
-    }
-
-    private static String shortOfficialVersion(String versionName, long versionCode) {
-        return versionName == null || versionName.isBlank() ? String.valueOf(versionCode) : versionName;
     }
 
     private Drawable iconDrawable(BrandPack pack, byte[] iconBytes) {

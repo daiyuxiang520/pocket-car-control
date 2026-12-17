@@ -556,10 +556,10 @@ final class BrandResourceCenter {
 
     static String officialShortStatus(BrandPack.OfficialState state) {
         return switch (state.status()) {
-            case MATCHED -> "已匹配";
+            case MATCHED -> "官方签名已验证";
             case NOT_INSTALLED -> "未安装";
-            case VERSION_MISMATCH -> "版本不匹配（已装 " + state.installedVersion() + "）";
-            case UNRECOGNIZED -> "签名或版本无法识别";
+            case VERSION_MISMATCH -> "官方签名已验证（当前 " + state.installedVersion() + "）";
+            case UNRECOGNIZED -> "应用签名无法识别";
         };
     }
 
@@ -570,20 +570,19 @@ final class BrandResourceCenter {
             return targetMessage;
         }
         return "目标规则（v" + targetPack.version() + "）：" + targetMessage
-                + "\n已安装规则（v" + installedPack.version() + "）：需要官方 App "
+                + "\n已安装规则（v" + installedPack.version() + "）：参考官方样本 "
                 + officialVersionLabel(installedPack) + " · " + officialShortStatus(installedState);
     }
 
     static String officialMessage(BrandPack pack, BrandPack.OfficialState state) {
         String versionLabel = officialVersionLabel(pack);
         return switch (state.status()) {
-            case MATCHED -> "已安装匹配的官方 App " + versionLabel;
-            case NOT_INSTALLED -> "未安装官方 App（需要 " + pack.packageName() + " " + versionLabel + "）";
-            case VERSION_MISMATCH -> "官方 App 版本不匹配：已安装 " + (state.installedVersionName().isBlank()
+            case MATCHED -> "已安装正版官方 App " + versionLabel;
+            case NOT_INSTALLED -> "未安装官方 App（" + pack.packageName() + "，参考样本 " + versionLabel + "）";
+            case VERSION_MISMATCH -> "已安装正版官方 App " + (state.installedVersionName().isBlank()
                     ? String.valueOf(state.installedVersion()) : state.installedVersionName())
-                    + "（" + state.installedVersion() + "），需要 " + versionLabel;
-            case UNRECOGNIZED -> "无法识别官方 App：包名 " + pack.packageName()
-                    + " 的签名或版本不符合此适配包";
+                    + "（" + state.installedVersion() + "，参考样本 " + versionLabel + "，不限制版本）";
+            case UNRECOGNIZED -> "无法识别官方 App：包名 " + pack.packageName() + " 的签名证书与官方不一致";
         };
     }
 }
