@@ -239,18 +239,23 @@ public final class MainActivity extends Activity {
             getWindow().setNavigationBarContrastEnforced(false);
         }
         ledger = new LedgerScreen(this, themeStyles, dialogs, () -> setLedgerOpen(true), () -> setLedgerOpen(false));
+        brandCenter = new BrandCenterUi(this, app, themeStyles, dialogs,
+                this::onBrandCenterOpened, this::onBrandCenterClosed);
         FrameLayout content = new FrameLayout(this);
         content.addView(buildScreen());
         settingsPage = buildSettingsScreen();
         settingsPage.setVisibility(View.GONE);
         content.addView(settingsPage, new FrameLayout.LayoutParams(-1, -1));
         content.addView(ledger.page(), new FrameLayout.LayoutParams(-1, -1));
+        content.addView(brandCenter.page(), new FrameLayout.LayoutParams(-1, -1));
         setContentView(content);
         themeClock = new ThemeClock(this, List.of(app::phoneTheme, app::wearableTheme), this::renderThemes);
         if (state != null && state.getBoolean(SETTINGS_OPEN)) setSettingsOpen(true);
         if (ledger.restoreState(state)) setLedgerOpen(true);
-        brandCenter = new BrandCenterUi(this, app);
-        if (app.needsBrandSelection() && !BrandCenterUi.hasImportLink(getIntent())) chooseBrand();
+        boolean restoredBrandCenter = brandCenter.restoreState(state);
+        if ((restoredBrandCenter || app.needsBrandSelection()) && !BrandCenterUi.hasImportLink(getIntent())) {
+            chooseBrand();
+        }
     }
 
     private void chooseBrand() {
@@ -282,6 +287,8 @@ public final class MainActivity extends Activity {
     void selectBrand(BrandConfig selected) {
         if (pendingBind != NO_WIDGET && app.widgets != null) app.widgets.cancelBind(pendingBind);
         pendingBind = NO_WIDGET;
+        if (brandCenter != null && brandCenter.pageOpen()) brandCenter.close();
+        settingsOpen = false;
         app.selectBrand(selected);
         recreate();
     }
@@ -376,6 +383,9 @@ public final class MainActivity extends Activity {
             if (app.brand == BrandConfig.GALAXY || app.brand == BrandConfig.LYNKCO) {
                 visitingKeyFromNotification = true;
                 updateHomeFeature(HomeFeature.BLUETOOTH_KEY);
+                if (brandCenter != null && brandCenter.pageOpen() && !app.needsBrandSelection()) {
+                    brandCenter.close();
+                }
                 if (ledger.pageOpen()) setLedgerOpen(false);
                 setSettingsOpen(false);
                 keyPanel.post(() -> keyPanel.requestRectangleOnScreen(
@@ -421,6 +431,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle state) {
         ledger.saveState(state);
+        if (brandCenter != null) brandCenter.saveState(state);
         state.putInt(BIND_ID, pendingBind);
         state.putBoolean(SETTINGS_OPEN, settingsOpen);
         super.onSaveInstanceState(state);
@@ -428,7 +439,10 @@ public final class MainActivity extends Activity {
 
     @SuppressWarnings("deprecation")
     @Override public void onBackPressed() {
-        if (ledger.pageOpen()) setLedgerOpen(false);
+        if (brandCenter != null && brandCenter.pageOpen()) {
+            if (!app.needsBrandSelection()) brandCenter.close();
+            else super.onBackPressed();
+        } else if (ledger.pageOpen()) setLedgerOpen(false);
         else if (settingsOpen) setSettingsOpen(false);
         else super.onBackPressed();
     }
@@ -500,7 +514,19 @@ public final class MainActivity extends Activity {
         homeBrand = photoText(brandLabel, 14, MUTED, false);
         homeBrand.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
         homeBrand.setSingleLine(true);
-        homeBrand.setContentDescription("车辆品牌：" + app.brand.name);
+        homeBrand.setPaddingRelative(dp(10), 0, dp(8), 0);
+        homeBrand.setContentDescription("车辆品牌：" + app.brand.name + "，点击切换");
+        homeBrand.setFocusable(true);
+        Drawable brandChevron = getDrawable(R.drawable.ic_chevron_down);
+        if (brandChevron != null) {
+            Drawable trailing = brandChevron.mutate();
+            trailing.setBounds(0, 0, dp(14), dp(14));
+            homeBrand.setCompoundDrawablesRelative(null, null, trailing, null);
+            themeStyles.bind(homeBrand, (view, palette) ->
+                    trailing.setTint(palette == null ? MUTED : 0xfff3f8fc));
+        }
+        themeStyles.bind(homeBrand, (view, palette) -> applyButtonBackground(view, palette, true));
+        homeBrand.setOnClickListener(view -> chooseBrand());
         LinearLayout.LayoutParams brandBounds = new LinearLayout.LayoutParams(-2, dp(48));
         brandBounds.setMarginStart(dp(6));
         vehicleHeader.addView(homeBrand, brandBounds);
@@ -979,19 +1005,39 @@ public final class MainActivity extends Activity {
         themeClock.refresh();
     }
 
+    private void onBrandCenterOpened() {
+        updatePageVisibility();
+        updatePageBackCallback();
+        themeClock.refresh();
+    }
+
+    private void onBrandCenterClosed() {
+        updatePageVisibility();
+        updatePageBackCallback();
+        if (settingsOpen) updateSettingsSummary();
+        themeClock.refresh();
+    }
+
     private void updatePageVisibility() {
-        int visiblePage = ledger.pageOpen() ? View.INVISIBLE : View.VISIBLE;
+        boolean covered = ledger.pageOpen() || (brandCenter != null && brandCenter.pageOpen());
+        int visiblePage = covered ? View.INVISIBLE : View.VISIBLE;
         settingsPage.setVisibility(settingsOpen ? visiblePage : View.GONE);
         homeRoot.setVisibility(settingsOpen ? View.GONE : visiblePage);
     }
 
     private void updatePageBackCallback() {
         if (Build.VERSION.SDK_INT < 33) return;
-        boolean nestedPage = ledger.pageOpen() || settingsOpen;
+        boolean canCloseBrand = brandCenter != null && brandCenter.pageOpen() && !app.needsBrandSelection();
+        boolean nestedPage = canCloseBrand || ledger.pageOpen() || settingsOpen;
         if (nestedPage && pageBackCallback == null) {
             OnBackInvokedCallback callback = () -> {
-                if (ledger.pageOpen()) setLedgerOpen(false);
-                else setSettingsOpen(false);
+                if (brandCenter != null && brandCenter.pageOpen() && !app.needsBrandSelection()) {
+                    brandCenter.close();
+                } else if (ledger.pageOpen()) {
+                    setLedgerOpen(false);
+                } else if (settingsOpen) {
+                    setSettingsOpen(false);
+                }
             };
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback);
             pageBackCallback = callback;

@@ -63,7 +63,7 @@ public final class ThemeDialogs {
         return heading;
     }
 
-    void decorate(AlertDialog dialog) {
+    public void decorate(AlertDialog dialog) {
         ThemeStyles.Palette colors = palette();
         int surface = colors == ThemeStyles.DAY ? 0xfff6fafd
                 : colors == ThemeStyles.NIGHT ? 0xff1e2c40 : colors.surface();

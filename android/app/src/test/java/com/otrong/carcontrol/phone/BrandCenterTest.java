@@ -515,4 +515,93 @@ public final class BrandCenterTest {
         assertTrue(handle.isCancelled());
         assertTrue(streamClosed.get());
     }
+
+    @Test public void onlineCardsAllowDirectDownloadWithoutOfficialAppPrecheck() throws Exception {
+        List<BrandCatalog.Entry> entries = BrandCatalog.parse(syntheticCatalog().toString().getBytes(StandardCharsets.UTF_8));
+        BrandCatalog.Entry lixiangEntry = entries.get(0);
+        BrandCatalog.Entry deepalEntry = entries.get(1);
+        BrandPack lixiangV3 = BrandPackStore.verified(Files.readAllBytes(brandPacks().resolve("lixiang-v3.brandpack")));
+        BrandPack deepalV2 = BrandPackStore.verified(Files.readAllBytes(brandPacks().resolve("deepal-v2.brandpack")));
+        BrandPack deepalV3 = BrandPackStore.verified(Files.readAllBytes(brandPacks().resolve("deepal-v3.brandpack")));
+        BrandPack legacyLixiang = BrandPackStore.verified(Files.readAllBytes(brandPacks().resolve("lixiang.brandpack")));
+
+        // Uninstalled brand resolves directly to highlighted DOWNLOAD with no official-App check.
+        var directDownload = BrandResourceCenter.resolveOnlineCard(
+                lixiangEntry, BuildConfig.VERSION_CODE, null, false, false, null);
+        assertEquals(BrandResourceCenter.OnlineActionKind.DOWNLOAD, directDownload.primary());
+        assertTrue(directDownload.primaryHighlight());
+        assertFalse(directDownload.showSecondaryUse());
+
+        // Older installed version resolves to UPDATE and keeps secondary switch option for non-current brand.
+        var updateOther = BrandResourceCenter.resolveOnlineCard(
+                deepalEntry, BuildConfig.VERSION_CODE, deepalV2, false, false, null);
+        assertEquals(BrandResourceCenter.OnlineActionKind.UPDATE, updateOther.primary());
+        assertTrue(updateOther.primaryHighlight());
+        assertTrue(updateOther.showSecondaryUse());
+
+        var updateCurrent = BrandResourceCenter.resolveOnlineCard(
+                deepalEntry, BuildConfig.VERSION_CODE, deepalV2, false, true, null);
+        assertEquals(BrandResourceCenter.OnlineActionKind.UPDATE, updateCurrent.primary());
+        assertFalse(updateCurrent.showSecondaryUse());
+
+        // Same version installed resolves to USE / CURRENT / REPAIR_ICON without checking official App.
+        var readyToUse = BrandResourceCenter.resolveOnlineCard(
+                lixiangEntry, BuildConfig.VERSION_CODE, lixiangV3, true, false, null);
+        assertEquals(BrandResourceCenter.OnlineActionKind.USE, readyToUse.primary());
+        assertFalse(readyToUse.primaryHighlight());
+
+        var activeCurrent = BrandResourceCenter.resolveOnlineCard(
+                lixiangEntry, BuildConfig.VERSION_CODE, lixiangV3, true, true, null);
+        assertEquals(BrandResourceCenter.OnlineActionKind.CURRENT, activeCurrent.primary());
+
+        var needsIcon = BrandResourceCenter.resolveOnlineCard(
+                lixiangEntry, BuildConfig.VERSION_CODE, lixiangV3, false, false, null);
+        assertEquals(BrandResourceCenter.OnlineActionKind.REPAIR_ICON, needsIcon.primary());
+        assertTrue(needsIcon.showSecondaryUse());
+
+        // Legacy schema-1 pack at same version flags missing icon digest.
+        BrandCatalog.Entry legacySameVersion = new BrandCatalog.Entry(
+                "lixiang", "理想汽车", legacyLixiang.version(), 1, "8.28.3",
+                legacyLixiang.officialVersion(), "lixiang/v2/lixiang.brandpack",
+                "lixiang/v2/icon.webp", List.of("车况"), "试用", legacyLixiang.packageName());
+        var legacyPlan = BrandResourceCenter.resolveOnlineCard(
+                legacySameVersion, BuildConfig.VERSION_CODE, legacyLixiang, false, false, null);
+        assertEquals(BrandResourceCenter.OnlineActionKind.LEGACY_NEEDS_UPDATE, legacyPlan.primary());
+
+        // Newer local pack and future phone requirement states.
+        BrandCatalog.Entry olderOnline = new BrandCatalog.Entry(
+                "deepal", "深蓝汽车", 2, BuildConfig.VERSION_CODE, "1.10.6",
+                deepalV3.officialVersion(), "deepal/v2/deepal.brandpack",
+                "deepal/v2/icon.webp", List.of("车况"), "试用", deepalV3.packageName());
+        var newerLocal = BrandResourceCenter.resolveOnlineCard(
+                olderOnline, BuildConfig.VERSION_CODE, deepalV3, true, false, null);
+        assertEquals(BrandResourceCenter.OnlineActionKind.NEWER_INSTALLED, newerLocal.primary());
+        assertTrue(newerLocal.showSecondaryUse());
+
+        var futurePhone = BrandResourceCenter.resolveOnlineCard(
+                deepalEntry, deepalEntry.minPhoneVersionCode() - 1, deepalV2, false, false, null);
+        assertEquals(BrandResourceCenter.OnlineActionKind.UPGRADE_PHONE, futurePhone.primary());
+        assertTrue(futurePhone.showSecondaryUse());
+
+        // Active task states.
+        var downloadingTask = new BrandResourceCenter.TaskHandle(
+                1, 1, BrandResourceCenter.TaskKind.DOWNLOAD_PACK, "lixiang", 3);
+        assertEquals(BrandResourceCenter.OnlineActionKind.DOWNLOADING,
+                BrandResourceCenter.resolveOnlineCard(
+                        lixiangEntry, BuildConfig.VERSION_CODE, null, false, false, downloadingTask).primary());
+
+        // Direct in-app taps auto-commit non-disruptive operations, while active-brand updates and external links confirm.
+        assertTrue(BrandResourceCenter.shouldAutoCommitDirectDownload(
+                false, BrandResourceCenter.ImportOperation.FIRST_IMPORT));
+        assertTrue(BrandResourceCenter.shouldAutoCommitDirectDownload(
+                false, BrandResourceCenter.ImportOperation.UPDATE_OTHER_BRAND));
+        assertTrue(BrandResourceCenter.shouldAutoCommitDirectDownload(
+                false, BrandResourceCenter.ImportOperation.REPAIR_ICON));
+        assertFalse(BrandResourceCenter.shouldAutoCommitDirectDownload(
+                false, BrandResourceCenter.ImportOperation.UPDATE_CURRENT_BRAND));
+        assertFalse(BrandResourceCenter.shouldAutoCommitDirectDownload(
+                true, BrandResourceCenter.ImportOperation.FIRST_IMPORT));
+        assertFalse(BrandResourceCenter.shouldAutoCommitDirectDownload(
+                true, BrandResourceCenter.ImportOperation.UPDATE_OTHER_BRAND));
+    }
 }

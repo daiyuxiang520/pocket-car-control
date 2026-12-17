@@ -2,29 +2,43 @@ package com.otrong.carcontrol.phone;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Insets;
+import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
+import android.view.WindowInsets;
 import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+
+import com.otrong.carcontrol.appearance.ThemeDialogs;
+import com.otrong.carcontrol.appearance.ThemeStyles;
 
 import java.io.Closeable;
 import java.io.File;
@@ -33,8 +47,10 @@ import java.io.InputStream;
 import java.io.InterruptedIOException;
 import java.net.MalformedURLException;
 import java.net.URL;
-import java.util.Collections;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -43,32 +59,141 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/** Brand selection, online resource center, local import confirmation and App Link handling. */
+/** Full-screen brand selector, online brand pack downloader, local importer and App Link handler. */
 final class BrandCenterUi {
     private static final String CATALOG_PATH_PREFIX = "/import/brand/";
+    private static final String STATE_PAGE_OPEN = "brandCenterOpen";
+    private static final String STATE_FILTER = "brandCenterFilter";
+    private static final int COLLAPSED_FEATURE_LIMIT = 6;
+
+    private static final ThemeStyles.Palette CLASSIC = new ThemeStyles.Palette(
+            0xff10161b, 0xff19232b, 0xff28383e, 0xff223b34,
+            0xffeff6f7, 0xffa4b7bd, 0xff9ae8ce, 0xff405952);
+
+    private enum FilterTab {
+        ALL("all"),
+        BUILT_IN("built_in"),
+        ONLINE("online"),
+        INSTALLED("installed");
+
+        final String key;
+
+        FilterTab(String key) { this.key = key; }
+
+        static FilterTab fromKey(String key) {
+            for (FilterTab value : values()) {
+                if (value.key.equals(key)) return value;
+            }
+            return ALL;
+        }
+    }
+
+    private enum Tone { INK, MUTED, ACCENT }
+    private enum ButtonKind { PRIMARY, NORMAL, QUIET, SELECTABLE }
 
     private final MainActivity activity;
     private final GarageApp app;
+    private final ThemeStyles theme;
+    private final ThemeDialogs dialogs;
+    private final Runnable onOpenPage;
+    private final Runnable onClosePage;
+
     private final ExecutorService executor = Executors.newFixedThreadPool(3);
     private final ExecutorService previewExecutor = Executors.newFixedThreadPool(2);
     private final ExecutorService closeExecutor = Executors.newSingleThreadExecutor();
     private final Set<String> previewInFlight = Collections.newSetFromMap(new ConcurrentHashMap<>());
+    private final Set<String> expandedFeatures = new HashSet<>();
     private final BrandResourceCenter.TaskTracker tracker = new BrandResourceCenter.TaskTracker();
 
-    private AlertDialog centerDialog;
-    private LinearLayout centerContent;
+    private final LinearLayout page;
+    private final Button backButton;
+    private final TextView pageTitle;
+    private final Button refreshButton;
+    private final ScrollView pageScroll;
+    private final LinearLayout pageBody;
+
     private AlertDialog confirmDialog;
     private AlertDialog auxiliaryDialog;
     private AlertDialog localProgressDialog;
     private BrandCatalog.Snapshot snapshot;
     private boolean catalogLoading;
+    private boolean pageOpen;
+    private FilterTab activeFilter = FilterTab.ALL;
     private String pendingLinkId;
     private boolean closingForTransition;
-    private boolean localPickerReturnToCenter;
 
-    BrandCenterUi(MainActivity activity, GarageApp app) {
+    BrandCenterUi(MainActivity activity, GarageApp app, ThemeStyles theme, ThemeDialogs dialogs,
+                  Runnable onOpenPage, Runnable onClosePage) {
         this.activity = activity;
         this.app = app;
+        this.theme = theme;
+        this.dialogs = dialogs;
+        this.onOpenPage = onOpenPage;
+        this.onClosePage = onClosePage;
+
+        int horizontal = dp(GalaxyWidgets.screenPaddingDp(activity));
+        page = column();
+        page.setVisibility(View.GONE);
+        page.setClickable(true);
+        page.setFocusable(true);
+        page.setAccessibilityPaneTitle("车辆品牌");
+        bindBackground(page, 0);
+        page.setPadding(horizontal, dp(10), horizontal, 0);
+
+        FrameLayout toolbar = new FrameLayout(activity);
+        backButton = makeButton("返回", ButtonKind.NORMAL, true, this::close);
+        toolbar.addView(backButton, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.START | Gravity.CENTER_VERTICAL));
+
+        pageTitle = makeText("车辆品牌", 20, Tone.INK, true);
+        pageTitle.setAccessibilityHeading(true);
+        toolbar.addView(pageTitle, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER));
+
+        refreshButton = makeButton("刷新", ButtonKind.NORMAL, true, () -> {
+            if (tracker.canRefreshCatalog(catalogLoading)) loadCatalog();
+        });
+        toolbar.addView(refreshButton, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.END | Gravity.CENTER_VERTICAL));
+        add(page, toolbar, 0);
+
+        pageScroll = new ScrollView(activity);
+        pageScroll.setFillViewport(true);
+        pageScroll.setVerticalScrollBarEnabled(false);
+        pageScroll.setClipToPadding(false);
+        pageBody = column();
+        pageBody.setPadding(0, dp(12), 0, dp(28));
+        pageScroll.addView(pageBody, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        page.addView(pageScroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        if (Build.VERSION.SDK_INT >= 30) {
+            page.setOnApplyWindowInsetsListener((view, insets) -> {
+                Insets bounds = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                page.setPadding(horizontal + bounds.left, dp(10) + bounds.top, horizontal + bounds.right, 0);
+                pageBody.setPadding(0, dp(12), 0, dp(28) + bounds.bottom);
+                return insets;
+            });
+        }
+    }
+
+    View page() { return page; }
+    boolean pageOpen() { return pageOpen; }
+
+    void saveState(Bundle state) {
+        if (state == null) return;
+        state.putBoolean(STATE_PAGE_OPEN, pageOpen);
+        state.putString(STATE_FILTER, activeFilter.key);
+    }
+
+    boolean restoreState(Bundle state) {
+        if (state == null) return false;
+        activeFilter = FilterTab.fromKey(state.getString(STATE_FILTER));
+        return state.getBoolean(STATE_PAGE_OPEN, false);
     }
 
     static String importBrandId(Intent intent) {
@@ -103,12 +228,8 @@ final class BrandCenterUi {
         tracker.beginNewPageSession(false);
         previewInFlight.clear();
         dismissSecondaryDialogsForTransition();
-        if (centerDialog != null) {
-            AlertDialog closing = centerDialog;
-            centerDialog = null;
-            centerContent = null;
-            closing.dismiss();
-        }
+        pageOpen = false;
+        page.setVisibility(View.GONE);
         executor.shutdownNow();
         previewExecutor.shutdownNow();
         closeExecutor.shutdownNow();
@@ -118,6 +239,17 @@ final class BrandCenterUi {
         showInternal(null);
     }
 
+    void close() {
+        if (!pageOpen) return;
+        pendingLinkId = null;
+        cancelActiveTaskAsync();
+        dismissSecondaryDialogsForTransition();
+        tracker.beginNewPageSession(false);
+        pageOpen = false;
+        page.setVisibility(View.GONE);
+        onClosePage.run();
+    }
+
     void openLink(String brandId) {
         if (brandId == null || activity.isFinishing() || activity.isDestroyed()) return;
         BrandResourceCenter.TaskHandle current = tracker.activeTask();
@@ -125,11 +257,19 @@ final class BrandCenterUi {
                 && (current.kind() == BrandResourceCenter.TaskKind.DOWNLOAD_PACK
                         || current.kind() == BrandResourceCenter.TaskKind.REPAIR_ICON)
                 && brandId.equals(current.brandId())) {
+            if (!pageOpen) {
+                pageOpen = true;
+                page.setVisibility(View.VISIBLE);
+                onOpenPage.run();
+                page.requestApplyInsets();
+                render();
+            }
             return;
         }
-        if (centerDialog != null && centerDialog.isShowing() && brandId.equals(pendingLinkId) && catalogLoading) {
+        if (pageOpen && brandId.equals(pendingLinkId) && catalogLoading) {
             return;
         }
+        activeFilter = FilterTab.ALL;
         showInternal(brandId);
     }
 
@@ -150,10 +290,8 @@ final class BrandCenterUi {
     }
 
     void handleLocalImportResult(int resultCode, Intent data) {
-        boolean returnToCenter = localPickerReturnToCenter || app.needsBrandSelection();
-        localPickerReturnToCenter = false;
         if (resultCode != Activity.RESULT_OK || data == null || data.getData() == null) {
-            if (returnToCenter) show();
+            if (app.needsBrandSelection() && !pageOpen) show();
             return;
         }
         Uri uri = data.getData();
@@ -163,11 +301,10 @@ final class BrandCenterUi {
                 BrandResourceCenter.TaskKind.LOCAL_IMPORT, "", 0);
         if (started.status() != BrandResourceCenter.StartStatus.STARTED) {
             activity.toast("正在处理其他适配包任务，请稍候");
-            if (returnToCenter) show();
             return;
         }
         BrandResourceCenter.TaskHandle task = started.task();
-        showLocalReadingDialog(task, returnToCenter);
+        showLocalReadingDialog(task);
         executor.execute(() -> {
             InputStream opened = null;
             try {
@@ -177,30 +314,31 @@ final class BrandCenterUi {
                 task.attachCloseable(opened);
                 byte[] bytes = BrandPackStore.readBounded(opened, task::isCancelled);
                 BrandPackStore.Prepared prepared = app.prepareLocalBrandPack(bytes);
-                BrandPack.OfficialState officialState = prepared.pack().officialState(activity.getPackageManager());
                 if (task.isCancelled()) return;
                 activity.runOnUiThread(() -> {
                     dismissLocalProgressIfMatches();
                     if (!canDeliverToUi() || !tracker.finishIfCurrent(task)) return;
                     if (prepared.alreadyInstalled()) {
                         BrandConfig installed = installedFor(prepared.pack().id());
-                        if (installed != null) showAlreadyInstalled(installed, returnToCenter);
-                        else showImportConfirm(new Candidate(null, prepared, null, false, "本地文件", returnToCenter, officialState));
+                        if (installed != null) showAlreadyInstalled(installed);
+                        else showImportConfirm(new Candidate(null, prepared, null, false, "本地文件"));
                     } else {
-                        showImportConfirm(new Candidate(null, prepared, null, false, "本地文件", returnToCenter, officialState));
+                        showImportConfirm(new Candidate(null, prepared, null, false, "本地文件"));
                     }
                 });
             } catch (InterruptedIOException cancelled) {
                 activity.runOnUiThread(() -> {
                     dismissLocalProgressIfMatches();
                     tracker.finishIfCurrent(task);
+                    if (pageOpen) render();
                 });
             } catch (IOException | RuntimeException invalid) {
                 activity.runOnUiThread(() -> {
                     dismissLocalProgressIfMatches();
                     if (!canDeliverToUi() || !tracker.finishIfCurrent(task)) return;
                     activity.toast("导入失败 · " + message(invalid));
-                    if (returnToCenter || app.needsBrandSelection()) show();
+                    if (app.needsBrandSelection() && !pageOpen) show();
+                    else if (pageOpen) render();
                 });
             } finally {
                 BrandResourceCenter.TaskHandle.closeQuietly(opened);
@@ -208,12 +346,12 @@ final class BrandCenterUi {
         });
     }
 
-    private void showLocalReadingDialog(BrandResourceCenter.TaskHandle task, boolean returnToCenter) {
+    private void showLocalReadingDialog(BrandResourceCenter.TaskHandle task) {
         if (!canDeliverToUi()) return;
         AtomicBoolean userCancelled = new AtomicBoolean(false);
         AlertDialog dialog = activity.dialogBuilder()
                 .setTitle("正在读取适配包")
-                .setMessage("正在后台读取文件、验证签名并检查官方组件兼容性…")
+                .setMessage("正在读取文件并验证适配包签名…")
                 .setNegativeButton("取消", (d, w) -> {
                     userCancelled.set(true);
                     cancelTaskAsync(task);
@@ -228,10 +366,11 @@ final class BrandCenterUi {
         dialog.setOnDismissListener(d -> {
             if (localProgressDialog == dialog) localProgressDialog = null;
             if (userCancelled.get() && !closingForTransition && canDeliverToUi()) {
-                if (returnToCenter || app.needsBrandSelection()) show();
+                if (app.needsBrandSelection() && !pageOpen) show();
+                else if (pageOpen) render();
             }
         });
-        dialog.show();
+        showDecorated(dialog);
     }
 
     private void dismissLocalProgressIfMatches() {
@@ -281,6 +420,7 @@ final class BrandCenterUi {
         if (stream != null) {
             closeExecutor.execute(() -> BrandResourceCenter.TaskHandle.closeQuietly(stream));
         }
+        if (pageOpen && canDeliverToUi()) render();
     }
 
     private void showInternal(String linkId) {
@@ -288,90 +428,36 @@ final class BrandCenterUi {
         cancelActiveTaskAsync();
         dismissSecondaryDialogsForTransition();
         tracker.beginNewPageSession(false);
-        if (centerDialog != null) {
-            AlertDialog old = centerDialog;
-            boolean previous = closingForTransition;
-            closingForTransition = true;
-            centerDialog = null;
-            centerContent = null;
-            try {
-                if (old.isShowing()) old.dismiss();
-            } finally {
-                closingForTransition = previous;
-            }
-        }
         pendingLinkId = linkId;
-        snapshot = null;
-        catalogLoading = true;
-        buildDialog();
-        centerDialog.show();
-        loadCatalog();
+        boolean wasOpen = pageOpen;
+        pageOpen = true;
+        page.setVisibility(View.VISIBLE);
+        if (!wasOpen) {
+            onOpenPage.run();
+            page.requestApplyInsets();
+            pageScroll.scrollTo(0, 0);
+        }
+        if (snapshot == null || linkId != null) {
+            loadCatalog();
+        } else {
+            render();
+            loadCatalog();
+        }
     }
 
-    private void buildDialog() {
-        LinearLayout content = new LinearLayout(activity);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(activity.dp(22), activity.dp(8), activity.dp(22), activity.dp(10));
-        centerContent = content;
-        ScrollView scroll = new ScrollView(activity);
-        scroll.addView(content);
-        AlertDialog.Builder builder = activity.dialogBuilder()
-                .setTitle("品牌资源中心")
-                .setView(scroll)
-                .setPositiveButton("刷新目录", null)
-                .setNeutralButton("导入本地适配包", null);
+    private void updateHeaderBar() {
         boolean firstSelection = app.needsBrandSelection();
-        if (!firstSelection) builder.setNegativeButton("关闭", null);
-        AlertDialog created = builder.create();
-        created.setCancelable(!firstSelection);
-        centerDialog = created;
-        created.setOnShowListener(d -> {
-            if (centerDialog != created) return;
-            Button refresh = created.getButton(AlertDialog.BUTTON_POSITIVE);
-            if (refresh != null) refresh.setOnClickListener(v -> {
-                if (tracker.canRefreshCatalog(catalogLoading)) loadCatalog();
-            });
-            Button local = created.getButton(AlertDialog.BUTTON_NEUTRAL);
-            if (local != null) local.setOnClickListener(v -> {
-                if (tracker.hasActiveTask()) {
-                    activity.toast("正在获取适配包，请稍候或取消后重试");
-                    return;
-                }
-                localPickerReturnToCenter = true;
-                boolean opened = activity.openBrandPack();
-                if (opened) {
-                    dismissCenterForNext();
-                } else {
-                    localPickerReturnToCenter = false;
-                }
-            });
-            updateDialogButtons();
-        });
-        created.setOnDismissListener(d -> {
-            if (centerDialog != created) return;
-            centerDialog = null;
-            if (centerContent == content) centerContent = null;
-            if (!closingForTransition) {
-                pendingLinkId = null;
-                cancelActiveTaskAsync();
-                tracker.beginNewPageSession(false);
-            }
-        });
-        render();
-    }
-
-    private void updateDialogButtons() {
-        if (centerDialog == null || !centerDialog.isShowing()) return;
-        Button refresh = centerDialog.getButton(AlertDialog.BUTTON_POSITIVE);
-        if (refresh != null) refresh.setEnabled(tracker.canRefreshCatalog(catalogLoading));
-        Button local = centerDialog.getButton(AlertDialog.BUTTON_NEUTRAL);
-        if (local != null) local.setEnabled(!tracker.hasActiveTask());
+        backButton.setVisibility(firstSelection ? View.GONE : View.VISIBLE);
+        pageTitle.setText(firstSelection ? "选择车辆品牌" : "车辆品牌");
+        boolean canRefresh = tracker.canRefreshCatalog(catalogLoading);
+        refreshButton.setText(catalogLoading ? "刷新中…" : "刷新");
+        refreshButton.setEnabled(canRefresh);
     }
 
     private void loadCatalog() {
-        if (centerDialog == null || !centerDialog.isShowing()) return;
+        if (!pageOpen) return;
         if (tracker.hasActiveTask()) {
-            updateDialogButtons();
+            updateHeaderBar();
             return;
         }
         int life = tracker.lifecycleId();
@@ -382,10 +468,10 @@ final class BrandCenterUi {
         executor.execute(() -> {
             BrandCatalog.Snapshot loaded = BrandCatalog.load(activity, url);
             activity.runOnUiThread(() -> {
-                if (!canDeliverToUi() || !tracker.isCurrentCatalogRequest(life, requestSeq)) return;
+                if (!canDeliverToUi() || !pageOpen || !tracker.isCurrentCatalogRequest(life, requestSeq)) return;
                 snapshot = loaded;
                 catalogLoading = false;
-                if (centerDialog != null) render();
+                render();
                 if (pendingLinkId != null) processPendingLink();
             });
         });
@@ -409,11 +495,10 @@ final class BrandCenterUi {
         BrandConfig installed = installedFor(entry.id());
         if (installed != null && installed.pack.version() == entry.version()) {
             if (installed.pack.icon() != null && BrandIcons.verifiedCached(activity, installed.pack) == null) {
-                startIconRepair(installed, entry, "官网链接", false);
+                startIconRepair(installed, entry, "官网链接", true);
                 return;
             }
-            dismissCenterForNext();
-            showAlreadyInstalled(installed, false);
+            showAlreadyInstalled(installed);
             return;
         }
         if (installed != null && installed.pack.version() > entry.version()) {
@@ -421,274 +506,584 @@ final class BrandCenterUi {
             render();
             return;
         }
-        startDownload(entry, "官网链接", false);
+        startDownload(entry, "官网链接", true);
     }
 
     private void render() {
-        if (centerContent == null) return;
-        updateDialogButtons();
-        centerContent.removeAllViews();
-        TextView status = new TextView(activity);
-        status.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        status.setTextColor(themeColor(android.R.attr.textColorSecondary, Color.GRAY));
-        status.setPadding(0, 0, 0, activity.dp(4));
-        String statusText;
-        if (catalogLoading) {
-            statusText = snapshot == null ? "正在获取品牌目录…" : "正在刷新在线目录…";
-        } else if (snapshot != null && !snapshot.notice().isEmpty()) {
-            statusText = snapshot.notice();
-        } else if (snapshot != null) {
-            statusText = "在线目录已更新；下载后仍会校验签名、版本和图标摘要。";
-        } else {
-            statusText = "等待刷新在线目录。";
+        if (!pageOpen) return;
+        updateHeaderBar();
+        pageBody.removeAllViews();
+
+        List<BrandConfig> installedExternal = new ArrayList<>();
+        for (BrandConfig brand : app.brandOptions()) {
+            if (brand.external()) installedExternal.add(brand);
         }
+        List<BrandCatalog.Entry> catalogEntries = snapshot == null ? List.of() : snapshot.entries();
+        if (activeFilter == FilterTab.INSTALLED && installedExternal.isEmpty()) {
+            activeFilter = FilterTab.ALL;
+        }
+
+        addHeroCard();
+        addFilterBar(catalogEntries.size(), installedExternal.size());
+        addActiveTaskOrNoticeBanner();
+
+        boolean showBuiltIn = activeFilter == FilterTab.ALL || activeFilter == FilterTab.BUILT_IN;
+        boolean showExternal = activeFilter == FilterTab.ALL
+                || activeFilter == FilterTab.ONLINE
+                || activeFilter == FilterTab.INSTALLED;
+
+        if (showBuiltIn) {
+            addSectionHeader("内置品牌", "无需下载适配包，直接启用");
+            addBuiltInGrid();
+        }
+
+        if (showExternal) {
+            boolean installedOnly = activeFilter == FilterTab.INSTALLED;
+            addSectionHeader(installedOnly ? "已下载适配包" : "在线品牌适配包",
+                    installedOnly ? "本机已验签保存的品牌适配包" : "无需校验官方 App 是否安装，点击即可直接下载");
+            addExternalCards(catalogEntries, installedExternal, installedOnly);
+        }
+
+        addLocalImportCard();
+    }
+
+    private void addHeroCard() {
+        LinearLayout hero = makeCard(true, 20);
+        hero.setPadding(dp(16), dp(14), dp(16), dp(14));
+        if (app.needsBrandSelection()) {
+            TextView eyebrow = makeText("首次设置", 11, Tone.ACCENT, true);
+            add(hero, eyebrow, 0);
+            TextView title = makeText("选择你的车辆品牌", 18, Tone.INK, true);
+            add(hero, title, 4);
+            TextView desc = makeText("内置品牌可直接启用；在线适配包无需预装官方 App，一键下载即可保存。", 13, Tone.MUTED, false);
+            desc.setLineSpacing(dp(2), 1f);
+            add(hero, desc, 4);
+            add(pageBody, hero, 0);
+            return;
+        }
+
+        BrandConfig current = app.brand;
+        LinearLayout row = row();
+        View iconBox = makeIconFrame(activity.brandIcon(current), 46, 30, 13);
+        row.addView(iconBox, new LinearLayout.LayoutParams(dp(46), dp(46)));
+
+        LinearLayout info = column();
+        TextView eyebrow = makeText("当前使用品牌", 11, Tone.ACCENT, true);
+        add(info, eyebrow, 0);
+        TextView name = makeText(displayBrandName(current), 18, Tone.INK, true);
+        name.setSingleLine(true);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        add(info, name, 2);
+
+        BrandCatalog.Entry matching = null;
+        BrandCatalog.Entry update = null;
+        boolean needsIconRepair = false;
+        String summary;
+        if (current.external() && current.pack != null) {
+            String slug = current.pack.id().toLowerCase(Locale.ROOT);
+            matching = snapshot == null ? null : snapshot.entries().stream()
+                    .filter(item -> item.id().equals(slug)).findFirst().orElse(null);
+            if (matching != null && matching.version() > current.pack.version()
+                    && matching.minPhoneVersionCode() <= BuildConfig.VERSION_CODE) {
+                update = matching;
+            }
+            needsIconRepair = current.pack.icon() != null && BrandIcons.verifiedCached(activity, current.pack) == null;
+            summary = "适配包 v" + current.pack.version() + " · 适配官方 "
+                    + shortOfficialVersion(current.pack.officialVersionName(), current.pack.officialVersion())
+                    + (update != null ? " · 可更新 v" + update.version() : "");
+        } else {
+            summary = "内置品牌 · " + builtInCapabilitySummary(current);
+        }
+        TextView detail = makeText(summary, 12, Tone.MUTED, false);
+        add(info, detail, 2);
+        LinearLayout.LayoutParams infoParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        infoParams.setMarginStart(dp(12));
+        infoParams.setMarginEnd(dp(8));
+        row.addView(info, infoParams);
+
+        boolean busy = tracker.hasActiveTask();
+        if (update != null) {
+            BrandCatalog.Entry targetUpdate = update;
+            Button updateBtn = makeButton("更新 v" + targetUpdate.version(), ButtonKind.PRIMARY, !busy,
+                    () -> startDownload(targetUpdate, "官网", false));
+            styleCompactAction(updateBtn);
+            row.addView(updateBtn);
+        } else if (needsIconRepair) {
+            BrandCatalog.Entry targetEntry = matching;
+            Button repairBtn = makeButton("修复图标", ButtonKind.NORMAL, !busy,
+                    () -> startIconRepair(current, targetEntry, "官网", false));
+            styleCompactAction(repairBtn);
+            row.addView(repairBtn);
+        } else {
+            row.addView(makeBadge("使用中", true));
+        }
+
+        add(hero, row, 0);
+        add(pageBody, hero, 0);
+    }
+
+    private void addFilterBar(int onlineCount, int installedCount) {
+        HorizontalScrollView scroller = new HorizontalScrollView(activity);
+        scroller.setHorizontalScrollBarEnabled(false);
+        scroller.setClipToPadding(false);
+        LinearLayout chips = row();
+
+        addFilterChip(chips, "全部", FilterTab.ALL, 0);
+        addFilterChip(chips, "内置品牌 (" + BrandConfig.options().size() + ")", FilterTab.BUILT_IN, 8);
+        String onlineLabel = onlineCount > 0 ? "在线适配包 (" + onlineCount + ")" : "在线适配包";
+        addFilterChip(chips, onlineLabel, FilterTab.ONLINE, 8);
+        if (installedCount > 0) {
+            addFilterChip(chips, "已下载 (" + installedCount + ")", FilterTab.INSTALLED, 8);
+        }
+
+        scroller.addView(chips, new HorizontalScrollView.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        add(pageBody, scroller, 12);
+    }
+
+    private void addFilterChip(LinearLayout parent, String label, FilterTab tab, int startGapDp) {
+        Button chip = makeButton(label, ButtonKind.SELECTABLE, true, () -> {
+            if (activeFilter == tab) return;
+            activeFilter = tab;
+            render();
+        });
+        chip.setActivated(activeFilter == tab);
+        chip.setMinHeight(dp(36));
+        chip.setMinimumHeight(dp(36));
+        chip.setPadding(dp(14), dp(4), dp(14), dp(4));
+        chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        if (startGapDp > 0) params.setMarginStart(dp(startGapDp));
+        parent.addView(chip, params);
+    }
+
+    private void addActiveTaskOrNoticeBanner() {
         String downloadingId = tracker.downloadingBrandId();
         BrandResourceCenter.TaskHandle currentTask = tracker.activeTask();
         if (downloadingId != null && currentTask != null) {
             BrandCatalog.Entry active = snapshot == null ? null : snapshot.entries().stream()
                     .filter(item -> item.id().equals(downloadingId)).findFirst().orElse(null);
             String targetName = active != null ? "「" + active.name() + "」" : "品牌资源";
-            statusText += currentTask.kind() == BrandResourceCenter.TaskKind.REPAIR_ICON
-                    ? "\n正在获取" + targetName + "图标并核对本机已验签摘要…"
-                    : "\n正在获取" + targetName + "适配包并校验签名与图标…";
+            String text = currentTask.kind() == BrandResourceCenter.TaskKind.REPAIR_ICON
+                    ? "正在下载" + targetName + "图标并校验签名摘要…"
+                    : "正在下载" + targetName + " v" + currentTask.targetVersion() + " 适配包并验证签名…";
+            LinearLayout banner = makeCard(true, 14);
+            banner.setPadding(dp(14), dp(10), dp(12), dp(10));
+            LinearLayout row = row();
+            TextView label = makeText(text, 13, Tone.INK, false);
+            LinearLayout.LayoutParams textParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            textParams.setMarginEnd(dp(8));
+            row.addView(label, textParams);
+            Button cancel = makeButton("取消", ButtonKind.NORMAL, true, () -> cancelTaskAsync(currentTask));
+            styleCompactAction(cancel);
+            row.addView(cancel);
+            add(banner, row, 0);
+            add(pageBody, banner, 10);
+            return;
         }
-        status.setText(statusText);
-        centerContent.addView(status);
 
-        addSection("内置品牌");
-        for (BrandConfig brand : BrandConfig.options()) addInstalledRow(brand, "内置品牌");
-
-        List<BrandConfig> external = new ArrayList<>();
-        for (BrandConfig brand : app.brandOptions()) if (brand.external()) external.add(brand);
-        addSection("已安装适配包");
-        if (external.isEmpty()) addHint("尚未导入外置品牌适配包。可使用下方在线目录或本地文件导入。");
-        else for (BrandConfig brand : external) {
-            String slug = brand.pack.id().toLowerCase(Locale.ROOT);
-            BrandCatalog.Entry matchingEntry = snapshot == null ? null : snapshot.entries().stream()
-                    .filter(item -> item.id().equals(slug)).findFirst().orElse(null);
-            BrandCatalog.Entry update = matchingEntry != null && matchingEntry.version() > brand.pack.version()
-                    ? matchingEntry : null;
-            boolean hasIconDigest = brand.pack.icon() != null;
-            boolean iconVerified = hasIconDigest && BrandIcons.verifiedCached(activity, brand.pack) != null;
-            String officialLabel = brand.pack.officialVersionName().isBlank()
-                    ? String.valueOf(brand.pack.officialVersion())
-                    : brand.pack.officialVersionName() + "（" + brand.pack.officialVersion() + "）";
-            String iconStatus = !hasIconDigest ? " · 旧包无图标摘要"
-                    : (!iconVerified ? " · 图标待修复" : "");
-            String subtitle = "v" + brand.pack.version() + " · 官方 " + officialLabel + " · 已安装" + iconStatus
-                    + (update == null ? "" : " · 可更新至 v" + update.version());
-            String extra = null;
-            Runnable extraAction = null;
-            if (update != null) {
-                extra = "更新 v" + update.version();
-                extraAction = () -> {
-                    if (update.minPhoneVersionCode() > BuildConfig.VERSION_CODE) {
-                        activity.toast("请先升级口袋车控后再更新");
-                    } else {
-                        startDownload(update, "官网", true);
-                    }
-                };
-            } else if (!hasIconDigest) {
-                extra = "更新适配包";
-                extraAction = () -> activity.toast("当前旧版适配包缺少签名图标摘要，请更新新版适配包");
-            } else if (!iconVerified) {
-                extra = "修复图标";
-                extraAction = () -> startIconRepair(brand, matchingEntry, "官网", true);
+        if (!catalogLoading && snapshot != null && !snapshot.notice().isEmpty()) {
+            LinearLayout banner = makeCard(false, 14);
+            banner.setPadding(dp(14), dp(10), dp(12), dp(10));
+            LinearLayout row = row();
+            TextView label = makeText(snapshot.notice(), 12, Tone.MUTED, false);
+            LinearLayout.LayoutParams textParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            row.addView(label, textParams);
+            if (tracker.canRefreshCatalog(false)) {
+                Button retry = makeButton("重试", ButtonKind.QUIET, true, this::loadCatalog);
+                styleCompactAction(retry);
+                row.addView(retry);
             }
-            addInstalledRow(brand, subtitle, extra, extraAction);
-        }
-
-        addSection("在线品牌");
-        if (snapshot == null || snapshot.entries().isEmpty()) {
-            addHint(catalogLoading ? "正在获取在线品牌目录…" : "暂无可用的在线品牌目录，可点击「刷新目录」重试或使用本地导入。");
-        } else {
-            for (BrandCatalog.Entry entry : snapshot.entries()) addOnlineRow(entry);
+            add(banner, row, 0);
+            add(pageBody, banner, 10);
         }
     }
 
-    private void addSection(String title) {
-        TextView header = new TextView(activity);
-        header.setText(title);
-        header.setTypeface(Typeface.DEFAULT_BOLD);
-        header.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        header.setTextColor(themeColor(android.R.attr.textColorPrimary, Color.DKGRAY));
-        header.setPadding(0, activity.dp(14), 0, activity.dp(2));
-        centerContent.addView(header);
-    }
-
-    private void addHint(String text) {
-        TextView hint = new TextView(activity);
-        hint.setText(text);
-        hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        hint.setTextColor(themeColor(android.R.attr.textColorSecondary, Color.GRAY));
-        hint.setPadding(0, activity.dp(6), 0, activity.dp(4));
-        centerContent.addView(hint);
-    }
-
-    private void addInstalledRow(BrandConfig brand, String subtitle) {
-        addInstalledRow(brand, subtitle, null, null);
-    }
-
-    private void addInstalledRow(BrandConfig brand, String subtitle, String extraButton, Runnable extraAction) {
-        LinearLayout row = new LinearLayout(activity);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, activity.dp(7), 0, activity.dp(7));
-
-        LinearLayout labels = new LinearLayout(activity);
-        labels.setOrientation(LinearLayout.VERTICAL);
-        labels.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        TextView title = new TextView(activity);
-        title.setText(brand.name);
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        activity.showBrandIcon(title, brand, 28);
-        labels.addView(title);
-        TextView detail = new TextView(activity);
-        detail.setText(subtitle);
-        detail.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        detail.setTextColor(themeColor(android.R.attr.textColorSecondary, Color.GRAY));
-        detail.setPadding(activity.dp(35), 0, 0, 0);
-        labels.addView(detail);
-        row.addView(labels);
-
-        boolean current = brand == app.brand && !app.needsBrandSelection();
-        Button use = makeButton(current ? "当前" : (app.needsBrandSelection() ? "使用" : "切换"), !current, () -> {
-            if (current) return;
-            activateBrand(brand);
-        });
-        row.addView(use);
-        if (extraButton != null && extraAction != null) {
-            boolean enabled = !tracker.hasActiveTask();
-            row.addView(makeButton(extraButton, enabled, extraAction));
+    private void addSectionHeader(String title, String subtitle) {
+        LinearLayout header = column();
+        TextView heading = makeText(title, 15, Tone.INK, true);
+        heading.setAccessibilityHeading(true);
+        add(header, heading, 0);
+        if (subtitle != null && !subtitle.isEmpty()) {
+            add(header, makeText(subtitle, 12, Tone.MUTED, false), 2);
         }
-        centerContent.addView(row);
+        add(pageBody, header, 16);
     }
 
-    private void addOnlineRow(BrandCatalog.Entry entry) {
-        LinearLayout row = new LinearLayout(activity);
-        row.setOrientation(LinearLayout.VERTICAL);
-        row.setPadding(0, activity.dp(8), 0, activity.dp(8));
+    private void addBuiltInGrid() {
+        List<BrandConfig> builtIns = BrandConfig.options();
+        for (int i = 0; i < builtIns.size(); i += 2) {
+            LinearLayout pair = new LinearLayout(activity);
+            pair.setOrientation(LinearLayout.HORIZONTAL);
+            View left = buildBuiltInCard(builtIns.get(i));
+            LinearLayout.LayoutParams leftParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+            pair.addView(left, leftParams);
+            if (i + 1 < builtIns.size()) {
+                View right = buildBuiltInCard(builtIns.get(i + 1));
+                LinearLayout.LayoutParams rightParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+                rightParams.setMarginStart(dp(10));
+                pair.addView(right, rightParams);
+            } else {
+                View spacer = new View(activity);
+                LinearLayout.LayoutParams rightParams = new LinearLayout.LayoutParams(0, 1, 1f);
+                rightParams.setMarginStart(dp(10));
+                pair.addView(spacer, rightParams);
+            }
+            add(pageBody, pair, i == 0 ? 8 : 10);
+        }
+    }
 
-        BrandConfig installed = installedFor(entry.id());
+    private View buildBuiltInCard(BrandConfig brand) {
+        boolean active = !app.needsBrandSelection() && brand == app.brand;
+        LinearLayout card = makeCard(active, 16);
+        card.setPadding(dp(14), dp(12), dp(14), dp(12));
+
+        LinearLayout top = row();
+        View iconBox = makeIconFrame(activity.brandIcon(brand), 40, 26, 11);
+        top.addView(iconBox, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        View spacer = new View(activity);
+        top.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
+        boolean hasBleKey = brand == BrandConfig.GALAXY || brand == BrandConfig.LYNKCO;
+        top.addView(makeBadge(active ? "使用中" : (hasBleKey ? "蓝牙钥匙" : "内置"), active));
+        add(card, top, 0);
+
+        TextView name = makeText(displayBrandName(brand), 16, Tone.INK, true);
+        name.setSingleLine(true);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        add(card, name, 10);
+
+        TextView capabilities = makeText(builtInCapabilitySummary(brand), 12, Tone.MUTED, false);
+        capabilities.setMaxLines(2);
+        capabilities.setEllipsize(TextUtils.TruncateAt.END);
+        add(card, capabilities, 3);
+
+        String actionPrompt = active ? "当前车辆品牌" : (app.needsBrandSelection() ? "点击启用 ›" : "点击切换 ›");
+        TextView footer = makeText(actionPrompt, 12, active ? Tone.MUTED : Tone.ACCENT, !active);
+        add(card, footer, 9);
+
+        if (!active) {
+            makeClickableCard(card, 16, () -> activateBrand(brand));
+        }
+        return card;
+    }
+
+    private void addExternalCards(List<BrandCatalog.Entry> catalogEntries,
+                                  List<BrandConfig> installedExternal,
+                                  boolean installedOnly) {
+        Set<String> renderedSlugs = new LinkedHashSet<>();
+        int count = 0;
+
+        for (BrandCatalog.Entry entry : catalogEntries) {
+            BrandConfig installed = installedFor(entry.id());
+            if (installedOnly && installed == null) continue;
+            renderedSlugs.add(entry.id());
+            add(pageBody, buildOnlineOrMergedCard(entry, installed), count == 0 ? 8 : 10);
+            count++;
+        }
+
+        for (BrandConfig localOnly : installedExternal) {
+            String slug = localOnly.pack.id().toLowerCase(Locale.ROOT);
+            if (renderedSlugs.contains(slug)) continue;
+            add(pageBody, buildLocalOnlyExternalCard(localOnly), count == 0 ? 8 : 10);
+            count++;
+        }
+
+        if (count == 0) {
+            LinearLayout empty = makeCard(false, 16);
+            empty.setPadding(dp(16), dp(16), dp(16), dp(16));
+            String hint = catalogLoading
+                    ? "正在获取在线品牌适配包目录…"
+                    : installedOnly
+                            ? "尚未下载外置适配包，可在「在线适配包」中一键下载。"
+                            : "暂未获取到在线品牌目录，可点击右上角「刷新」重试，或从下方导入本地适配包。";
+            add(empty, makeText(hint, 13, Tone.MUTED, false), 0);
+            add(pageBody, empty, 8);
+        }
+    }
+
+    private View buildOnlineOrMergedCard(BrandCatalog.Entry entry, BrandConfig installed) {
         BrandPack pack = installed == null ? null : installed.pack;
-        BrandPack.OfficialState targetState = BrandResourceCenter.targetOfficialState(activity, entry, pack);
-        boolean compatible = entry.minPhoneVersionCode() <= BuildConfig.VERSION_CODE;
-        boolean currentSame = pack != null && pack.version() == entry.version();
-        boolean newerInstalled = pack != null && pack.version() > entry.version();
-        boolean officialBad = targetState.status() != BrandPack.OfficialStatus.MATCHED;
         boolean currentBrand = installed != null && !app.needsBrandSelection()
                 && app.brand.external() && app.brand.id.equals(installed.id)
                 && app.brand.pack != null && app.brand.pack.version() == pack.version();
         boolean hasInstalledIconDigest = pack != null && pack.icon() != null;
         File verifiedInstalledIcon = hasInstalledIconDigest ? BrandIcons.verifiedCached(activity, pack) : null;
-        boolean needsSameVersionIconRepair = currentSame && hasInstalledIconDigest && verifiedInstalledIcon == null;
-        boolean legacyMissingIconDigest = currentSame && !hasInstalledIconDigest;
+        boolean iconVerified = hasInstalledIconDigest && verifiedInstalledIcon != null;
 
-        LinearLayout top = new LinearLayout(activity);
-        top.setOrientation(LinearLayout.HORIZONTAL);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-
-        TextView title = new TextView(activity);
-        title.setText(entry.name());
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        String rowIconTag = entry.id() + "@v" + entry.version();
-        title.setTag(rowIconTag);
-        Drawable icon = resolveOnlineRowIcon(entry, installed, verifiedInstalledIcon, title, rowIconTag);
-        attachIcon(title, icon, 28);
-        top.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-
-        String downloadingId = tracker.downloadingBrandId();
+        BrandResourceCenter.OnlineCardPlan plan = BrandResourceCenter.resolveOnlineCard(
+                entry, BuildConfig.VERSION_CODE, pack, iconVerified, currentBrand, tracker.activeTask());
         boolean busy = tracker.hasActiveTask();
-        String actionLabel;
-        boolean actionEnabled = true;
-        Runnable action;
-        if (!compatible) {
-            actionLabel = "升级手机端";
-            action = () -> activity.toast("需要升级口袋车控（最低构建号 " + entry.minPhoneVersionCode() + "）");
-        } else if (newerInstalled) {
-            actionLabel = "已安装更新版本";
-            actionEnabled = false;
-            action = null;
-        } else if (busy && entry.id().equals(downloadingId)) {
-            BrandResourceCenter.TaskHandle task = tracker.activeTask();
-            actionLabel = task != null && task.kind() == BrandResourceCenter.TaskKind.REPAIR_ICON ? "修复中…" : "获取中…";
-            actionEnabled = false;
-            action = null;
-        } else if (needsSameVersionIconRepair) {
-            actionLabel = "修复图标";
-            actionEnabled = !busy;
-            action = () -> startIconRepair(installed, entry, "官网", true);
-        } else if (legacyMissingIconDigest) {
-            actionLabel = "需更新适配包";
-            action = () -> activity.toast("已安装旧版包缺少图标摘要，请等待并更新新版适配包");
-        } else if (currentSame && officialBad) {
-            actionLabel = "查看安装指引";
-            action = () -> showEntryInstallGuide(entry, installed, null);
-        } else if (currentSame && currentBrand) {
-            actionLabel = "当前";
-            actionEnabled = false;
-            action = null;
-        } else if (currentSame) {
-            actionLabel = "使用";
-            action = () -> activateBrand(installed);
-        } else if (officialBad) {
-            actionLabel = "查看安装指引";
-            actionEnabled = !busy;
-            action = () -> showEntryInstallGuide(entry, installed, () -> startDownload(entry, "官网", true));
-        } else if (installed != null) {
-            actionLabel = "更新";
-            actionEnabled = !busy;
-            action = () -> startDownload(entry, "官网", true);
-        } else {
-            actionLabel = "获取";
-            actionEnabled = !busy;
-            action = () -> startDownload(entry, "官网", true);
-        }
-        top.addView(makeButton(actionLabel, actionEnabled, action));
-        if (needsSameVersionIconRepair && !currentBrand) {
-            top.addView(makeButton("使用", !busy, () -> activateBrand(installed)));
-        }
-        row.addView(top);
 
-        String official = switch (targetState.status()) {
-            case MATCHED -> currentSame ? "官方 App 已匹配" : "目标版本官方 App 匹配（导入时验签）";
-            case NOT_INSTALLED -> "官方 App 未安装";
-            case VERSION_MISMATCH -> "目标需要官方 " + entry.officialVersionName()
-                    + "（已装 " + targetState.installedVersion() + "）";
-            case UNRECOGNIZED -> pack == null ? "官方 App 待验签确认" : "官方 App 签名或版本无法识别";
+        LinearLayout card = makeCard(currentBrand, 18);
+        card.setPadding(dp(14), dp(13), dp(14), dp(13));
+
+        LinearLayout header = row();
+        String rowIconTag = entry.id() + "@v" + entry.version();
+        ImageView iconView = new ImageView(activity);
+        iconView.setTag(rowIconTag);
+        Drawable initialIcon = resolveOnlineRowIcon(entry, installed, verifiedInstalledIcon, iconView, rowIconTag);
+        View iconBox = wrapIconView(iconView, initialIcon, 44, 30, 12);
+        header.addView(iconBox, new LinearLayout.LayoutParams(dp(44), dp(44)));
+
+        LinearLayout meta = column();
+        LinearLayout titleRow = row();
+        TextView title = makeText(entry.name(), 16, Tone.INK, true);
+        title.setSingleLine(true);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        titleRow.addView(title, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        String badgeText;
+        boolean badgeAccent;
+        if (currentBrand) {
+            badgeText = "当前";
+            badgeAccent = true;
+        } else if (plan.primary() == BrandResourceCenter.OnlineActionKind.UPDATE) {
+            badgeText = "可更新";
+            badgeAccent = true;
+        } else if (installed != null) {
+            badgeText = "已下载";
+            badgeAccent = false;
+        } else {
+            badgeText = entry.status();
+            badgeAccent = false;
+        }
+        if (badgeText != null && !badgeText.isBlank()) {
+            TextView badge = makeBadge(badgeText, badgeAccent);
+            LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            badgeParams.setMarginStart(dp(6));
+            titleRow.addView(badge, badgeParams);
+        }
+        add(meta, titleRow, 0);
+
+        String subtitle = switch (plan.primary()) {
+            case UPDATE -> "已装 v" + pack.version() + " → 最新 v" + entry.version()
+                    + " · 适配官方 " + entry.officialVersionName();
+            case NEWER_INSTALLED -> "已装较新版本 v" + pack.version() + " · 在线目录 v" + entry.version();
+            case REPAIR_ICON -> "已下载 v" + pack.version() + " · 品牌图标待修复";
+            case LEGACY_NEEDS_UPDATE -> "已下载旧版 v" + pack.version() + " · 缺少签名图标摘要";
+            case UPGRADE_PHONE -> "v" + entry.version() + " · 需要手机端构建号 " + entry.minPhoneVersionCode();
+            default -> (installed != null ? "已下载 v" + pack.version() : "适配包 v" + entry.version())
+                    + " · 适配官方 " + entry.officialVersionName();
         };
-        if (pack != null && pack.version() < entry.version()) {
-            BrandPack.OfficialState installedState = pack.officialState(activity.getPackageManager());
-            if (installedState.status() != targetState.status() || pack.officialVersion() != entry.officialVersion()) {
-                official += "；当前已装 v" + pack.version() + " 为"
-                        + BrandResourceCenter.officialShortStatus(installedState);
+        TextView subtitleView = makeText(subtitle, 12, Tone.MUTED, false);
+        add(meta, subtitleView, 3);
+
+        LinearLayout.LayoutParams metaParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        metaParams.setMarginStart(dp(12));
+        metaParams.setMarginEnd(dp(8));
+        header.addView(meta, metaParams);
+
+        LinearLayout actions = row();
+        if (plan.showSecondaryUse() && installed != null) {
+            String useLabel = app.needsBrandSelection() ? "启用" : "切换";
+            Button secondaryUse = makeButton(useLabel, ButtonKind.NORMAL, !busy, () -> activateBrand(installed));
+            styleCompactAction(secondaryUse);
+            LinearLayout.LayoutParams secParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            secParams.setMarginEnd(dp(6));
+            actions.addView(secondaryUse, secParams);
+        }
+
+        Button primaryBtn = buildPrimaryOnlineButton(entry, installed, plan, busy);
+        actions.addView(primaryBtn);
+        header.addView(actions);
+        add(card, header, 0);
+
+        addFeatureTags(card, entry.id(), entry.features());
+
+        if (plan.primary() == BrandResourceCenter.OnlineActionKind.USE && installed != null && !busy) {
+            makeClickableCard(card, 18, () -> activateBrand(installed));
+        }
+        return card;
+    }
+
+    private Button buildPrimaryOnlineButton(BrandCatalog.Entry entry, BrandConfig installed,
+                                            BrandResourceCenter.OnlineCardPlan plan, boolean busy) {
+        String label;
+        boolean enabled;
+        ButtonKind kind = plan.primaryHighlight() ? ButtonKind.PRIMARY : ButtonKind.NORMAL;
+        Runnable action;
+        switch (plan.primary()) {
+            case DOWNLOAD -> {
+                label = "下载";
+                enabled = !busy;
+                action = () -> startDownload(entry, "官网", false);
+            }
+            case UPDATE -> {
+                label = "更新 v" + entry.version();
+                enabled = !busy;
+                action = () -> startDownload(entry, "官网", false);
+            }
+            case USE -> {
+                label = app.needsBrandSelection() ? "启用" : "切换";
+                enabled = !busy;
+                action = () -> activateBrand(installed);
+            }
+            case CURRENT -> {
+                label = "使用中";
+                enabled = false;
+                action = null;
+            }
+            case REPAIR_ICON -> {
+                label = "修复图标";
+                enabled = !busy;
+                action = () -> startIconRepair(installed, entry, "官网", false);
+            }
+            case LEGACY_NEEDS_UPDATE -> {
+                label = "待更新";
+                enabled = true;
+                action = () -> activity.toast("已安装旧版包缺少图标摘要，请等待并更新新版适配包");
+            }
+            case NEWER_INSTALLED -> {
+                label = "已装 v" + (installed == null ? entry.version() : installed.pack.version());
+                enabled = false;
+                action = null;
+            }
+            case DOWNLOADING -> {
+                label = "下载中…";
+                enabled = false;
+                action = null;
+            }
+            case REPAIRING -> {
+                label = "修复中…";
+                enabled = false;
+                action = null;
+            }
+            case UPGRADE_PHONE -> {
+                label = "需升级";
+                enabled = true;
+                action = () -> activity.toast("需要升级口袋车控（最低构建号 " + entry.minPhoneVersionCode() + "）");
+            }
+            default -> {
+                label = "下载";
+                enabled = !busy;
+                action = () -> startDownload(entry, "官网", false);
             }
         }
-        String installedText = newerInstalled ? "已安装 v" + pack.version() + "（较新）"
-                : needsSameVersionIconRepair ? "已安装同版（图标待修复）"
-                : legacyMissingIconDigest ? "已安装同版（旧包无图标摘要）"
-                : currentSame ? "已安装同版"
-                : pack != null ? "已安装 v" + pack.version() + "，可更新" : "未安装";
-        TextView detail = new TextView(activity);
-        detail.setText("v" + entry.version() + " · 官方 " + entry.officialVersionName() + " · " + entry.status()
-                + " · " + official + " · " + installedText);
-        detail.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        detail.setTextColor(themeColor(android.R.attr.textColorSecondary, Color.GRAY));
-        detail.setPadding(activity.dp(35), 0, 0, 0);
-        row.addView(detail);
-        TextView features = new TextView(activity);
-        features.setText("支持：" + String.join("、", entry.features()));
-        features.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        features.setTextColor(themeColor(android.R.attr.textColorSecondary, Color.GRAY));
-        features.setPadding(activity.dp(35), 0, 0, 0);
-        row.addView(features);
-        centerContent.addView(row);
+        Button button = makeButton(label, kind, enabled, action);
+        styleCompactAction(button);
+        return button;
+    }
+
+    private View buildLocalOnlyExternalCard(BrandConfig brand) {
+        BrandPack pack = brand.pack;
+        boolean currentBrand = !app.needsBrandSelection() && brand == app.brand;
+        boolean hasIconDigest = pack.icon() != null;
+        boolean iconVerified = hasIconDigest && BrandIcons.verifiedCached(activity, pack) != null;
+        boolean busy = tracker.hasActiveTask();
+
+        LinearLayout card = makeCard(currentBrand, 18);
+        card.setPadding(dp(14), dp(13), dp(14), dp(13));
+
+        LinearLayout header = row();
+        View iconBox = makeIconFrame(activity.brandIcon(brand), 44, 30, 12);
+        header.addView(iconBox, new LinearLayout.LayoutParams(dp(44), dp(44)));
+
+        LinearLayout meta = column();
+        LinearLayout titleRow = row();
+        TextView title = makeText(brand.name, 16, Tone.INK, true);
+        title.setSingleLine(true);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        titleRow.addView(title);
+        TextView badge = makeBadge(currentBrand ? "当前" : "本地已装", currentBrand);
+        LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        badgeParams.setMarginStart(dp(6));
+        titleRow.addView(badge, badgeParams);
+        add(meta, titleRow, 0);
+
+        String iconNote = hasIconDigest && !iconVerified ? " · 图标待修复" : "";
+        String subtitle = "适配包 v" + pack.version() + " · 适配官方 "
+                + shortOfficialVersion(pack.officialVersionName(), pack.officialVersion()) + iconNote;
+        add(meta, makeText(subtitle, 12, Tone.MUTED, false), 3);
+
+        LinearLayout.LayoutParams metaParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        metaParams.setMarginStart(dp(12));
+        metaParams.setMarginEnd(dp(8));
+        header.addView(meta, metaParams);
+
+        LinearLayout actions = row();
+        if (hasIconDigest && !iconVerified) {
+            Button repair = makeButton("修复图标", ButtonKind.NORMAL, !busy,
+                    () -> startIconRepair(brand, null, "官网", false));
+            styleCompactAction(repair);
+            LinearLayout.LayoutParams repParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (!currentBrand) repParams.setMarginEnd(dp(6));
+            actions.addView(repair, repParams);
+        }
+        if (currentBrand) {
+            Button activeBtn = makeButton("使用中", ButtonKind.NORMAL, false, null);
+            styleCompactAction(activeBtn);
+            actions.addView(activeBtn);
+        } else {
+            String useLabel = app.needsBrandSelection() ? "启用" : "切换";
+            Button useBtn = makeButton(useLabel, ButtonKind.NORMAL, !busy, () -> activateBrand(brand));
+            styleCompactAction(useBtn);
+            actions.addView(useBtn);
+        }
+        header.addView(actions);
+        add(card, header, 0);
+
+        addFeatureTags(card, pack.id().toLowerCase(Locale.ROOT), BrandResourceCenter.deriveFeatures(pack));
+        if (!currentBrand && !busy) {
+            makeClickableCard(card, 18, () -> activateBrand(brand));
+        }
+        return card;
+    }
+
+    private void addFeatureTags(LinearLayout card, String brandKey, List<String> features) {
+        if (features == null || features.isEmpty()) return;
+        FlowLayout flow = new FlowLayout(activity, dp(6), dp(6));
+        boolean expanded = expandedFeatures.contains(brandKey);
+        int limit = expanded ? features.size() : Math.min(features.size(), COLLAPSED_FEATURE_LIMIT);
+        for (int i = 0; i < limit; i++) {
+            flow.addView(makeFeatureTag(features.get(i), false, null));
+        }
+        if (features.size() > COLLAPSED_FEATURE_LIMIT) {
+            String toggleLabel = expanded
+                    ? "收起"
+                    : "+" + (features.size() - COLLAPSED_FEATURE_LIMIT) + " 项";
+            flow.addView(makeFeatureTag(toggleLabel, true, () -> {
+                if (expanded) expandedFeatures.remove(brandKey);
+                else expandedFeatures.add(brandKey);
+                render();
+            }));
+        }
+        add(card, flow, 10);
+    }
+
+    private void addLocalImportCard() {
+        addSectionHeader("本地导入", null);
+        LinearLayout card = makeCard(false, 18);
+        card.setPadding(dp(14), dp(13), dp(14), dp(13));
+        LinearLayout row = row();
+        LinearLayout copy = column();
+        add(copy, makeText("从本地导入适配包", 15, Tone.INK, true), 0);
+        add(copy, makeText("支持离线导入已签名的 .brandpack 规则文件", 12, Tone.MUTED, false), 3);
+        LinearLayout.LayoutParams copyParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        copyParams.setMarginEnd(dp(10));
+        row.addView(copy, copyParams);
+
+        boolean busy = tracker.hasActiveTask();
+        Button pickBtn = makeButton("选择文件", ButtonKind.NORMAL, !busy, () -> {
+            if (tracker.hasActiveTask()) {
+                activity.toast("正在处理适配包任务，请稍候或取消后重试");
+                return;
+            }
+            activity.openBrandPack();
+        });
+        styleCompactAction(pickBtn);
+        row.addView(pickBtn);
+        add(card, row, 0);
+        add(pageBody, card, 8);
     }
 
     private Drawable resolveOnlineRowIcon(BrandCatalog.Entry entry, BrandConfig installed,
-                                          File verifiedInstalledIcon, TextView targetView, String rowIconTag) {
+                                          File verifiedInstalledIcon, ImageView targetView, String rowIconTag) {
         if (verifiedInstalledIcon != null) {
             Drawable drawable = decodeIconFile(verifiedInstalledIcon);
             if (drawable != null) return drawable;
@@ -706,7 +1101,7 @@ final class BrandCenterUi {
         return fallback != null ? fallback : letterIcon(entry.name());
     }
 
-    private void requestPreviewLogo(BrandCatalog.Entry entry, TextView targetView, String rowIconTag) {
+    private void requestPreviewLogo(BrandCatalog.Entry entry, ImageView targetView, String rowIconTag) {
         if (!previewInFlight.add(rowIconTag)) return;
         int expectedLife = tracker.lifecycleId();
         URL url = catalogUrl();
@@ -718,10 +1113,9 @@ final class BrandCenterUi {
                 Bitmap bitmap = BitmapFactory.decodeFile(previewFile.getAbsolutePath());
                 if (bitmap == null) return;
                 activity.runOnUiThread(() -> {
-                    if (!canDeliverToUi() || expectedLife != tracker.lifecycleId()) return;
-                    if (centerDialog == null || !centerDialog.isShowing()) return;
+                    if (!canDeliverToUi() || !pageOpen || expectedLife != tracker.lifecycleId()) return;
                     if (!rowIconTag.equals(targetView.getTag())) return;
-                    attachIcon(targetView, new BitmapDrawable(activity.getResources(), bitmap), 28);
+                    targetView.setImageDrawable(new BitmapDrawable(activity.getResources(), bitmap));
                 });
             } finally {
                 previewInFlight.remove(rowIconTag);
@@ -736,22 +1130,22 @@ final class BrandCenterUi {
     }
 
     private void activateBrand(BrandConfig selected) {
+        if (selected == null) return;
         boolean firstSelection = app.needsBrandSelection();
         if (!firstSelection && selected == app.brand) {
             activity.toast("当前正在使用" + selected.name);
             return;
         }
-        if (centerDialog != null) centerDialog.dismiss();
         if (firstSelection) activity.selectBrand(selected);
         else activity.confirmBrandChange(selected);
     }
 
-    private void startDownload(BrandCatalog.Entry entry, String source, boolean returnToCenter) {
+    private void startDownload(BrandCatalog.Entry entry, String source, boolean confirmRequired) {
         BrandResourceCenter.StartResult started = tracker.startTask(
                 BrandResourceCenter.TaskKind.DOWNLOAD_PACK, entry.id(), entry.version());
         if (started.status() == BrandResourceCenter.StartStatus.DUPLICATE) return;
         if (started.status() == BrandResourceCenter.StartStatus.BUSY) {
-            activity.toast("正在获取另一品牌适配包，请稍候");
+            activity.toast("正在下载另一品牌适配包，请稍候或先取消");
             return;
         }
         BrandResourceCenter.TaskHandle task = started.task();
@@ -760,51 +1154,50 @@ final class BrandCenterUi {
         executor.execute(() -> {
             try {
                 BrandResourceCenter.OnlinePrepared online = app.prepareOnlineBrandPack(url, entry, task::isCancelled);
-                BrandPack.OfficialState officialState = online.prepared().pack().officialState(activity.getPackageManager());
                 activity.runOnUiThread(() -> {
                     if (!canDeliverToUi() || !tracker.finishIfCurrent(task)) return;
-                    dismissCenterForNext();
                     if (online.prepared().alreadyInstalled()) {
                         BrandConfig installed = installedFor(entry.id());
                         if (installed != null && installed.pack.icon() != null
                                 && BrandIcons.verifiedCached(activity, installed.pack) == null) {
-                            showImportConfirm(new Candidate(entry, online.prepared(), online.iconBytes(),
-                                    true, source, returnToCenter, officialState));
+                            Candidate repair = new Candidate(entry, online.prepared(), online.iconBytes(), true, source);
+                            handlePreparedCandidate(repair, confirmRequired);
                         } else if (installed != null) {
-                            showAlreadyInstalled(installed, returnToCenter);
+                            if (confirmRequired) showAlreadyInstalled(installed);
+                            else {
+                                render();
+                                activity.toast(installed.name + " v" + installed.pack.version() + " 已是最新");
+                            }
                         } else {
-                            showImportConfirm(new Candidate(entry, online.prepared(), online.iconBytes(),
-                                    false, source, returnToCenter, officialState));
+                            handlePreparedCandidate(new Candidate(entry, online.prepared(), online.iconBytes(), false, source),
+                                    confirmRequired);
                         }
                     } else {
-                        showImportConfirm(new Candidate(entry, online.prepared(), online.iconBytes(),
-                                false, source, returnToCenter, officialState));
+                        handlePreparedCandidate(new Candidate(entry, online.prepared(), online.iconBytes(), false, source),
+                                confirmRequired);
                     }
                 });
             } catch (InterruptedIOException cancelled) {
                 activity.runOnUiThread(() -> {
-                    if (tracker.finishIfCurrent(task) && centerDialog != null) render();
+                    if (tracker.finishIfCurrent(task) && pageOpen) render();
                 });
             } catch (Exception failure) {
                 activity.runOnUiThread(() -> {
                     if (!canDeliverToUi() || !tracker.finishIfCurrent(task)) return;
-                    if (centerDialog != null) render();
-                    activity.toast("获取失败 · " + message(failure));
+                    if (pageOpen) render();
+                    activity.toast("下载失败 · " + message(failure));
                 });
             }
         });
     }
 
     private void startIconRepair(BrandConfig installed, BrandCatalog.Entry entry,
-                                 String source, boolean returnToCenter) {
+                                 String source, boolean confirmRequired) {
         if (installed == null || installed.pack == null) return;
         BrandPack pack = installed.pack;
         if (pack.icon() == null) {
             activity.toast("当前适配包缺少图标摘要，请更新适配包");
-            if (!returnToCenter) {
-                dismissCenterForNext();
-                showAlreadyInstalled(installed, false);
-            }
+            if (confirmRequired) showAlreadyInstalled(installed);
             return;
         }
         String slug = pack.id().toLowerCase(Locale.ROOT);
@@ -812,7 +1205,7 @@ final class BrandCenterUi {
                 BrandResourceCenter.TaskKind.REPAIR_ICON, slug, pack.version());
         if (started.status() == BrandResourceCenter.StartStatus.DUPLICATE) return;
         if (started.status() == BrandResourceCenter.StartStatus.BUSY) {
-            activity.toast("正在获取另一品牌资源，请稍候");
+            activity.toast("正在下载另一品牌资源，请稍候");
             return;
         }
         BrandResourceCenter.TaskHandle task = started.task();
@@ -821,124 +1214,66 @@ final class BrandCenterUi {
         executor.execute(() -> {
             try {
                 byte[] iconBytes = app.downloadInstalledBrandIcon(url, pack, task::isCancelled);
-                BrandPack.OfficialState officialState = pack.officialState(activity.getPackageManager());
                 BrandPackStore.Prepared samePrepared = new BrandPackStore.Prepared(pack, new byte[0], true);
                 activity.runOnUiThread(() -> {
                     if (!canDeliverToUi() || !tracker.finishIfCurrent(task)) return;
-                    dismissCenterForNext();
-                    showImportConfirm(new Candidate(entry, samePrepared, iconBytes,
-                            true, source, returnToCenter, officialState));
+                    Candidate candidate = new Candidate(entry, samePrepared, iconBytes, true, source);
+                    handlePreparedCandidate(candidate, confirmRequired);
                 });
             } catch (InterruptedIOException cancelled) {
                 activity.runOnUiThread(() -> {
-                    if (tracker.finishIfCurrent(task) && centerDialog != null) render();
+                    if (tracker.finishIfCurrent(task) && pageOpen) render();
                 });
             } catch (Exception failure) {
                 activity.runOnUiThread(() -> {
                     if (!canDeliverToUi() || !tracker.finishIfCurrent(task)) return;
+                    if (pageOpen) render();
                     activity.toast("修复图标失败 · " + message(failure));
-                    if (centerDialog != null && centerDialog.isShowing()) {
-                        render();
-                    } else if (!returnToCenter) {
-                        showAlreadyInstalled(installed, false);
-                    }
                 });
             }
         });
     }
 
-    private void dismissCenterForNext() {
-        if (centerDialog == null) return;
-        AlertDialog closing = centerDialog;
-        boolean previous = closingForTransition;
-        closingForTransition = true;
-        try {
-            if (closing.isShowing()) closing.dismiss();
-        } finally {
-            closingForTransition = previous;
+    private void handlePreparedCandidate(Candidate candidate, boolean confirmRequired) {
+        BrandResourceCenter.OperationPlan plan = currentPlanFor(candidate);
+        if (BrandResourceCenter.shouldAutoCommitDirectDownload(confirmRequired, plan.operation())) {
+            commitCandidate(candidate, plan, true);
+        } else {
+            if (pageOpen) render();
+            showImportConfirm(candidate);
         }
     }
 
-    private void showEntryInstallGuide(BrandCatalog.Entry entry, BrandConfig installed, Runnable retryDownload) {
-        BrandPack installedPack = installed == null ? null : installed.pack;
-        BrandPack.OfficialState targetState = BrandResourceCenter.targetOfficialState(activity, entry, installedPack);
-        String detail = switch (targetState.status()) {
-            case NOT_INSTALLED -> "未安装官方 App，目标版本 v" + entry.version() + " 需要 "
-                    + entry.officialVersionName() + "（" + entry.officialVersion() + "）。";
-            case VERSION_MISMATCH -> "已安装官方 App 版本 " + targetState.installedVersion()
-                    + "，目标适配包 v" + entry.version() + " 需要 "
-                    + entry.officialVersionName() + "（" + entry.officialVersion() + "）。";
-            case UNRECOGNIZED -> "官方 App 签名或版本无法识别，目标适配包 v" + entry.version() + " 需要 "
-                    + entry.officialVersionName() + "（" + entry.officialVersion() + "）。";
-            case MATCHED -> "官方 App 版本与目标适配包 v" + entry.version() + " 匹配。";
-        };
-        if (installedPack != null && installedPack.version() < entry.version()) {
-            BrandPack.OfficialState currentRuleState = installedPack.officialState(activity.getPackageManager());
-            detail += "\n当前已安装适配包 v" + installedPack.version() + " 适配官方 App "
-                    + BrandResourceCenter.officialVersionLabel(installedPack) + "（"
-                    + BrandResourceCenter.officialShortStatus(currentRuleState) + "）。";
-        }
-        String message = detail + "\n\n请先安装或更新官方 App，并在官方 App 内登录、选择车辆。"
-                + "\n适配包可以保存，但官方 App 未匹配时无法绑定官方小组件或启用车控。";
-        AlertDialog.Builder builder = activity.dialogBuilder().setTitle(entry.name() + " · 安装指引")
-                .setMessage(message)
-                .setPositiveButton("打开应用商店", (d, w) -> openMarket(entry.androidPackage()))
-                .setNegativeButton("取消", null);
-        if (retryDownload != null) {
-            builder.setNeutralButton(installed == null ? "仍要获取适配包" : "仍要更新适配包",
-                    (d, w) -> retryDownload.run());
-        }
-        AlertDialog dialog = builder.create();
-        replaceAuxiliaryDialog(dialog);
-        dialog.setOnDismissListener(d -> {
-            if (auxiliaryDialog == dialog) auxiliaryDialog = null;
-        });
-        dialog.show();
-    }
-
-    private void showAlreadyInstalled(BrandConfig installed, boolean returnToCenter) {
+    private void showAlreadyInstalled(BrandConfig installed) {
         BrandPack pack = installed.pack;
-        BrandPack.OfficialState state = pack.officialState(activity.getPackageManager());
         boolean hasIconDigest = pack.icon() != null;
         boolean iconVerified = hasIconDigest && BrandIcons.verifiedCached(activity, pack) != null;
         String iconHint = !hasIconDigest
                 ? "\n\n当前旧版适配包缺少签名图标摘要，如需品牌图标请更新新版适配包。"
-                : (!iconVerified ? "\n\n品牌图标尚未缓存或校验失败，可点击「修复图标」重新获取，不影响绑定与车控授权。"
-                        : "\n\n无需重复导入。");
-        String message = pack.name() + " 适配包 v" + pack.version() + " 已经安装。\n"
-                + BrandResourceCenter.officialMessage(pack, state)
+                : (!iconVerified ? "\n\n品牌图标尚未缓存，可点击「修复图标」重新获取。"
+                        : "\n\n适配包已在本地保存，无需重复导入。");
+        String message = pack.name() + " 适配包 v" + pack.version() + " 已安装（适配官方 App "
+                + BrandResourceCenter.officialVersionLabel(pack) + "）。"
                 + iconHint;
-        boolean canUse = installed != app.brand && !app.needsBrandSelection();
-        AtomicBoolean handled = new AtomicBoolean(false);
-        AlertDialog.Builder builder = activity.dialogBuilder().setTitle("已安装当前版本")
+        boolean canUse = installed != app.brand || app.needsBrandSelection();
+        AlertDialog.Builder builder = activity.dialogBuilder().setTitle("已安装该适配包")
                 .setMessage(message)
-                .setNegativeButton(canUse ? "取消" : "关闭", null);
+                .setNegativeButton(canUse ? "稍后" : "关闭", null);
         if (canUse) {
-            builder.setPositiveButton("使用该品牌", (d, w) -> {
-                handled.set(true);
-                activateBrand(installed);
-            });
+            builder.setPositiveButton(app.needsBrandSelection() ? "立即启用" : "切换到该品牌",
+                    (d, w) -> activateBrand(installed));
         }
         if (hasIconDigest && !iconVerified) {
-            builder.setNeutralButton("修复图标", (d, w) -> {
-                handled.set(true);
-                startIconRepair(installed, null, "官网", returnToCenter);
-            });
-        } else if (state.status() != BrandPack.OfficialStatus.MATCHED) {
-            builder.setNeutralButton("查看安装指引", (d, w) -> {
-                handled.set(true);
-                showInstallGuide(pack, state, () -> showAlreadyInstalled(installed, returnToCenter));
-            });
+            builder.setNeutralButton("修复图标",
+                    (d, w) -> startIconRepair(installed, null, "官网", false));
         }
         AlertDialog dialog = builder.create();
-        dialog.setCancelable(canUse || !app.needsBrandSelection());
         replaceAuxiliaryDialog(dialog);
         dialog.setOnDismissListener(d -> {
             if (auxiliaryDialog == dialog) auxiliaryDialog = null;
-            if (handled.get() || closingForTransition) return;
-            if (returnToCenter || app.needsBrandSelection()) show();
+            if (pageOpen && !closingForTransition && canDeliverToUi()) render();
         });
-        dialog.show();
+        showDecorated(dialog);
     }
 
     private BrandResourceCenter.OperationPlan currentPlanFor(Candidate candidate) {
@@ -957,35 +1292,27 @@ final class BrandCenterUi {
         if (shownPlan.operation() == BrandResourceCenter.ImportOperation.ALREADY_INSTALLED) {
             BrandConfig installed = installedFor(pack.id());
             if (installed != null) {
-                showAlreadyInstalled(installed, candidate.returnToCenter());
+                showAlreadyInstalled(installed);
                 return;
             }
         }
         if (!shownPlan.actionable()) {
             activity.toast("适配包版本状态已变化，请刷新后重试");
-            if (candidate.returnToCenter() || app.needsBrandSelection()) show();
+            if (pageOpen) render();
             return;
         }
-        BrandPack.OfficialState targetState = pack.officialState(activity.getPackageManager());
         BrandPack installedPack = app.installedBrandPack(pack.id());
-        BrandPack.OfficialState installedState = installedPack == null ? null
-                : installedPack.officialState(activity.getPackageManager());
         List<String> features = BrandResourceCenter.deriveFeatures(pack);
-        String source = candidate.source();
         int expectedLife = tracker.lifecycleId();
 
-        View view = buildConfirmView(pack, installedPack, candidate.iconBytes(), source,
-                features, targetState, installedState, shownPlan.operation());
+        View view = buildConfirmView(pack, installedPack, candidate.iconBytes(), candidate.source(),
+                features, shownPlan.operation());
         AtomicBoolean committed = new AtomicBoolean(false);
-        AtomicBoolean openingGuide = new AtomicBoolean(false);
-        AlertDialog.Builder builder = activity.dialogBuilder()
+        AlertDialog dialog = activity.dialogBuilder()
                 .setView(view)
                 .setNegativeButton("取消", null)
-                .setPositiveButton(BrandResourceCenter.confirmationButtonLabel(shownPlan.operation()), null);
-        if (targetState.status() != BrandPack.OfficialStatus.MATCHED) {
-            builder.setNeutralButton("查看安装指引", null);
-        }
-        AlertDialog dialog = builder.create();
+                .setPositiveButton(BrandResourceCenter.confirmationButtonLabel(shownPlan.operation()), null)
+                .create();
         replaceConfirmDialog(dialog);
         dialog.setOnShowListener(ignored -> {
             if (confirmDialog != dialog) return;
@@ -995,25 +1322,21 @@ final class BrandCenterUi {
                 positive.setEnabled(false);
                 dialog.dismiss();
                 if (!canDeliverToUi() || expectedLife != tracker.lifecycleId()) return;
-                commitCandidate(candidate, shownPlan);
-            });
-            Button neutral = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
-            if (neutral != null) neutral.setOnClickListener(v -> {
-                if (committed.get() || !openingGuide.compareAndSet(false, true)) return;
-                dialog.dismiss();
-                showInstallGuide(pack, targetState, () -> {
-                    if (canDeliverToUi() && expectedLife == tracker.lifecycleId()) {
-                        showImportConfirm(candidate);
-                    }
-                });
+                commitCandidate(candidate, shownPlan, false);
             });
         });
         dialog.setOnDismissListener(d -> {
             if (confirmDialog == dialog) confirmDialog = null;
-            if (committed.get() || openingGuide.get() || closingForTransition) return;
-            if (candidate.returnToCenter() || app.needsBrandSelection()) show();
+            if (!committed.get() && !closingForTransition && pageOpen && canDeliverToUi()) {
+                render();
+            }
         });
+        showDecorated(dialog);
+    }
+
+    private void showDecorated(AlertDialog dialog) {
         dialog.show();
+        dialogs.decorate(dialog);
     }
 
     private void replaceConfirmDialog(AlertDialog next) {
@@ -1045,95 +1368,131 @@ final class BrandCenterUi {
     }
 
     private View buildConfirmView(BrandPack pack, BrandPack installedPack, byte[] iconBytes, String source,
-                                  List<String> features, BrandPack.OfficialState targetState,
-                                  BrandPack.OfficialState installedState,
-                                  BrandResourceCenter.ImportOperation operation) {
-        LinearLayout root = new LinearLayout(activity);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(activity.dp(22), activity.dp(14), activity.dp(22), activity.dp(4));
+                                  List<String> features, BrandResourceCenter.ImportOperation operation) {
+        ThemeStyles.Palette colors = currentPalette();
+        LinearLayout root = column();
+        root.setPadding(dp(22), dp(20), dp(22), dp(8));
 
-        LinearLayout header = new LinearLayout(activity);
-        header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        ImageView iconView = new ImageView(activity);
-        Drawable icon = iconDrawable(pack, iconBytes);
-        iconView.setImageDrawable(icon);
-        int iconSize = activity.dp(48);
-        header.addView(iconView, new LinearLayout.LayoutParams(iconSize, iconSize));
-        LinearLayout titles = new LinearLayout(activity);
-        titles.setOrientation(LinearLayout.VERTICAL);
-        titles.setPadding(activity.dp(12), 0, 0, 0);
+        LinearLayout headerCard = column();
+        headerCard.setPadding(dp(14), dp(12), dp(14), dp(12));
+        headerCard.setBackground(shape(colors.control(), 16, 0));
+
+        LinearLayout header = row();
+        View iconBox = makeStaticIconFrame(iconDrawable(pack, iconBytes), 48, 32, 13, colors);
+        header.addView(iconBox, new LinearLayout.LayoutParams(dp(48), dp(48)));
+
+        LinearLayout titles = column();
         TextView name = new TextView(activity);
         name.setText(pack.name());
         name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
         name.setTypeface(Typeface.DEFAULT_BOLD);
-        titles.addView(name);
-        TextView version = new TextView(activity);
+        name.setTextColor(colors.ink());
+        add(titles, name, 0);
+
         String versionLabel = (operation == BrandResourceCenter.ImportOperation.UPDATE_CURRENT_BRAND
                 || operation == BrandResourceCenter.ImportOperation.UPDATE_OTHER_BRAND) && installedPack != null
                 ? "适配包 v" + installedPack.version() + " → v" + pack.version()
                 : operation == BrandResourceCenter.ImportOperation.REPAIR_ICON
-                        ? "适配包 v" + pack.version() + "（同版补图）"
+                        ? "适配包 v" + pack.version() + " · 图标修复"
                         : "适配包 v" + pack.version();
-        version.setText(versionLabel + " · " + source);
-        version.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        version.setTextColor(themeColor(android.R.attr.textColorSecondary, Color.GRAY));
-        titles.addView(version);
-        header.addView(titles);
-        root.addView(header);
+        TextView sub = new TextView(activity);
+        sub.setText(versionLabel + " · 来源：" + source);
+        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        sub.setTextColor(colors.muted());
+        add(titles, sub, 3);
 
-        StringBuilder message = new StringBuilder();
-        message.append(BrandResourceCenter.officialComparisonMessage(
-                pack, targetState, installedPack, installedState)).append('\n');
-        if (features != null && !features.isEmpty()) {
-            message.append("支持功能（已验签规则）：").append(String.join("、", features)).append('\n');
+        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        titleParams.setMarginStart(dp(12));
+        header.addView(titles, titleParams);
+        add(headerCard, header, 0);
+        add(root, headerCard, 0);
+
+        ScrollView scroll = new ScrollView(activity);
+        LinearLayout details = column();
+        details.setPadding(0, dp(12), 0, dp(4));
+
+        String officialTarget = BrandResourceCenter.officialVersionLabel(pack);
+        if (installedPack != null && installedPack.version() < pack.version()
+                && installedPack.officialVersion() != pack.officialVersion()) {
+            officialTarget = BrandResourceCenter.officialVersionLabel(installedPack) + " → " + officialTarget;
         }
-        if (pack.minPhoneVersionCode() > 0) {
-            message.append("最低手机版本：构建号 ").append(pack.minPhoneVersionCode())
-                    .append("（当前 ").append(BuildConfig.VERSION_CODE).append("）\n");
+        addConfirmRow(details, "适配官方版本", officialTarget, colors);
+
+        if (features != null && !features.isEmpty()) {
+            addConfirmRow(details, "支持功能", String.join("、", features), colors);
         }
         if (!pack.changeNotes().isBlank() && operation != BrandResourceCenter.ImportOperation.REPAIR_ICON) {
-            message.append("更新说明：").append(pack.changeNotes()).append('\n');
+            addConfirmRow(details, "更新说明", pack.changeNotes(), colors);
         }
-        message.append('\n');
-        if (targetState.status() != BrandPack.OfficialStatus.MATCHED
-                && operation != BrandResourceCenter.ImportOperation.REPAIR_ICON) {
-            message.append("官方 App 未匹配，可保存适配包，但禁止启用车控；请先安装或更新官方 App。\n");
-        }
-        message.append(BrandResourceCenter.confirmationNotice(operation)).append('\n');
-        message.append("来源：").append(source).append("；签名与资源摘要已验证，未绕过官方 App 账号或云端授权。");
 
-        TextView body = new TextView(activity);
-        body.setText(message.toString());
-        body.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        body.setPadding(0, activity.dp(12), 0, activity.dp(4));
-        ScrollView scroll = new ScrollView(activity);
-        scroll.addView(body);
-        root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, activity.dp(220)));
+        LinearLayout noticeBox = column();
+        noticeBox.setPadding(dp(12), dp(10), dp(12), dp(10));
+        noticeBox.setBackground(shape(colors.primary(), 12, colors.border()));
+        TextView notice = new TextView(activity);
+        notice.setText(BrandResourceCenter.confirmationNotice(operation));
+        notice.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        notice.setTextColor(colors.ink());
+        notice.setLineSpacing(dp(2), 1f);
+        add(noticeBox, notice, 0);
+        TextView verifyNote = new TextView(activity);
+        verifyNote.setText("ECDSA 签名与资源摘要校验通过");
+        verifyNote.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        verifyNote.setTextColor(colors.accent());
+        add(noticeBox, verifyNote, 4);
+        add(details, noticeBox, 10);
+
+        scroll.addView(details, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        add(root, scroll, 0);
         return root;
     }
 
-    private void commitCandidate(Candidate candidate, BrandResourceCenter.OperationPlan shownPlan) {
+    private void addConfirmRow(LinearLayout parent, String label, String value, ThemeStyles.Palette colors) {
+        LinearLayout row = column();
+        TextView keyView = new TextView(activity);
+        keyView.setText(label);
+        keyView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        keyView.setTypeface(Typeface.DEFAULT_BOLD);
+        keyView.setTextColor(colors.muted());
+        add(row, keyView, 0);
+
+        TextView valView = new TextView(activity);
+        valView.setText(value);
+        valView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        valView.setTextColor(colors.ink());
+        valView.setLineSpacing(dp(2), 1f);
+        add(row, valView, 2);
+        add(parent, row, parent.getChildCount() == 0 ? 0 : 8);
+    }
+
+    private void commitCandidate(Candidate candidate, BrandResourceCenter.OperationPlan shownPlan,
+                                 boolean quietInAppCommit) {
         BrandPack pack = candidate.prepared().pack();
         if (pack == null || !pack.hasVerifiedPayload()
                 || !pack.id().equals(shownPlan.targetBrandId())
                 || !pack.payloadSha256().equals(shownPlan.targetPayloadSha256())) {
-            activity.toast("待安装适配包校验状态无效，请重新获取");
-            if (candidate.returnToCenter() || app.needsBrandSelection()) show();
+            activity.toast("待安装适配包校验状态无效，请重新下载");
+            if (pageOpen) render();
             return;
         }
         BrandResourceCenter.OperationPlan livePlan = currentPlanFor(candidate);
         if (!livePlan.equals(shownPlan)) {
             if (livePlan.actionable()) {
-                activity.toast("当前品牌或已安装版本已变化，请重新核对确认信息");
+                activity.toast("当前品牌或已安装版本已变化，请核对后继续");
                 showImportConfirm(candidate);
             } else if (livePlan.operation() == BrandResourceCenter.ImportOperation.ALREADY_INSTALLED) {
                 BrandConfig installed = installedFor(pack.id());
-                if (installed != null) showAlreadyInstalled(installed, candidate.returnToCenter());
-                else if (candidate.returnToCenter() || app.needsBrandSelection()) show();
+                if (installed != null) {
+                    if (quietInAppCommit) {
+                        if (pageOpen) render();
+                        activity.toast(pack.name() + " v" + pack.version() + " 已安装");
+                    } else {
+                        showAlreadyInstalled(installed);
+                    }
+                }
             } else {
                 activity.toast("已安装版本发生变化，无法继续提交");
-                if (candidate.returnToCenter() || app.needsBrandSelection()) show();
+                if (pageOpen) render();
             }
             return;
         }
@@ -1141,107 +1500,72 @@ final class BrandCenterUi {
         if (livePlan.operation() == BrandResourceCenter.ImportOperation.REPAIR_ICON) {
             try {
                 app.repairBrandIcon(pack, candidate.iconBytes());
+                if (pageOpen) render();
                 activity.toast(pack.name() + "品牌图标已修复");
-                if (candidate.returnToCenter() || app.needsBrandSelection()) show();
             } catch (IOException | RuntimeException failure) {
+                if (pageOpen) render();
                 activity.toast("修复图标失败 · " + message(failure));
-                if (candidate.returnToCenter() || app.needsBrandSelection()) show();
             }
             return;
         }
 
         boolean wasFirstSelection = app.needsBrandSelection();
         boolean updatesCurrent = livePlan.operation() == BrandResourceCenter.ImportOperation.UPDATE_CURRENT_BRAND;
-        BrandPack.OfficialState liveOfficialState = pack.officialState(activity.getPackageManager());
         try {
             BrandPack installed = app.commitBrandPack(candidate.prepared(), candidate.iconBytes());
             if (updatesCurrent) {
+                close();
                 activity.toast("适配包已更新，请重新核对小组件并开启车控授权");
                 activity.recreate();
                 return;
             }
+            if (pageOpen) render();
+            if (quietInAppCommit) {
+                String actionVerb = livePlan.operation() == BrandResourceCenter.ImportOperation.UPDATE_OTHER_BRAND
+                        ? "已更新至 v" + installed.version()
+                        : "v" + installed.version() + " 已下载";
+                activity.toast(installed.name() + "适配包" + actionVerb);
+                return;
+            }
             BrandConfig config = app.brandOptions().stream().filter(item -> item.external()
                     && item.id.equals(installed.id())).findFirst().orElse(null);
-            showImported(installed, config, candidate.source(), liveOfficialState,
-                    wasFirstSelection, livePlan.operation());
+            showImported(installed, config, candidate.source(), wasFirstSelection, livePlan.operation());
         } catch (IOException | RuntimeException failure) {
-            activity.toast("导入失败 · " + message(failure));
-            if (candidate.returnToCenter() || app.needsBrandSelection()) show();
+            if (pageOpen) render();
+            activity.toast("保存失败 · " + message(failure));
         }
     }
 
     private void showImported(BrandPack pack, BrandConfig config, String source,
-                              BrandPack.OfficialState state, boolean wasFirstSelection,
-                              BrandResourceCenter.ImportOperation operation) {
+                              boolean wasFirstSelection, BrandResourceCenter.ImportOperation operation) {
         boolean updatedOther = operation == BrandResourceCenter.ImportOperation.UPDATE_OTHER_BRAND;
-        String title = updatedOther ? "已更新适配包" : "已导入适配包";
+        String title = updatedOther ? "适配包已更新" : "适配包已保存";
         String summary = updatedOther
                 ? pack.name() + " 适配包已更新至 v" + pack.version() + "。"
-                : pack.name() + " 适配包 v" + pack.version() + " 已导入。";
+                : pack.name() + " 适配包 v" + pack.version() + " 已保存。";
         String tail = updatedOther
-                ? "当前品牌和车控授权保持不变。"
-                : "导入后不会自动切换品牌或开启车控。";
-        String message = summary + "\n"
-                + BrandResourceCenter.officialMessage(pack, state)
+                ? "当前使用的品牌和车控授权保持不变。"
+                : "现在即可切换至该品牌，或稍后在品牌列表中启用。";
+        String message = summary
+                + "\n适配官方版本：" + BrandResourceCenter.officialVersionLabel(pack)
                 + "\n来源：" + source
                 + "\n\n" + tail;
-        AtomicBoolean switched = new AtomicBoolean(false);
         AlertDialog.Builder builder = activity.dialogBuilder().setTitle(title)
                 .setMessage(message)
                 .setNegativeButton("稍后使用", null);
         if (config != null) {
-            builder.setPositiveButton(wasFirstSelection ? "使用该品牌" : "切换到该品牌", (d, w) -> {
-                switched.set(true);
+            builder.setPositiveButton(wasFirstSelection ? "立即启用" : "切换到该品牌", (d, w) -> {
                 if (wasFirstSelection) activity.selectBrand(config);
                 else activity.confirmBrandChange(config);
             });
         }
         AlertDialog dialog = builder.create();
-        dialog.setCancelable(!wasFirstSelection);
         replaceAuxiliaryDialog(dialog);
         dialog.setOnDismissListener(d -> {
             if (auxiliaryDialog == dialog) auxiliaryDialog = null;
-            if (!switched.get() && !closingForTransition && wasFirstSelection) show();
+            if (pageOpen && !closingForTransition && canDeliverToUi()) render();
         });
-        dialog.show();
-    }
-
-    private void showInstallGuide(BrandPack pack, BrandPack.OfficialState state, Runnable afterDismiss) {
-        String message = BrandResourceCenter.officialMessage(pack, state)
-                + "\n\n请先安装或更新官方 App，并在官方 App 内登录、选择车辆。"
-                + "\n适配包可以保存，但官方 App 未匹配时无法绑定官方小组件或启用车控。";
-        AtomicBoolean after = new AtomicBoolean(true);
-        AtomicBoolean openMarket = new AtomicBoolean(false);
-        AlertDialog dialog = activity.dialogBuilder()
-                .setTitle(pack.name() + " · 安装指引")
-                .setMessage(message)
-                .setPositiveButton("打开应用商店", (d, w) -> openMarket.set(true))
-                .setNegativeButton("关闭", null)
-                .create();
-        replaceAuxiliaryDialog(dialog);
-        dialog.setOnDismissListener(d -> {
-            if (auxiliaryDialog == dialog) auxiliaryDialog = null;
-            if (openMarket.get()) openMarket(pack.packageName());
-            if (!closingForTransition && after.compareAndSet(true, false) && afterDismiss != null
-                    && canDeliverToUi()) {
-                afterDismiss.run();
-            }
-        });
-        dialog.show();
-    }
-
-    private void openMarket(String packageName) {
-        if (packageName == null || packageName.isBlank()) {
-            activity.toast("请手动安装官方 App");
-            return;
-        }
-        try {
-            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + packageName))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            activity.startActivity(intent);
-        } catch (ActivityNotFoundException | SecurityException missing) {
-            activity.toast("未找到应用商店，请手动安装官方 App（" + packageName + "）");
-        }
+        showDecorated(dialog);
     }
 
     private BrandConfig installedFor(String id) {
@@ -1250,6 +1574,20 @@ final class BrandCenterUi {
             if (config.external() && config.id.equals(upper)) return config;
         }
         return null;
+    }
+
+    private static String displayBrandName(BrandConfig brand) {
+        return brand == BrandConfig.GALAXY ? "吉利银河" : brand.name;
+    }
+
+    private static String builtInCapabilitySummary(BrandConfig brand) {
+        return brand == BrandConfig.GALAXY || brand == BrandConfig.LYNKCO
+                ? "车况 · 车控 · 蓝牙钥匙"
+                : "车况 · 车控 · 快捷磁贴";
+    }
+
+    private static String shortOfficialVersion(String versionName, long versionCode) {
+        return versionName == null || versionName.isBlank() ? String.valueOf(versionCode) : versionName;
     }
 
     private Drawable iconDrawable(BrandPack pack, byte[] iconBytes) {
@@ -1288,62 +1626,269 @@ final class BrandCenterUi {
     }
 
     private static boolean isDefaultIcon(PackageManager packages, Drawable icon) {
-        if (android.os.Build.VERSION.SDK_INT >= 30) return packages.isDefaultApplicationIcon(icon);
+        if (Build.VERSION.SDK_INT >= 30) return packages.isDefaultApplicationIcon(icon);
         Drawable.ConstantState state = icon.getConstantState();
         return state != null && state.equals(packages.getDefaultActivityIcon().getConstantState());
     }
 
     private Drawable letterIcon(String name) {
-        int size = activity.dp(96);
+        int size = dp(96);
         Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bitmap);
         Paint background = new Paint(Paint.ANTI_ALIAS_FLAG);
-        background.setColor(Color.rgb(42, 52, 64));
-        canvas.drawRoundRect(new RectF(0, 0, size, size), size * 0.22f, size * 0.22f, background);
+        background.setColor(0xff233a35);
+        canvas.drawRoundRect(new RectF(0, 0, size, size), size * 0.24f, size * 0.24f, background);
         Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
-        text.setColor(Color.WHITE);
+        text.setColor(0xff9ae8ce);
         text.setTextAlign(Paint.Align.CENTER);
         text.setTypeface(Typeface.DEFAULT_BOLD);
-        text.setTextSize(size * 0.46f);
+        text.setTextSize(size * 0.44f);
         String initial = name == null || name.isBlank() ? "车" : name.substring(0, 1);
         Paint.FontMetrics metrics = text.getFontMetrics();
         canvas.drawText(initial, size / 2f, size / 2f - (metrics.ascent + metrics.descent) / 2f, text);
         return new BitmapDrawable(activity.getResources(), bitmap);
     }
 
-    private void attachIcon(TextView view, Drawable icon, int sizeDp) {
-        int size = activity.dp(sizeDp);
-        icon.setBounds(0, 0, size, size);
-        view.setCompoundDrawablePadding(activity.dp(7));
-        view.setCompoundDrawablesRelative(icon, null, null, null);
+    private View makeIconFrame(Drawable icon, int boxDp, int iconDp, int radiusDp) {
+        ImageView image = new ImageView(activity);
+        return wrapIconView(image, icon, boxDp, iconDp, radiusDp);
     }
 
-    private Button makeButton(String text, boolean enabled, Runnable action) {
+    private View wrapIconView(ImageView image, Drawable icon, int boxDp, int iconDp, int radiusDp) {
+        FrameLayout box = new FrameLayout(activity);
+        int pad = Math.max(0, dp((boxDp - iconDp) / 2f));
+        box.setPadding(pad, pad, pad, pad);
+        box.setOutlineProvider(new ViewOutlineProvider() {
+            @Override public void getOutline(View view, Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(radiusDp));
+            }
+        });
+        box.setClipToOutline(true);
+        theme.bind(box, (view, palette) -> {
+            ThemeStyles.Palette colors = colors(palette);
+            int bg = palette == ThemeStyles.DAY ? 0xffe5eff5 : colors.control();
+            view.setBackground(shape(bg, radiusDp, 0));
+        });
+        image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        image.setImageDrawable(icon);
+        image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        box.addView(image, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
+        return box;
+    }
+
+    private View makeStaticIconFrame(Drawable icon, int boxDp, int iconDp, int radiusDp, ThemeStyles.Palette colors) {
+        FrameLayout box = new FrameLayout(activity);
+        int pad = Math.max(0, dp((boxDp - iconDp) / 2f));
+        box.setPadding(pad, pad, pad, pad);
+        int bg = colors == ThemeStyles.DAY ? 0xffdbe8f0 : colors.surface();
+        box.setBackground(shape(bg, radiusDp, colors.border()));
+        ImageView image = new ImageView(activity);
+        image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        image.setImageDrawable(icon);
+        image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        box.addView(image, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
+        return box;
+    }
+
+    private LinearLayout column() {
+        LinearLayout layout = new LinearLayout(activity);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        return layout;
+    }
+
+    private LinearLayout row() {
+        LinearLayout layout = new LinearLayout(activity);
+        layout.setOrientation(LinearLayout.HORIZONTAL);
+        layout.setGravity(Gravity.CENTER_VERTICAL);
+        return layout;
+    }
+
+    private void add(LinearLayout parent, View child, int topDp) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        params.topMargin = dp(topDp);
+        parent.addView(child, params);
+    }
+
+    private LinearLayout makeCard(boolean highlight, int radiusDp) {
+        LinearLayout panel = column();
+        theme.bind(panel, (view, palette) -> {
+            ThemeStyles.Palette colors = colors(palette);
+            int fill = highlight ? colors.primary() : colors.surface();
+            int stroke = highlight ? colors.accent() : ((colors.border() & 0x00ffffff) | 0x55000000);
+            GradientDrawable shape = new GradientDrawable();
+            shape.setColor(fill);
+            shape.setCornerRadius(dp(radiusDp));
+            shape.setStroke(dp(highlight ? 1.5f : 1f), stroke);
+            view.setBackground(shape);
+        });
+        return panel;
+    }
+
+    private void makeClickableCard(View card, int radiusDp, Runnable click) {
+        card.setClickable(true);
+        card.setFocusable(true);
+        card.setForeground(new RippleDrawable(
+                ColorStateList.valueOf(0x28789e8f), null, shape(Color.WHITE, radiusDp, 0)));
+        card.setOnClickListener(v -> click.run());
+    }
+
+    private void bindBackground(View view, int radiusDp) {
+        theme.bind(view, (target, palette) -> target.setBackground(shape(colors(palette).background(), radiusDp, 0)));
+    }
+
+    private TextView makeText(String value, int sizeSp, Tone tone, boolean bold) {
+        TextView view = new TextView(activity);
+        view.setText(value);
+        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp);
+        if (bold) view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        theme.bind(view, (target, palette) -> ((TextView) target).setTextColor(toneColor(colors(palette), tone)));
+        return view;
+    }
+
+    private TextView makeBadge(String text, boolean accent) {
+        TextView badge = new TextView(activity);
+        badge.setText(text);
+        badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        badge.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        badge.setSingleLine(true);
+        badge.setPadding(dp(8), dp(2.5f), dp(8), dp(2.5f));
+        theme.bind(badge, (target, palette) -> {
+            ThemeStyles.Palette colors = colors(palette);
+            int fg = accent ? colors.accent() : colors.muted();
+            int bg = accent
+                    ? ((colors.accent() & 0x00ffffff) | (palette == ThemeStyles.DAY ? 0x1e000000 : 0x26000000))
+                    : colors.control();
+            ((TextView) target).setTextColor(fg);
+            target.setBackground(shape(bg, 999, 0));
+        });
+        return badge;
+    }
+
+    private TextView makeFeatureTag(String label, boolean interactive, Runnable click) {
+        TextView tag = new TextView(activity);
+        tag.setText(label);
+        tag.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        if (interactive) tag.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        tag.setSingleLine(true);
+        tag.setPadding(dp(8.5f), dp(3.5f), dp(8.5f), dp(3.5f));
+        theme.bind(tag, (target, palette) -> {
+            ThemeStyles.Palette colors = colors(palette);
+            ((TextView) target).setTextColor(interactive ? colors.accent() : colors.muted());
+            int fill = interactive
+                    ? ((colors.accent() & 0x00ffffff) | (palette == ThemeStyles.DAY ? 0x18000000 : 0x22000000))
+                    : colors.control();
+            Drawable base = shape(fill, 8, 0);
+            if (interactive) {
+                target.setBackground(new RippleDrawable(
+                        ColorStateList.valueOf(0x30789e8f), base, shape(Color.WHITE, 8, 0)));
+            } else {
+                target.setBackground(base);
+            }
+        });
+        if (interactive && click != null) {
+            tag.setClickable(true);
+            tag.setFocusable(true);
+            tag.setOnClickListener(v -> click.run());
+        }
+        return tag;
+    }
+
+    private Button makeButton(String text, ButtonKind kind, boolean enabled, Runnable action) {
         Button button = new Button(activity);
         button.setText(text);
-        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         button.setAllCaps(false);
+        button.setSingleLine(true);
         button.setEnabled(enabled);
         button.setMinWidth(0);
         button.setMinimumWidth(0);
-        button.setMinHeight(0);
-        button.setMinimumHeight(0);
-        button.setPadding(activity.dp(10), activity.dp(4), activity.dp(10), activity.dp(4));
+        button.setMinHeight(dp(42));
+        button.setMinimumHeight(dp(42));
+        button.setPadding(dp(13), dp(5), dp(13), dp(5));
+        button.setStateListAnimator(null);
+        if (kind == ButtonKind.PRIMARY) {
+            button.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        }
+        theme.bind(button, (target, palette) -> {
+            ThemeStyles.Palette colors = colors(palette);
+            int textColor = switch (kind) {
+                case PRIMARY -> palette == ThemeStyles.DAY ? Color.WHITE : colors.background();
+                case QUIET -> colors.accent();
+                case SELECTABLE -> colors.ink();
+                default -> colors.ink();
+            };
+            if (kind == ButtonKind.SELECTABLE) {
+                ((TextView) target).setTextColor(new ColorStateList(
+                        new int[][]{{-android.R.attr.state_enabled}, {android.R.attr.state_activated}, {}},
+                        new int[]{colors.muted(), colors.accent(), colors.ink()}));
+            } else {
+                ((TextView) target).setTextColor(new ColorStateList(
+                        new int[][]{{-android.R.attr.state_enabled}, {}},
+                        new int[]{colors.muted(), textColor}));
+            }
+            int radius = kind == ButtonKind.SELECTABLE ? 18 : 12;
+            int fill = switch (kind) {
+                case PRIMARY -> colors.accent();
+                case QUIET -> Color.TRANSPARENT;
+                default -> colors.control();
+            };
+            GradientDrawable normal = shape(fill, radius, 0);
+            StateListDrawable states = new StateListDrawable();
+            states.addState(new int[]{-android.R.attr.state_enabled}, shape(colors.control(), radius, 0));
+            if (kind == ButtonKind.SELECTABLE) {
+                states.addState(new int[]{android.R.attr.state_activated},
+                        shape(colors.primary(), radius, colors.accent()));
+            }
+            states.addState(new int[0], normal);
+            target.setBackground(new RippleDrawable(ColorStateList.valueOf(0x30789e8f), states,
+                    kind == ButtonKind.QUIET ? shape(Color.WHITE, radius, 0) : null));
+        });
         button.setOnClickListener(v -> {
-            if (enabled && action != null) action.run();
+            if (button.isEnabled() && action != null) action.run();
         });
         return button;
     }
 
-    private boolean canDeliverToUi() {
-        return !activity.isFinishing() && !activity.isDestroyed();
+    private void styleCompactAction(Button button) {
+        button.setMinHeight(dp(36));
+        button.setMinimumHeight(dp(36));
+        button.setPadding(dp(12), dp(4), dp(12), dp(4));
+        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
     }
 
-    private int themeColor(int attr, int fallback) {
-        TypedValue value = new TypedValue();
-        if (!activity.getTheme().resolveAttribute(attr, value, true)) return fallback;
-        if (value.resourceId != 0) return activity.getColor(value.resourceId);
-        return value.data;
+    private GradientDrawable shape(int fill, int radiusDp, int stroke) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(fill);
+        shape.setCornerRadius(dp(radiusDp));
+        if (stroke != 0) shape.setStroke(dp(1), stroke);
+        return shape;
+    }
+
+    private int dp(float value) {
+        return Math.round(value * activity.getResources().getDisplayMetrics().density);
+    }
+
+    private ThemeStyles.Palette currentPalette() {
+        return colors(dialogs.palette());
+    }
+
+    private static ThemeStyles.Palette colors(ThemeStyles.Palette palette) {
+        return palette == null ? CLASSIC : palette;
+    }
+
+    private static int toneColor(ThemeStyles.Palette palette, Tone tone) {
+        return switch (tone) {
+            case INK -> palette.ink();
+            case MUTED -> palette.muted();
+            case ACCENT -> palette.accent();
+        };
+    }
+
+    private boolean canDeliverToUi() {
+        return !activity.isFinishing() && !activity.isDestroyed();
     }
 
     private URL catalogUrl() {
@@ -1360,6 +1905,75 @@ final class BrandCenterUi {
     }
 
     private record Candidate(BrandCatalog.Entry entry, BrandPackStore.Prepared prepared,
-                             byte[] iconBytes, boolean iconRepairOnly, String source,
-                             boolean returnToCenter, BrandPack.OfficialState initialOfficialState) {}
+                             byte[] iconBytes, boolean iconRepairOnly, String source) {}
+
+    /** Lightweight wrapping flow container for brand feature tags without external dependencies. */
+    private static final class FlowLayout extends ViewGroup {
+        private final int hGap;
+        private final int vGap;
+
+        FlowLayout(Activity context, int hGap, int vGap) {
+            super(context);
+            this.hGap = hGap;
+            this.vGap = vGap;
+        }
+
+        @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            int maxWidth = MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED
+                    ? Integer.MAX_VALUE : MeasureSpec.getSize(widthMeasureSpec);
+            int avail = Math.max(0, maxWidth - getPaddingLeft() - getPaddingRight());
+            int x = 0;
+            int y = getPaddingTop();
+            int rowHeight = 0;
+            int usedWidth = 0;
+
+            for (int i = 0; i < getChildCount(); i++) {
+                View child = getChildAt(i);
+                if (child.getVisibility() == GONE) continue;
+                measureChild(child,
+                        MeasureSpec.makeMeasureSpec(avail, MeasureSpec.AT_MOST),
+                        MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+                int cw = child.getMeasuredWidth();
+                int ch = child.getMeasuredHeight();
+                if (x > 0 && x + cw > avail) {
+                    usedWidth = Math.max(usedWidth, x - hGap);
+                    x = 0;
+                    y += rowHeight + vGap;
+                    rowHeight = 0;
+                }
+                x += cw + hGap;
+                rowHeight = Math.max(rowHeight, ch);
+            }
+            if (x > 0) usedWidth = Math.max(usedWidth, x - hGap);
+            int totalWidth = usedWidth + getPaddingLeft() + getPaddingRight();
+            int totalHeight = y + rowHeight + getPaddingBottom();
+            setMeasuredDimension(
+                    resolveSize(totalWidth, widthMeasureSpec),
+                    resolveSize(totalHeight, heightMeasureSpec));
+        }
+
+        @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            int avail = Math.max(0, (r - l) - getPaddingLeft() - getPaddingRight());
+            boolean rtl = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
+            int x = 0;
+            int y = getPaddingTop();
+            int rowHeight = 0;
+
+            for (int i = 0; i < getChildCount(); i++) {
+                View child = getChildAt(i);
+                if (child.getVisibility() == GONE) continue;
+                int cw = child.getMeasuredWidth();
+                int ch = child.getMeasuredHeight();
+                if (x > 0 && x + cw > avail) {
+                    x = 0;
+                    y += rowHeight + vGap;
+                    rowHeight = 0;
+                }
+                int left = rtl ? (r - l - getPaddingRight() - x - cw) : (getPaddingLeft() + x);
+                child.layout(left, y, left + cw, y + ch);
+                x += cw + hGap;
+                rowHeight = Math.max(rowHeight, ch);
+            }
+        }
+    }
 }

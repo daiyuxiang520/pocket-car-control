@@ -36,6 +36,21 @@ final class BrandResourceCenter {
         CONFLICT
     }
 
+    enum OnlineActionKind {
+        DOWNLOAD,
+        UPDATE,
+        USE,
+        CURRENT,
+        REPAIR_ICON,
+        LEGACY_NEEDS_UPDATE,
+        NEWER_INSTALLED,
+        DOWNLOADING,
+        REPAIRING,
+        UPGRADE_PHONE
+    }
+
+    record OnlineCardPlan(OnlineActionKind primary, boolean showSecondaryUse, boolean primaryHighlight) {}
+
     record OperationPlan(ImportOperation operation, String targetBrandId, int targetVersion,
                          String targetPayloadSha256, int installedVersion, String installedPayloadSha256,
                          String currentBrandId, boolean brandSelected) {
@@ -312,6 +327,70 @@ final class BrandResourceCenter {
         }
     }
 
+    /**
+     * Resolves online catalog card actions directly from catalog/installed version metadata without
+     * gating downloads or updates on whether the official brand App is installed on the phone.
+     */
+    static OnlineCardPlan resolveOnlineCard(BrandCatalog.Entry entry, int phoneVersionCode,
+                                            BrandPack installedPack, boolean iconVerified,
+                                            boolean currentBrand, TaskHandle activeTask) {
+        boolean compatible = entry.minPhoneVersionCode() <= phoneVersionCode;
+        boolean currentSame = installedPack != null && installedPack.version() == entry.version();
+        boolean newerInstalled = installedPack != null && installedPack.version() > entry.version();
+        boolean hasInstalledIconDigest = installedPack != null && installedPack.icon() != null;
+        boolean needsSameVersionIconRepair = currentSame && hasInstalledIconDigest && !iconVerified;
+        boolean legacyMissingIconDigest = currentSame && !hasInstalledIconDigest;
+        boolean activeForBrand = activeTask != null
+                && (activeTask.kind() == TaskKind.DOWNLOAD_PACK || activeTask.kind() == TaskKind.REPAIR_ICON)
+                && entry.id().equals(activeTask.brandId());
+
+        if (!compatible) {
+            return new OnlineCardPlan(OnlineActionKind.UPGRADE_PHONE,
+                    installedPack != null && !currentBrand, false);
+        }
+        if (newerInstalled) {
+            return new OnlineCardPlan(OnlineActionKind.NEWER_INSTALLED, !currentBrand, false);
+        }
+        if (activeForBrand) {
+            OnlineActionKind running = activeTask.kind() == TaskKind.REPAIR_ICON
+                    ? OnlineActionKind.REPAIRING : OnlineActionKind.DOWNLOADING;
+            return new OnlineCardPlan(running, false, false);
+        }
+        if (needsSameVersionIconRepair) {
+            return new OnlineCardPlan(OnlineActionKind.REPAIR_ICON, !currentBrand, false);
+        }
+        if (legacyMissingIconDigest) {
+            return new OnlineCardPlan(OnlineActionKind.LEGACY_NEEDS_UPDATE, !currentBrand, false);
+        }
+        if (currentSame && currentBrand) {
+            return new OnlineCardPlan(OnlineActionKind.CURRENT, false, false);
+        }
+        if (currentSame) {
+            return new OnlineCardPlan(OnlineActionKind.USE, false, false);
+        }
+        if (installedPack != null) {
+            return new OnlineCardPlan(OnlineActionKind.UPDATE, !currentBrand, true);
+        }
+        return new OnlineCardPlan(OnlineActionKind.DOWNLOAD, false, true);
+    }
+
+    /**
+     * Direct taps inside the in-app Brand Center can commit new packs, non-active brand updates,
+     * and icon repairs immediately after signature verification, whereas external App Links, local
+     * file imports, and active-brand updates (which reset car-control authorization) confirm first.
+     */
+    static boolean shouldAutoCommitDirectDownload(boolean confirmRequired, ImportOperation operation) {
+        return !confirmRequired && (operation == ImportOperation.FIRST_IMPORT
+                || operation == ImportOperation.UPDATE_OTHER_BRAND
+                || operation == ImportOperation.REPAIR_ICON);
+    }
+
+    static String targetOfficialLabel(String officialVersionName, long officialVersion) {
+        return officialVersionName == null || officialVersionName.isBlank()
+                ? String.valueOf(officialVersion)
+                : officialVersionName + "（" + officialVersion + "）";
+    }
+
     static OperationPlan classifyOperation(BrandPack targetPack, boolean iconRepairOnly,
                                            BrandPack installedPack, boolean brandSelected, String currentBrandId) {
         String normalizedCurrent = brandSelected && currentBrandId != null ? currentBrandId : "";
@@ -472,10 +551,7 @@ final class BrandResourceCenter {
     }
 
     static String officialVersionLabel(BrandPack pack) {
-        String name = pack.officialVersionName() == null || pack.officialVersionName().isBlank()
-                ? String.valueOf(pack.officialVersion())
-                : pack.officialVersionName() + "（" + pack.officialVersion() + "）";
-        return name;
+        return targetOfficialLabel(pack.officialVersionName(), pack.officialVersion());
     }
 
     static String officialShortStatus(BrandPack.OfficialState state) {
