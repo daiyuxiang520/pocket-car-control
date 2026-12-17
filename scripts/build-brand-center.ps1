@@ -236,13 +236,32 @@ $assetLinks = @(
         }
     }
 )
+$newBrandsJson = (($catalogBrands | ConvertTo-Json -Depth 8) -replace "`r`n", "`n")
 foreach ($target in $targets) {
     New-Item -ItemType Directory -Path (Join-Path $target 'brands') -Force | Out-Null
     New-Item -ItemType Directory -Path (Join-Path $target '.well-known') -Force | Out-Null
+    $catalogFile = Join-Path $target 'brands/catalog.json'
+    $targetGeneratedAt = $catalog.generatedAt
+    if (!$env:SOURCE_DATE_EPOCH -and (Test-Path -LiteralPath $catalogFile -PathType Leaf)) {
+        try {
+            $existingRaw = Get-Content -LiteralPath $catalogFile -Raw -Encoding UTF8
+            $existingCatalog = $existingRaw | ConvertFrom-Json
+            $existingBrandsJson = (($existingCatalog.brands | ConvertTo-Json -Depth 8) -replace "`r`n", "`n")
+            if ($existingBrandsJson -eq $newBrandsJson -and $existingRaw -match '"generatedAt"\s*:\s*"([^"]+)"') {
+                $targetGeneratedAt = $Matches[1]
+            }
+        } catch {
+        }
+    }
+    $targetCatalog = [ordered]@{
+        schema = 1
+        generatedAt = $targetGeneratedAt
+        brands = $catalogBrands
+    }
     $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-    $catalogJson = (($catalog | ConvertTo-Json -Depth 8) -replace "`r`n", "`n") + "`n"
+    $catalogJson = (($targetCatalog | ConvertTo-Json -Depth 8) -replace "`r`n", "`n") + "`n"
     $assetLinksJson = ((ConvertTo-Json -InputObject $assetLinks -Depth 6) -replace "`r`n", "`n") + "`n"
-    [System.IO.File]::WriteAllText((Join-Path $target 'brands/catalog.json'), $catalogJson, $utf8NoBom)
+    [System.IO.File]::WriteAllText($catalogFile, $catalogJson, $utf8NoBom)
     [System.IO.File]::WriteAllText((Join-Path $target '.well-known/assetlinks.json'), $assetLinksJson, $utf8NoBom)
     Write-Output "Wrote brand center ($Mode mode) to $target"
 }

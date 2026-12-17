@@ -45,7 +45,7 @@ public final class BrandCenterTest {
             JSONObject rules = rules(slug);
             assertEquals(2, rules.getInt("schema"));
             assertEquals(versions[i], rules.getInt("version"));
-            assertTrue(rules.getInt("minPhoneVersionCode") >= BuildConfig.VERSION_CODE);
+            assertTrue(rules.getInt("minPhoneVersionCode") >= 175 && rules.getInt("minPhoneVersionCode") <= BuildConfig.VERSION_CODE);
             assertFalse(BrandPack.parse(rules).hasVerifiedPayload());
             BrandPack pack = BrandPack.parse(rules, expectedPayloadSha256);
             assertTrue(pack.hasVerifiedPayload());

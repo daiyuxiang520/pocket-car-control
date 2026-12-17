@@ -1,0 +1,190 @@
+name: Build and Publish Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: '发布端 (phone = 仅手机, wear = 仅穿戴, companion = 手机与穿戴配套 Latest, installer = 安装助手)'
+        required: true
+        default: 'phone'
+        type: choice
+        options:
+          - phone
+          - wear
+          - companion
+          - installer
+      notes:
+        description: '可选发布说明（留空则自动读取 CHANGELOG.md 最新对应章节）'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: pocket-car-publish-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: band/package-lock.json
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - name: Install Android platform
+        shell: pwsh
+        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Restore and verify official release signing credentials
+        shell: pwsh
+        env:
+          P12_B64: ${{ secrets.COMPANION_P12_BASE64 }}
+          CERT_PEM: ${{ secrets.COMPANION_CERT_PEM }}
+          KEY_PEM: ${{ secrets.COMPANION_KEY_PEM }}
+          KEYSTORE_PASS: ${{ secrets.COMPANION_KEYSTORE_PASSWORD }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:P12_B64) -or
+              [string]::IsNullOrWhiteSpace($env:CERT_PEM) -or
+              [string]::IsNullOrWhiteSpace($env:KEY_PEM) -or
+              [string]::IsNullOrWhiteSpace($env:KEYSTORE_PASS)) {
+            throw '缺少正式签名 Secrets（COMPANION_P12_BASE64 / COMPANION_CERT_PEM / COMPANION_KEY_PEM / COMPANION_KEYSTORE_PASSWORD），已拒绝使用临时开发证书发版。'
+          }
+          New-Item -ItemType Directory -Force -Path '.local', 'band/sign/debug' | Out-Null
+          [IO.File]::WriteAllBytes((Join-Path $PWD '.local/companion.p12'), [Convert]::FromBase64String($env:P12_B64.Trim()))
+          [IO.File]::WriteAllText((Join-Path $PWD '.local/certificate.pem'), $env:CERT_PEM, (New-Object Text.UTF8Encoding($false)))
+          [IO.File]::WriteAllText((Join-Path $PWD '.local/private.pem'), $env:KEY_PEM, (New-Object Text.UTF8Encoding($false)))
+          [IO.File]::WriteAllText((Join-Path $PWD '.local/signing.properties'), ('password=' + $env:KEYSTORE_PASS.Trim()), [Text.Encoding]::ASCII)
+          Copy-Item -LiteralPath '.local/certificate.pem', '.local/private.pem' -Destination 'band/sign/debug' -Force
+
+          $releaseCfg = Get-Content -LiteralPath 'brand-packs/release-app-links.json' -Raw -Encoding UTF8 | ConvertFrom-Json
+          $allowed = @($releaseCfg.sha256CertFingerprints | ForEach-Object { ([string]$_).Trim().ToUpperInvariant() })
+          $pem = Get-Content -LiteralPath '.local/certificate.pem' -Raw -Encoding UTF8
+          $der = [Convert]::FromBase64String(($pem -replace '-----BEGIN CERTIFICATE-----', '' -replace '-----END CERTIFICATE-----', '' -replace '\s', ''))
+          $sha = [Security.Cryptography.SHA256]::Create()
+          $actualFp = [BitConverter]::ToString($sha.ComputeHash($der)).Replace('-', ':').ToUpperInvariant()
+          if ($allowed -notcontains $actualFp) {
+            throw "签名证书 SHA-256 指纹 ($actualFp) 与正式发布白名单不匹配，禁止发版！"
+          }
+          Write-Host "Verified official signing certificate fingerprint: $actualFp"
+      - name: Build and verify packages
+        shell: powershell
+        run: |
+          if ('${{ inputs.channel }}' -eq 'installer') {
+            ./scripts/build.ps1 -FailOnSizeBudget -IncludeInstaller
+          } else {
+            ./scripts/build.ps1 -FailOnSizeBudget
+          }
+      - name: Verify APK signing certificate with apksigner
+        shell: pwsh
+        run: |
+          $releaseCfg = Get-Content -LiteralPath 'brand-packs/release-app-links.json' -Raw -Encoding UTF8 | ConvertFrom-Json
+          $fps = @($releaseCfg.sha256CertFingerprints | ForEach-Object { [string]$_ })
+          ./scripts/build-brand-center.ps1 -Mode release -OutputDir 'artifacts/brand-center-verify' -CertificateSha256 $fps -ApkPath 'android/app/build/outputs/apk/debug/app-debug.apk'
+      - name: Publish GitHub Release and trigger mirror/website sync
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHANNEL: ${{ inputs.channel }}
+          CUSTOM_NOTES: ${{ inputs.notes }}
+        run: |
+          $appGradle = Get-Content -LiteralPath 'android/app/build.gradle' -Raw -Encoding UTF8
+          $watchGradle = Get-Content -LiteralPath 'android/watch/build.gradle' -Raw -Encoding UTF8
+          $instGradle = Get-Content -LiteralPath 'android/installer/build.gradle' -Raw -Encoding UTF8
+          $velaManifest = Get-Content -LiteralPath 'band/src/manifest.json' -Raw -Encoding UTF8 | ConvertFrom-Json
+
+          function Parse-GradleVersion([string]$text) {
+            $code = if ($text -match 'versionCode\s+(\d+)') { $Matches[1] } else { throw 'Missing versionCode' }
+            $name = if ($text -match "versionName\s+'([^']+)'") { $Matches[1] } else { throw 'Missing versionName' }
+            return @{ code = $code; name = $name }
+          }
+          $phoneVer = Parse-GradleVersion $appGradle
+          $watchVer = Parse-GradleVersion $watchGradle
+          $instVer = Parse-GradleVersion $instGradle
+
+          $stage = Join-Path $PWD 'artifacts/release-upload'
+          if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+
+          switch ($env:CHANNEL) {
+            'phone' {
+              $version = $phoneVer.name
+              $tag = "phone-v$version"
+              $title = "口袋车控 $version（构建号 $($phoneVer.code)）"
+              $latestFlag = $false
+              Copy-Item 'android/app/build/outputs/apk/debug/app-debug.apk' (Join-Path $stage 'pocket-car-control.apk')
+              Copy-Item 'brand-packs/lixiang-v3.brandpack', 'brand-packs/deepal-v3.brandpack', 'brand-packs/changan-v2.brandpack' $stage
+            }
+            'wear' {
+              $version = $velaManifest.versionName
+              $tag = "wear-v$version"
+              $title = "腕上车控 $version（构建号 $($velaManifest.versionCode)）"
+              $latestFlag = $false
+              $velaDir = "artifacts/v$($velaManifest.versionName)"
+              Copy-Item (Join-Path $velaDir 'wrist-car-control-watch.apk'), (Join-Path $velaDir 'wrist-car-control.rpk'), (Join-Path $velaDir 'wrist-car-control-lite.rpk') $stage
+            }
+            'companion' {
+              $version = $phoneVer.name
+              $tag = "v$version"
+              $title = "口袋车控与腕上车控 $version"
+              $latestFlag = $true
+              $velaDir = "artifacts/v$($velaManifest.versionName)"
+              Copy-Item (Join-Path $velaDir 'pocket-car-control.apk'), (Join-Path $velaDir 'wrist-car-control-watch.apk'), (Join-Path $velaDir 'wrist-car-control.rpk'), (Join-Path $velaDir 'wrist-car-control-lite.rpk') $stage
+              Copy-Item 'brand-packs/lixiang-v3.brandpack', 'brand-packs/deepal-v3.brandpack', 'brand-packs/changan-v2.brandpack' $stage
+            }
+            'installer' {
+              $version = $instVer.name
+              $tag = "installer-v$version"
+              $title = "车控安装助手 $version（构建号 $($instVer.code)）"
+              $latestFlag = $false
+              $velaDir = "artifacts/v$($velaManifest.versionName)"
+              Copy-Item (Join-Path $velaDir 'wrist-car-control-installer.apk') $stage
+            }
+          }
+
+          gh release view $tag --repo $env:GITHUB_REPOSITORY 2>$null | Out-Null
+          if ($LASTEXITCODE -eq 0) {
+            throw "GitHub Release $tag 已存在，请先递增版本号再发布。"
+          }
+
+          $files = Get-ChildItem -LiteralPath $stage -File | Sort-Object Name
+          $sums = foreach ($f in $files) {
+            '{0}  {1}' -f (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $f.Name
+          }
+          $sumPath = Join-Path $stage 'SHA256SUMS.txt'
+          [IO.File]::WriteAllLines($sumPath, $sums, [Text.Encoding]::ASCII)
+
+          $notes = $env:CUSTOM_NOTES.Trim()
+          if (!$notes) {
+            $cl = Get-Content -LiteralPath 'CHANGELOG.md' -Raw -Encoding UTF8
+            if ($cl -match "(?ms)^## [^\r\n]*$([regex]::Escape($version))[^\r\n]*\r?\n\r?\n(.*?)(?=\r?\n## |\z)") {
+              $notes = $Matches[1].Trim()
+            } else {
+              $notes = $title
+            }
+          }
+          $notesFile = Join-Path $PWD 'artifacts/RELEASE-NOTES-BODY.md'
+          [IO.File]::WriteAllText($notesFile, $notes, (New-Object Text.UTF8Encoding($false)))
+
+          $uploadFiles = @(Get-ChildItem -LiteralPath $stage -File | ForEach-Object { $_.FullName })
+          $createArgs = @('release', 'create', $tag) + $uploadFiles + @('--repo', $env:GITHUB_REPOSITORY, '--target', 'main', '--title', $title, '--notes-file', $notesFile)
+          if ($latestFlag) { $createArgs += '--latest' } else { $createArgs += '--latest=false' }
+          & gh @createArgs
+          if ($LASTEXITCODE -ne 0) { throw "Failed to create GitHub Release $tag" }
+
+          gh workflow run release-cf.yml --repo $env:GITHUB_REPOSITORY --ref main

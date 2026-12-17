@@ -1,4 +1,4 @@
-name: Release to Cloudflare Pages
+name: Release to Cloudflare Pages and Website
 
 on:
   release:
@@ -61,16 +61,138 @@ jobs:
             New-Item -ItemType Directory -Force -Path $dir | Out-Null
             gh release download $tag --repo $repo --dir $dir --pattern '*.apk' --pattern '*.rpk' --pattern '*.brandpack' --pattern 'vela-icon-variants.zip' --pattern SHA256SUMS.txt
             if ($LASTEXITCODE -ne 0) { throw "Asset download failed for $tag." }
-            if ($tag -match '^(phone|wear)-v') {
+            if ($tag -match '^(phone|wear|installer)-v' -or $tag -eq $companionTag) {
               $notes = gh release view $tag --repo $repo --json body --jq .body
               if ($LASTEXITCODE -ne 0) { throw "Release notes download failed for $tag." }
               Set-Content -LiteralPath (Join-Path $dir 'RELEASE-NOTES.md') -Value $notes -Encoding utf8
             }
           }
           ./scripts/publish-cf-pages.ps1 -CompanionTag $companionTag -InstallerTag $installerTag -ArchiveTags $archiveTags
-      - name: Deploy to Cloudflare Pages
+      - name: Upload verified mirror manifests
+        uses: actions/upload-artifact@v4
+        with:
+          name: mirror-manifests
+          retention-days: 1
+          path: |
+            artifacts/cf-pages/latest.json
+            artifacts/cf-pages/updates/latest.json
+            artifacts/cf-pages/installer/latest.json
+      - name: Deploy mirror to Cloudflare Pages
         shell: pwsh
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx --yes wrangler@4 pages deploy artifacts/cf-pages --project-name=geely-band-control --branch=main
+
+  sync-website:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check website repository credentials
+        id: creds
+        shell: bash
+        env:
+          DEPLOY_KEY: ${{ secrets.WEBSITE_DEPLOY_KEY }}
+          REPO_TOKEN: ${{ secrets.WEBSITE_REPO_TOKEN }}
+        run: |
+          if [[ -n "$DEPLOY_KEY" ]]; then
+            echo "mode=ssh" >> "$GITHUB_OUTPUT"
+          elif [[ -n "$REPO_TOKEN" ]]; then
+            echo "mode=https" >> "$GITHUB_OUTPUT"
+          else
+            echo "mode=none" >> "$GITHUB_OUTPUT"
+            {
+              echo "### 官网仓库自动同步待启用"
+              echo "下载镜像 \`car.otrong.com\` 已更新完成。"
+              echo "如需同时自动更新并部署私有官网仓库 \`zjs215/pocket-car-control-website\`（\`otrong.com\`），请在主仓 Settings -> Secrets and variables -> Actions 中添加以下任一凭据："
+              echo "- \`WEBSITE_DEPLOY_KEY\`（推荐）：添加到 \`pocket-car-control-website\` Deploy Keys（勾选 Allow write access）的对应 SSH 私钥；或"
+              echo "- \`WEBSITE_REPO_TOKEN\`：仅授予 \`pocket-car-control-website\` Contents 读写权限的 Fine-grained PAT。"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.creds.outputs.mode != 'none'
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && github.sha || github.event.repository.default_branch }}
+          path: companion
+      - name: Checkout website via SSH deploy key
+        if: steps.creds.outputs.mode == 'ssh'
+        uses: actions/checkout@v4
+        with:
+          repository: zjs215/pocket-car-control-website
+          ref: main
+          ssh-key: ${{ secrets.WEBSITE_DEPLOY_KEY }}
+          path: website
+      - name: Checkout website via token
+        if: steps.creds.outputs.mode == 'https'
+        uses: actions/checkout@v4
+        with:
+          repository: zjs215/pocket-car-control-website
+          ref: main
+          token: ${{ secrets.WEBSITE_REPO_TOKEN }}
+          path: website
+      - uses: actions/download-artifact@v4
+        if: steps.creds.outputs.mode != 'none'
+        with:
+          name: mirror-manifests
+          path: mirror-manifests
+      - uses: pnpm/action-setup@v4
+        if: steps.creds.outputs.mode != 'none'
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        if: steps.creds.outputs.mode != 'none'
+        with:
+          node-version: '22'
+          cache: pnpm
+          cache-dependency-path: website/pnpm-lock.yaml
+      - name: Sync brand resource center and release versions
+        if: steps.creds.outputs.mode != 'none'
+        shell: pwsh
+        run: |
+          $releaseCfg = Get-Content -LiteralPath './companion/brand-packs/release-app-links.json' -Raw -Encoding UTF8 | ConvertFrom-Json
+          $fps = @($releaseCfg.sha256CertFingerprints | ForEach-Object { [string]$_ })
+          & './companion/scripts/build-brand-center.ps1' -Mode release -WebsiteRoot './website' -CertificateSha256 $fps
+          Push-Location './website'
+          try {
+            node ./scripts/sync-releases.mjs --mirror-dir ../mirror-manifests
+          } finally {
+            Pop-Location
+          }
+      - name: Verify website release build and typecheck
+        if: steps.creds.outputs.mode != 'none'
+        working-directory: website
+        shell: bash
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run build:release
+          pnpm run typecheck
+      - name: Commit and push synced website updates
+        if: steps.creds.outputs.mode != 'none'
+        working-directory: website
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name || 'manual-sync' }}
+        run: |
+          if [[ -z "$(git status --porcelain)" ]]; then
+            echo "Website release metadata and brand catalog are already up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/site/known-releases.json public/brands public/.well-known/assetlinks.json
+          if git diff --cached --quiet; then
+            echo "No staged changes to commit."
+            exit 0
+          fi
+          git commit -m "同步发布版本与品牌资源 (${RELEASE_TAG})"
+          git pull --rebase origin main
+          git push origin HEAD:main
+      - name: Deploy website to Cloudflare Worker
+        if: steps.creds.outputs.mode != 'none'
+        working-directory: website
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm run deploy
