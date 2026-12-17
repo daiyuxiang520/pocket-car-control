@@ -1,13 +1,20 @@
 {
-  "schema": 1,
+  "schema": 2,
   "id": "LIXIANG",
   "name": "理想汽车",
-  "version": 2,
+  "version": 3,
+  "minPhoneVersionCode": 175,
+  "officialVersionName": "8.28.3",
   "packageName": "com.chehejia.oc.m01",
   "provider": "com.chehejia.oc.m01.card.view.SimpleWidgetProvider",
   "officialVersion": 7020,
   "certificate": "271a67d86e1e9dbc1bfbf747764e49aeb961377d182af2374264bc2ae385f5ed",
   "layout": "widget_layout",
+  "icon": {
+    "path": "lixiang/v3/icon.webp",
+    "sha256": "ee62018b756c352eab1526f6b028a71d9720710ac463d3eafba6946f32d63805"
+  },
+  "changeNotes": "支持品牌资源中心在线获取、验签图标缓存与官方导入链接；车况、车控和语音规则保持兼容。",
   "fields": {
     "vehicleName": "widget_vehicle_name",
     "login": "re_widget_login",

@@ -129,6 +129,7 @@ public final class MainActivity extends Activity {
     }
 
     private GarageApp app;
+    private BrandCenterUi brandCenter;
     private SharedPreferences homeDisplay;
     private List<HomeFeature> homeFeatureOrder;
     private LinearLayout homeFeatures;
@@ -248,46 +249,28 @@ public final class MainActivity extends Activity {
         themeClock = new ThemeClock(this, List.of(app::phoneTheme, app::wearableTheme), this::renderThemes);
         if (state != null && state.getBoolean(SETTINGS_OPEN)) setSettingsOpen(true);
         if (ledger.restoreState(state)) setLedgerOpen(true);
-        if (app.needsBrandSelection()) chooseBrand();
+        brandCenter = new BrandCenterUi(this, app);
+        if (app.needsBrandSelection() && !BrandCenterUi.hasImportLink(getIntent())) chooseBrand();
     }
 
     private void chooseBrand() {
-        var brands = app.brandOptions();
-        String[] names = brands.stream().map(config -> config.name).toArray(String[]::new);
-        var choices = new ArrayAdapter<String>(dialogs.context(), android.R.layout.select_dialog_singlechoice, names) {
-            @Override public View getView(int position, View convertView, ViewGroup parent) {
-                CheckedTextView row = (CheckedTextView) super.getView(position, convertView, parent);
-                showBrandIcon(row, brands.get(position), 28);
-                return row;
-            }
-        };
-        boolean firstSelection = app.needsBrandSelection();
-        AlertDialog.Builder picker = dialogs.builder().setTitle("选择车辆品牌")
-                .setSingleChoiceItems(choices, brands.indexOf(app.brand),
-                        (dialog, index) -> {
-                            BrandConfig selected = brands.get(index);
-                            dialog.dismiss();
-                            if (firstSelection) selectBrand(selected);
-                            else if (selected != app.brand) confirmBrandChange(selected);
-                        });
-        if (firstSelection) {
-            picker.setCancelable(false).setPositiveButton("使用当前品牌", (dialog, which) -> app.selectBrand(app.brand));
-        } else {
-            picker.setNegativeButton("取消", null);
-        }
-        picker.setNeutralButton("导入适配包", (dialog, which) -> openBrandPack()).show();
+        if (brandCenter != null) brandCenter.show();
     }
 
-    private void openBrandPack() {
+    AlertDialog.Builder dialogBuilder() { return dialogs.builder(); }
+
+    boolean openBrandPack() {
         try {
             startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                     .setType("*/*"), IMPORT_BRAND_PACK_REQUEST);
+            return true;
         } catch (ActivityNotFoundException unavailable) {
             toast("当前系统无法打开文件选择器");
+            return false;
         }
     }
 
-    private void confirmBrandChange(BrandConfig selected) {
+    void confirmBrandChange(BrandConfig selected) {
         dialogs.builder().setTitle("切换到" + selected.name + "？")
                 .setMessage("切换后请核对或重新绑定" + selected.name + "的官方小组件"
                         + (selected.readOnly() ? "以同步车况。" : "，并重新开启车控授权。"))
@@ -296,14 +279,14 @@ public final class MainActivity extends Activity {
                 .show();
     }
 
-    private void selectBrand(BrandConfig selected) {
+    void selectBrand(BrandConfig selected) {
         if (pendingBind != NO_WIDGET && app.widgets != null) app.widgets.cancelBind(pendingBind);
         pendingBind = NO_WIDGET;
         app.selectBrand(selected);
         recreate();
     }
 
-    private void showBrandIcon(TextView view, BrandConfig brand, int sizeDp) {
+    void showBrandIcon(TextView view, BrandConfig brand, int sizeDp) {
         Drawable icon = brandIcon(brand);
         int size = dp(sizeDp);
         icon.setBounds(0, 0, size, size);
@@ -311,9 +294,16 @@ public final class MainActivity extends Activity {
         view.setCompoundDrawablesRelative(icon, null, view.getCompoundDrawablesRelative()[2], null);
     }
 
-    private Drawable brandIcon(BrandConfig brand) {
+    Drawable brandIcon(BrandConfig brand) {
         if (brand == BrandConfig.LYNKCO) return getDrawable(R.drawable.ic_brand_lynkco);
         if (brand == BrandConfig.ZEEKR) return getDrawable(R.drawable.ic_brand_zeekr);
+        if (brand.external() && brand.pack != null) {
+            java.io.File cached = BrandIcons.verifiedCached(this, brand.pack);
+            if (cached != null) {
+                android.graphics.Bitmap bitmap = android.graphics.BitmapFactory.decodeFile(cached.getAbsolutePath());
+                if (bitmap != null) return new android.graphics.drawable.BitmapDrawable(getResources(), bitmap);
+            }
+        }
         PackageManager packages = getPackageManager();
         try {
             Intent launcher = packages.getLaunchIntentForPackage(brand.packageName);
@@ -326,8 +316,28 @@ public final class MainActivity extends Activity {
         } catch (PackageManager.NameNotFoundException unavailable) {
             // The official app may be missing or have been removed since the last load.
         }
-        if (brand.external()) return getDrawable(android.R.drawable.sym_def_app_icon);
+        if (brand.external()) return brandInitialIcon(brand.name);
         return getDrawable(brand == BrandConfig.GEELY ? R.drawable.ic_brand_geely : R.drawable.ic_brand_galaxy);
+    }
+
+    private Drawable brandInitialIcon(String name) {
+        int size = dp(96);
+        android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(size, size,
+                android.graphics.Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas canvas = new android.graphics.Canvas(bitmap);
+        android.graphics.Paint background = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        background.setColor(android.graphics.Color.rgb(42, 52, 64));
+        float radius = size * 0.22f;
+        canvas.drawRoundRect(0, 0, size, size, radius, radius, background);
+        android.graphics.Paint text = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        text.setColor(android.graphics.Color.WHITE);
+        text.setTextAlign(android.graphics.Paint.Align.CENTER);
+        text.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        text.setTextSize(size * 0.46f);
+        String initial = name == null || name.isBlank() ? "车" : name.substring(0, 1);
+        android.graphics.Paint.FontMetrics metrics = text.getFontMetrics();
+        canvas.drawText(initial, size / 2f, size / 2f - (metrics.ascent + metrics.descent) / 2f, text);
+        return new android.graphics.drawable.BitmapDrawable(getResources(), bitmap);
     }
 
     private static boolean isSystemAppIcon(PackageManager packages, Drawable icon) {
@@ -373,6 +383,7 @@ public final class MainActivity extends Activity {
             }
         }
         handleConfirmationIntent(entry);
+        if (brandCenter != null && entry != null) brandCenter.handleDeepLink(entry);
         if (app.wearServiceEnabled() && !app.hasService()) app.tryResumeWearCommunication();
         app.tryResumeKeyMonitoring();
         continueGalaxyPermissionAction();
@@ -384,6 +395,7 @@ public final class MainActivity extends Activity {
         super.onNewIntent(intent);
         setIntent(intent);
         handleConfirmationIntent(intent);
+        if (brandCenter != null) brandCenter.handleDeepLink(intent);
     }
 
     @Override protected void onPause() {
@@ -402,6 +414,7 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (brandCenter != null) brandCenter.destroy();
         ledger.destroy();
         super.onDestroy();
     }
@@ -2837,16 +2850,8 @@ public final class MainActivity extends Activity {
         super.onActivityResult(request, resultCode, data);
         if (ledger.onActivityResult(request, resultCode, data)) return;
         if (request == IMPORT_BRAND_PACK_REQUEST) {
-            if (resultCode != RESULT_OK || data == null || data.getData() == null) {
-                if (app.needsBrandSelection()) chooseBrand();
-                return;
-            }
-            try (var input = getContentResolver().openInputStream(data.getData())) {
-                selectBrand(app.importBrandPack(input));
-            } catch (java.io.IOException | SecurityException invalid) {
-                toast("导入失败 · " + invalid.getMessage());
-                if (app.needsBrandSelection()) chooseBrand();
-            }
+            if (brandCenter != null) brandCenter.handleLocalImportResult(resultCode, data);
+            else if (app.needsBrandSelection()) chooseBrand();
         } else if (request == GalaxyWidgets.BIND_REQUEST && pendingBind != NO_WIDGET) {
             int id = pendingBind;
             pendingBind = NO_WIDGET;
@@ -2896,7 +2901,7 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private int dp(int size) { return Math.round(getResources().getDisplayMetrics().density * size); }
+    int dp(int size) { return Math.round(getResources().getDisplayMetrics().density * size); }
     private void openWifiPanel() {
         Intent intent = Build.VERSION.SDK_INT >= 29
                 ? new Intent(android.provider.Settings.Panel.ACTION_WIFI)
@@ -2908,7 +2913,7 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void toast(String value) {
+    void toast(String value) {
         app.note(value, "", false);
         if (!isFinishing() && !isDestroyed()) {
             Toast.makeText(this, value, Toast.LENGTH_SHORT).show();

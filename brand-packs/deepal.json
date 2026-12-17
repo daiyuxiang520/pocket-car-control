@@ -1,13 +1,20 @@
 {
-  "schema": 1,
+  "schema": 2,
   "id": "DEEPAL",
   "name": "深蓝汽车",
-  "version": 2,
+  "version": 3,
+  "minPhoneVersionCode": 175,
+  "officialVersionName": "1.10.6",
   "packageName": "deepal.com.cn.app",
   "provider": "deepal.com.cn.carwidget.CarAppWidgetMedium",
   "officialVersion": 1918,
   "certificate": "820d7db2975176dd917cfd10c9195632c17101d4185adf64f125344653607868",
   "layout": "car_app_widget_medium",
+  "icon": {
+    "path": "deepal/v3/icon.webp",
+    "sha256": "18977e06ab944a5cb8bd337373cd1aa2de6ca03a95f92220e78048bd53f0ef53"
+  },
+  "changeNotes": "新增深蓝外置品牌语音（车锁、空调、寻车、切换车窗），并支持品牌资源中心在线获取与图标缓存。",
   "fields": {
     "login": "flNotLoginView",
     "electric": "tvWidgetPowerMileage",

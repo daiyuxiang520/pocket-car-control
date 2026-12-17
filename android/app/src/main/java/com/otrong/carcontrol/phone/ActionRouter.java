@@ -307,7 +307,7 @@ final class ActionRouter {
             result = new DispatchResult("blocked", blocked);
         } else if (confirmations.pendingMiHome() != null) {
             result = new DispatchResult("blocked", "已有语音指令等待手机确认");
-        } else if (app.brand.controls != null || confirmations.confirmationSettings(action, control.target()).voice()) {
+        } else if (app.brand.externalControl() || confirmations.confirmationSettings(action, control.target()).voice()) {
             String title = app.brand.controls == null ? proposal.label() : control.target().title();
             confirmations.requestMiHome(id, action, control.target(), title, toggle);
             result = new DispatchResult("confirm", "请在手机确认米家语音操作");
@@ -369,6 +369,18 @@ final class ActionRouter {
                     () -> screenReady.getAsBoolean() && app.miHomeReady(),
                     (state, note) -> reportMiHomeResult(pending.title(), new DispatchResult(state, note)));
             return;
+        }
+        if (blocked.isEmpty() && app.brand.ownerButtons != null) {
+            if (!screenReady.getAsBoolean() || !app.miHomeReady()) {
+                blocked = "请在已解锁的手机上确认并保持米家通知监听";
+            } else {
+                DispatchResult result = dispatchOwnerControl(new AuthorizedTarget(LegacyEntry.MI_HOME, null,
+                        pending.action(), control.target(), null, pending.title()));
+                Log.i(TAG, "event=dispatch_result id=" + pending.id() + " type=voice_confirmation action="
+                        + pending.action().id + " result=" + result.state());
+                reportMiHomeResult(pending.title(), result);
+                return;
+            }
         }
         DispatchResult result = blocked.isEmpty()
                 ? dispatchControl(new AuthorizedTarget(LegacyEntry.MI_HOME, null, pending.action(), control.target(),

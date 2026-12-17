@@ -21,10 +21,12 @@ import java.util.Comparator;
 import java.util.List;
 
 final class BrandPackStore {
-    private static final int MAX_BYTES = 16 * 1024;
+    static final int MAX_BYTES = 16 * 1024;
     // Trial signing key. Its private half is kept outside the source tree.
     private static final String PUBLIC_KEY = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAErz+SnU80ZbpiBH/zlQK2QFXhkGtGBeTzH/RTRcBOhgOuSuiYXx8rb1+SaFgOK/0rhyApJP8iAFd4thBND/gDbQ==";
     private final File directory;
+
+    record Prepared(BrandPack pack, byte[] envelope, boolean alreadyInstalled) {}
 
     BrandPackStore(Context context) {
         directory = new File(context.getFilesDir(), "brand-packs");
@@ -46,12 +48,29 @@ final class BrandPackStore {
         return valid;
     }
 
-    synchronized BrandPack install(InputStream input) throws IOException {
+    synchronized Prepared prepare(InputStream input) throws IOException {
         byte[] envelope = readBounded(input);
         BrandPack pack = verified(envelope);
         for (BrandPack previous : installed()) {
             if (pack.id().equals(previous.id())) {
-                if (pack.version() < previous.version()) throw new IOException("已安装更新版本");
+                if (pack.version() < previous.version()) throw new IOException("已安装更新版本，不能降级");
+                if (pack.equals(previous)) return new Prepared(previous, envelope, true);
+                if (pack.version() == previous.version() || !pack.packageName().equals(previous.packageName())
+                        || !pack.provider().equals(previous.provider()) || !pack.certificate().equals(previous.certificate())) {
+                    throw new IOException("适配包版本或官方组件身份冲突");
+                }
+            } else if (pack.hostId() == previous.hostId()) {
+                throw new IOException("适配包宿主标识冲突");
+            }
+        }
+        return new Prepared(pack, envelope, false);
+    }
+
+    synchronized BrandPack commit(Prepared prepared) throws IOException {
+        BrandPack pack = prepared.pack();
+        for (BrandPack previous : installed()) {
+            if (pack.id().equals(previous.id())) {
+                if (pack.version() < previous.version()) throw new IOException("已安装更新版本，不能降级");
                 if (pack.equals(previous)) return previous;
                 if (pack.version() == previous.version() || !pack.packageName().equals(previous.packageName())
                         || !pack.provider().equals(previous.provider()) || !pack.certificate().equals(previous.certificate())) {
@@ -64,13 +83,17 @@ final class BrandPackStore {
         AtomicFile target = new AtomicFile(new File(directory, pack.id() + ".json"));
         var output = target.startWrite();
         try {
-            output.write(envelope);
+            output.write(prepared.envelope());
             target.finishWrite(output);
         } catch (IOException failed) {
             target.failWrite(output);
             throw failed;
         }
         return pack;
+    }
+
+    synchronized BrandPack install(InputStream input) throws IOException {
+        return commit(prepare(input));
     }
 
     static BrandPack verified(byte[] bytes) throws IOException {
@@ -83,8 +106,15 @@ final class BrandPackStore {
             signature.initVerify(key);
             signature.update(payload);
             if (!signature.verify(decoder.decode(envelope.getString("signature")))) throw new IOException("适配包签名无效");
-            return BrandPack.parse(new JSONObject(new String(payload, StandardCharsets.UTF_8)));
-        } catch (JSONException | GeneralSecurityException | IllegalArgumentException invalid) {
+            try {
+                return BrandPack.parse(new JSONObject(new String(payload, StandardCharsets.UTF_8)));
+            } catch (JSONException invalid) {
+                String detail = invalid.getMessage();
+                throw new IOException(detail == null || detail.isBlank() ? "适配包格式无效" : detail, invalid);
+            }
+        } catch (JSONException invalid) {
+            throw new IOException("适配包格式或签名无效", invalid);
+        } catch (GeneralSecurityException | IllegalArgumentException invalid) {
             throw new IOException("适配包格式或签名无效", invalid);
         }
     }

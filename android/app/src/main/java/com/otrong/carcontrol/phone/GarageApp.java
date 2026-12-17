@@ -182,6 +182,36 @@ public final class GarageApp extends Application {
         return externalBrands.stream().filter(config -> config.id.equals(installed.id())).findFirst().orElseThrow();
     }
 
+    BrandPackStore.Prepared prepareBrandPack(java.io.InputStream input) throws java.io.IOException {
+        return brandPacks.prepare(input);
+    }
+
+    BrandPackStore.Prepared prepareLocalBrandPack(byte[] bytes) throws java.io.IOException {
+        return BrandResourceCenter.prepareLocal(brandPacks, bytes);
+    }
+
+    BrandResourceCenter.OnlinePrepared prepareOnlineBrandPack(java.net.URL catalogUrl,
+                                                              BrandCatalog.Entry entry)
+            throws java.io.IOException, org.json.JSONException {
+        return BrandResourceCenter.download(this, catalogUrl, entry, brandPacks);
+    }
+
+    BrandPack commitBrandPack(BrandPackStore.Prepared prepared, byte[] iconBytes) throws java.io.IOException {
+        BrandPack previousPack = brand.pack;
+        String selectedId = brand.id;
+        boolean wasSelectedExternal = brand.external();
+        BrandPack installed = BrandResourceCenter.commit(this, brandPacks, prepared, iconBytes);
+        loadExternalBrands();
+        if (wasSelectedExternal && installed.id().equals(selectedId) && !installed.equals(previousPack)) {
+            BrandConfig updated = externalBrands.stream().filter(config -> config.id.equals(selectedId))
+                    .findFirst().orElseThrow();
+            selectBrand(updated);
+            lastResult = "适配包已更新，请重新核对" + updated.name + "小组件并重新开启车控授权";
+            changed();
+        }
+        return installed;
+    }
+
     boolean needsBrandSelection() { return !modules.hasBrand(); }
 
     boolean hasCarKey() { return !needsBrandSelection() && ModuleRegistry.CarKey.forBrand(brand) != null; }
@@ -249,7 +279,9 @@ public final class GarageApp extends Application {
     long phoneForegroundRevision() { return phoneForegroundRevision; }
     String lastResult() { return lastResult; }
     boolean voiceEnabled() { return voiceEnabled(ModuleRegistry.Voice.MI_HOME); }
-    boolean voiceEnabled(ModuleRegistry.Voice source) { return !brand.readOnly() && brand.ownerButtons == null && modules.voiceEnabled(source, brand); }
+    boolean voiceEnabled(ModuleRegistry.Voice source) {
+        return !brand.readOnly() && MiHomeVoice.supported(brand.namespace) && modules.voiceEnabled(source, brand);
+    }
     boolean voiceListenerConnected() { return voiceListenerConnected; }
     String oppoTestResult() { return oppoTestResult; }
     String vehicleName() { return vehicleName; }

@@ -32,6 +32,8 @@ final class WindowControl {
     }
 
     static CarAction preferredToggleAction(Map<CarAction, BrandAdapter.Control> controls) {
+        BrandAdapter.Control toggle = controls.get(CarAction.WINDOW_TOGGLE);
+        if (toggle != null && toggle.ready()) return CarAction.WINDOW_TOGGLE;
         BrandAdapter.Control full = controls.get(WINDOW_OPEN);
         BrandAdapter.Control vent = controls.get(WINDOW_VENT);
         if (canClose(full)) return WINDOW_OPEN;

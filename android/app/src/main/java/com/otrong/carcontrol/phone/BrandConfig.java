@@ -203,9 +203,13 @@ loading = ownerButtons != null ? List.of(pack.owner().loading())
     static List<BrandConfig> options() { return ModuleRegistry.BRAND_CONFIGS; }
 
     static final String LI_AUTO_NAMESPACE = "LIXIANG_EXTERNAL";
+    static final String DEEPAL_NAMESPACE = "DEEPAL_EXTERNAL";
+    static final String CHANGAN_NAMESPACE = "CHANGAN_EXTERNAL";
 
     static boolean knownVoiceNamespace(String namespace) {
-        return LI_AUTO_NAMESPACE.equals(namespace) || options().stream().anyMatch(brand -> brand.namespace.equals(namespace));
+        return namespace != null
+                && (LI_AUTO_NAMESPACE.equals(namespace) || options().stream().anyMatch(brand -> brand.namespace.equals(namespace))
+                || namespace.matches("[A-Z][A-Z0-9_]{1,23}_EXTERNAL"));
     }
 
     static String canonicalVoiceNamespace(String namespace) {

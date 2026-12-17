@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
@@ -16,7 +17,9 @@ import java.util.regex.Pattern;
 record BrandPack(String id, String name, int version, String packageName, String provider,
                  long officialVersion, String certificate, String layout, String vehicleName,
                  String login, String electric, String battery, String fuel, String charge,
-                 String motion, String time, OwnerLayout owner, LiAuto.Profile controls, OwnerButtons ownerButtons) {
+                 String motion, String time, OwnerLayout owner, LiAuto.Profile controls, OwnerButtons ownerButtons,
+                 int minPhoneVersionCode, String officialVersionName, BrandIcon icon, BrandIcon darkIcon,
+                 String changeNotes) {
     private static final String RESOURCE_NAME = "[a-zA-Z_][a-zA-Z_0-9]{0,79}";
     private static final Pattern CLOCK = Pattern.compile("([0-9]{1,2}):([0-5][0-9])(?::([0-5][0-9]))?");
     private static final Pattern DATED_SECONDS = Pattern.compile("(.* [0-9]{1,2}:[0-5][0-9]):([0-5][0-9])");
@@ -25,8 +28,23 @@ record BrandPack(String id, String name, int version, String packageName, String
     record OwnerLayout(String panel, String loading, String electricUnit, String fuelUnit,
                        String batteryUnit, List<String> batteryBars) {}
 
+    record BrandIcon(String path, String sha256) {
+        private static final String PATH = "[a-z0-9][a-z0-9-]{0,23}/v[1-9][0-9]{0,5}/[a-z0-9][a-z0-9._-]{0,47}\\.(webp|png)";
+
+        static BrandIcon parse(JSONObject value, String prefix) throws JSONException {
+            String path = field(value, "path", PATH);
+            if (!path.startsWith(prefix)) throw new JSONException("图标路径与品牌版本不一致");
+            return new BrandIcon(path, field(value, "sha256", "[0-9a-f]{64}"));
+        }
+    }
+
+    enum OfficialStatus { MATCHED, NOT_INSTALLED, UNRECOGNIZED, VERSION_MISMATCH }
+    record OfficialState(OfficialStatus status, long installedVersion, String installedVersionName) {}
+
     static BrandPack parse(JSONObject value) throws JSONException {
-        if (value.getInt("schema") != 1 || value.getInt("version") < 1 || value.getLong("officialVersion") < 1)
+        int schema = value.optInt("schema", 0);
+        int version = value.getInt("version");
+        if ((schema != 1 && schema != 2) || version < 1 || value.getLong("officialVersion") < 1)
             throw new JSONException("不支持的适配包版本");
         String id = field(value, "id", "[A-Z][A-Z0-9_]{1,23}");
         if (id.equals("EXTERNAL") || BrandConfig.options().stream().anyMatch(config -> config.id.equals(id)))
@@ -38,16 +56,41 @@ record BrandPack(String id, String name, int version, String packageName, String
                 resource(panel, "loading"), resource(panel, "electricUnit"), resource(panel, "fuelUnit"),
                 resource(panel, "batteryUnit"), resources(panel, "batteryBars"));
         if (owner != null && value.has("controls")) throw new JSONException("车控配置需要车辆名称字段");
-        if (value.has("ownerButtons") && (owner == null || value.getInt("version") < 2))
+        if (value.has("ownerButtons") && (owner == null || version < 2))
             throw new JSONException("车控按钮需要支持的车主卡片配置");
-        return new BrandPack(id, field(value, "name", "[^\\p{C}]{1,24}"), value.getInt("version"), packageName,
+        int minPhoneVersionCode = 0;
+        String officialVersionName = "";
+        BrandIcon icon = null;
+        BrandIcon darkIcon = null;
+        String changeNotes = "";
+        boolean extended = value.has("minPhoneVersionCode") || value.has("officialVersionName")
+                || value.has("icon") || value.has("darkIcon") || value.has("changeNotes");
+        if (schema == 1) {
+            if (extended) throw new JSONException("扩展字段需要适配包 schema 2");
+        } else {
+            minPhoneVersionCode = value.getInt("minPhoneVersionCode");
+            if (minPhoneVersionCode < 1) throw new JSONException("无效的最低手机版本");
+            if (minPhoneVersionCode > BuildConfig.VERSION_CODE) throw new JSONException("请先升级口袋车控");
+            officialVersionName = field(value, "officialVersionName", "[0-9A-Za-z][0-9A-Za-z._-]{0,23}");
+            String prefix = id.toLowerCase(Locale.ROOT) + "/v" + version + "/";
+            icon = BrandIcon.parse(value.getJSONObject("icon"), prefix);
+            if (value.has("darkIcon") && !value.isNull("darkIcon")) {
+                darkIcon = BrandIcon.parse(value.getJSONObject("darkIcon"), prefix);
+                if (darkIcon.path().equals(icon.path())) throw new JSONException("深色图标路径重复");
+            }
+            if (value.has("changeNotes") && !value.isNull("changeNotes")) {
+                changeNotes = field(value, "changeNotes", "[^\\p{C}]{0,160}");
+            }
+        }
+        return new BrandPack(id, field(value, "name", "[^\\p{C}]{1,24}"), version, packageName,
                 field(value, "provider", "[A-Za-z_$][A-Za-z0-9_$]*(\\.[A-Za-z_$][A-Za-z0-9_$]*)+"),
                 value.getLong("officialVersion"), field(value, "certificate", "[a-f0-9]{64}"), resource(value, "layout"),
                 owner == null ? resource(fields, "vehicleName") : "", resource(fields, "login"), resource(fields, "electric"),
                 optionalResource(fields, "battery", owner), resource(fields, "fuel"), optionalResource(fields, "charge", owner),
                 resource(fields, "motion"), resource(fields, "time"), owner,
-                value.has("controls") ? LiAuto.Profile.parse(value.getJSONObject("controls"), value.getInt("version")) : null,
-                value.has("ownerButtons") ? OwnerButtons.parse(value.getJSONObject("ownerButtons")) : null);
+                value.has("controls") ? LiAuto.Profile.parse(value.getJSONObject("controls"), version) : null,
+                value.has("ownerButtons") ? OwnerButtons.parse(value.getJSONObject("ownerButtons")) : null,
+                minPhoneVersionCode, officialVersionName, icon, darkIcon, changeNotes);
     }
 
     static List<String> resources(JSONObject value, String key) throws JSONException {
@@ -86,11 +129,24 @@ record BrandPack(String id, String name, int version, String packageName, String
     int hostId() { return 0x40000000 | (id.hashCode() & 0x3fffffff); }
 
     boolean matchesInstalled(PackageManager packages) {
+        return officialState(packages).status() == OfficialStatus.MATCHED;
+    }
+
+    OfficialState officialState(PackageManager packages) {
         try {
-            return packages.getPackageInfo(packageName, 0).getLongVersionCode() == officialVersion
-                    && packages.hasSigningCertificate(packageName, decodeHex(certificate), PackageManager.CERT_INPUT_SHA256);
+            var info = packages.getPackageInfo(packageName, 0);
+            long installed = info.getLongVersionCode();
+            String versionName = info.versionName == null ? "" : info.versionName;
+            if (!packages.hasSigningCertificate(packageName, decodeHex(certificate),
+                    PackageManager.CERT_INPUT_SHA256)) {
+                return new OfficialState(OfficialStatus.UNRECOGNIZED, installed, versionName);
+            }
+            if (installed != officialVersion) {
+                return new OfficialState(OfficialStatus.VERSION_MISMATCH, installed, versionName);
+            }
+            return new OfficialState(OfficialStatus.MATCHED, installed, versionName);
         } catch (PackageManager.NameNotFoundException missing) {
-            return false;
+            return new OfficialState(OfficialStatus.NOT_INSTALLED, 0, "");
         }
     }
 

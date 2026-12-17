@@ -55,6 +55,7 @@ public final class LynkCardInstrumentation extends Instrumentation {
     private boolean wakeSmoke;
     private boolean wakeCallbacks;
     private boolean brandPackSmoke;
+    private boolean brandCenterSmoke;
     private String brandPackPath;
 
     @Override public void onCreate(Bundle arguments) {
@@ -70,6 +71,7 @@ public final class LynkCardInstrumentation extends Instrumentation {
         wakeSmoke = arguments != null && "true".equals(arguments.getString("keyWake"));
         wakeCallbacks = arguments != null && "true".equals(arguments.getString("wakeCallbacks"));
         brandPackSmoke = arguments != null && "true".equals(arguments.getString("brandPack"));
+        brandCenterSmoke = arguments != null && "true".equals(arguments.getString("brandCenter"));
         brandPackPath = arguments == null ? null : arguments.getString("brandPackPath");
         if (arguments != null && arguments.containsKey("theme")) themeSmoke = arguments;
         start();
@@ -80,11 +82,11 @@ public final class LynkCardInstrumentation extends Instrumentation {
         if (brandPackSmoke && brandPackPath != null) {
             Activity setup = startActivitySync(new Intent(getTargetContext(), MainActivity.class)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            GarageApp setupApp = (GarageApp) getTargetContext().getApplicationContext();
             FutureTask<Void> setupTask = new FutureTask<>(() -> {
-                GarageApp app = (GarageApp) getTargetContext().getApplicationContext();
-                if (!app.needsBrandSelection()) return null;
+                if (!setupApp.needsBrandSelection()) return null;
                 try (var input = Files.newInputStream(java.nio.file.Path.of(brandPackPath))) {
-                    app.selectBrand(app.importBrandPack(input));
+                    setupApp.selectBrand(setupApp.importBrandPack(input));
                 }
                 return null;
             });
@@ -97,24 +99,42 @@ public final class LynkCardInstrumentation extends Instrumentation {
                 finish(Activity.RESULT_CANCELED, result);
                 return;
             }
-            if (((GarageApp) getTargetContext().getApplicationContext()).widgets.primary() == null) {
-                runOnMainSync(() -> ((GarageApp) getTargetContext().getApplicationContext()).widgets.allocate(setup));
+            if (setupApp.widgets.primary() == null) {
+                runOnMainSync(() -> setupApp.widgets.allocate(setup));
                 try {
                     for (int attempt = 0; attempt < 100; attempt++) {
-                        if (((GarageApp) getTargetContext().getApplicationContext()).widgets.primary() != null) break;
+                        if (setupApp.widgets.primary() != null) break;
                         Thread.sleep(100L);
                     }
                 } catch (InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
                 }
-                if (((GarageApp) getTargetContext().getApplicationContext()).widgets.primary() == null) {
+                if (setupApp.widgets.primary() == null) {
                     setup.finish();
                     result.putString("stream", "\nFAIL brand pack setup: widget authorization was not completed\n");
                     finish(Activity.RESULT_CANCELED, result);
                     return;
                 }
             }
+            // Close the setup window before the long main-thread fixture run, otherwise InputDispatcher
+            // can raise a focus timeout on MainActivity while the instrumentation holds the main looper.
             setup.finish();
+            runOnMainSync(() -> { });
+            try {
+                Thread.sleep(800L);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        if (brandCenterSmoke) {
+            try {
+                result.putString("stream", "\n" + BrandCenterSmoke.exercise(this) + "\n");
+                finish(Activity.RESULT_OK, result);
+            } catch (Exception | AssertionError failure) {
+                result.putString("stream", "\nFAIL brand center: " + failure + "\n");
+                finish(Activity.RESULT_CANCELED, result);
+            }
+            return;
         }
         if (cacheSmoke || tileIconsSmoke || quickTilesSmoke || liveSmoke || keyPanelSmoke || pocketDetectorSmoke || widgetClickSmoke || wakeSmoke || themeSmoke != null) {
             try {

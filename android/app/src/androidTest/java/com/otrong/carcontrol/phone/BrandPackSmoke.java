@@ -232,17 +232,22 @@ final class BrandPackSmoke {
         card.view.updateAppWidget(views);
         app.setOppoEnabled(false);
         app.setVoiceEnabled(false);
+        app.setServiceRunning(true);
 
         var reply = app.wireState(BandMessage.reply("fixture", "ready", ""), null);
         if (!pack.id().equals(reply.getString("brand")) || !pack.name().equals(reply.getString("brandName"))
-                || !reply.getBoolean("brandControls") || !"li_remote".equals(reply.getJSONArray("mapped").getString(0))
+                || !reply.getBoolean("brandControls") || reply.getJSONArray("mapped").length() == 0
+                || reply.getJSONArray("available").length() == 0
+                || !"li_remote".equals(reply.getJSONArray("mapped").getString(0))
                 || !"li_remote".equals(reply.getJSONArray("available").getString(0))
-                || reply.getJSONObject("vehicle").getInt("electricPercent") != 71) throw new AssertionError(reply);
+                || reply.getJSONObject("vehicle").getInt("electricPercent") != 71)
+            throw new AssertionError(reply + " resolved=" + host.resolve());
 
         views.setViewVisibility(node.applyAsInt(pack.login()), View.VISIBLE);
         views.setTextViewText(node.applyAsInt(pack.vehicleName()), "");
         card.view.updateAppWidget(views);
         if (!VehicleStatus.EMPTY.equals(host.read())) throw new AssertionError("Guest retained previous reading");
+        app.setServiceRunning(false);
         app.setScreen(false, () -> {});
         app.disarm();
         return "PASS signature, official layout, phone and wear two-click controls, direction and replay protection, guest invalidation\nPASS Mi Home confirmation and cancel, OPPO page-only proposal, tile confirmation and replay protection\nWIRE="

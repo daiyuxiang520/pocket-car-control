@@ -64,9 +64,9 @@ function Copy-VerifiedRelease([string]$ReleaseTag, [string[]]$Required) {
 
 $companionNames = @('pocket-car-control.apk','wrist-car-control-watch.apk','wrist-car-control.rpk','wrist-car-control-lite.rpk')
 $packLabels = [ordered]@{
-    'lixiang.brandpack' = '理想汽车'
-    'deepal-v2.brandpack' = '深蓝汽车 v2'
-    'changan.brandpack' = '长安引力域'
+    'lixiang-v3.brandpack' = '理想汽车 v3'
+    'deepal-v3.brandpack' = '深蓝汽车 v3'
+    'changan-v2.brandpack' = '长安引力域 v2'
 }
 $packsByTag = @{}
 $assets = @(Copy-VerifiedRelease $tag $companionNames)
@@ -159,7 +159,7 @@ foreach ($entry in $byVersion) {
 }
 $phoneTag = $shownAssets[$companionNames[0]].tag
 $packLinks = foreach ($pack in $packsByTag[$phoneTag]) {
-    '<li><a href="./{0}/{1}" download>{2}适配包</a>（下载后在手机品牌选择器导入）</li>' -f $phoneTag, $pack.name, $packLabels[$pack.name]
+    '<li><a href="./{0}/{1}" download>{2} 适配包</a>（下载后在手机品牌资源中心导入）</li>' -f $phoneTag, $pack.name, $packLabels[$pack.name]
 }
 $iconLink = ''
 $velaTag = $shownAssets[$companionNames[2]].tag

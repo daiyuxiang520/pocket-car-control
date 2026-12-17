@@ -1,13 +1,20 @@
 {
-  "schema": 1,
+  "schema": 2,
   "id": "CHANGAN",
   "name": "长安引力域",
-  "version": 1,
+  "version": 2,
+  "minPhoneVersionCode": 175,
+  "officialVersionName": "3.3.0",
   "packageName": "com.changan.uni",
   "provider": "com.changan.uni.widget.CarWidget4x2",
   "officialVersion": 321,
   "certificate": "d8e4296eade7685be5a0cd0a4f0cae172b4bc160094fc71eb1bf42f06eb4d178",
   "layout": "widget_trad_car_4x2",
+  "icon": {
+    "path": "changan/v2/icon.webp",
+    "sha256": "11e95a6969cbd8368e9cfeb9dd6b3571e711065ebeafebae39b3d23c9172e49a"
+  },
+  "changeNotes": "新增长安引力域外置品牌语音（闭锁、解锁、空调、寻车/鸣笛），并支持品牌资源中心在线获取与图标缓存。",
   "fields": {
     "vehicleName": "tv_car_name",
     "login": "layout_no_login",

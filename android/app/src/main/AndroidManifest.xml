@@ -45,6 +45,17 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:theme="@style/GarageTheme">
         <activity android:name=".MainActivity" android:exported="false" />
+        <activity-alias
+            android:name=".BrandImportLink"
+            android:exported="true"
+            android:targetActivity=".MainActivity">
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="otrong.com" android:pathPrefix="/import/brand/" />
+            </intent-filter>
+        </activity-alias>
         <!-- Preserve the launcher component used by earlier versions. -->
         <activity-alias
             android:name="com.garage.bandcontrol.MainActivity"
