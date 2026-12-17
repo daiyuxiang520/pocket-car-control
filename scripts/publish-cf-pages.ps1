@@ -129,6 +129,12 @@ if (Test-Path -LiteralPath $changelogPath -PathType Leaf) {
         $notes = $Matches[1].Trim()
     }
 }
+if (!$notes) {
+    $companionNotesFile = Join-Path (Join-Path $ArtifactsDir $tag) 'RELEASE-NOTES.md'
+    if (Test-Path -LiteralPath $companionNotesFile -PathType Leaf) {
+        $notes = (Get-Content -LiteralPath $companionNotesFile -Raw).Trim()
+    }
+}
 
 $release = [ordered]@{
     tag_name = $tag
@@ -181,11 +187,16 @@ function PackageLink([string]$name, [string]$label) {
 $installerManifestDir = Join-Path $OutputDir 'installer'
 New-Item -ItemType Directory -Path $installerManifestDir -Force | Out-Null
 $installerVersion = $InstallerTag -replace '^installer-', ''
+$installerNotesFile = Join-Path (Join-Path $ArtifactsDir $InstallerTag) 'RELEASE-NOTES.md'
+$installerNotes = if (Test-Path -LiteralPath $installerNotesFile -PathType Leaf) {
+    (Get-Content -LiteralPath $installerNotesFile -Raw).Trim()
+} else { '' }
 $installerRelease = [ordered]@{
     tag_name = $InstallerTag
     name = $installerVersion
     draft = $false
     prerelease = $false
+    body = $installerNotes
     assets = $installerAssets
 }
 [IO.File]::WriteAllText((Join-Path $installerManifestDir 'latest.json'), ($installerRelease | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding($false)))
