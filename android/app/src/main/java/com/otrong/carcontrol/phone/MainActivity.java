@@ -160,6 +160,7 @@ public final class MainActivity extends Activity {
     private int shownWifiThreshold;
     private TextView weakWifiAction;
     private TextView weakWifiBanner;
+    private TextView pendingConfirmationBanner;
     private String renderedLogs = "";
     private LinearLayout controlPanel;
     private TextView mappingStatus;
@@ -496,6 +497,18 @@ public final class MainActivity extends Activity {
         weakWifiBanner.setOnClickListener(view -> openWifiPanel());
         weakWifiBanner.setVisibility(View.GONE);
         add(screen, weakWifiBanner, 8);
+
+        pendingConfirmationBanner = text("", 14, INK, true);
+        pendingConfirmationBanner.setPadding(dp(14), dp(11), dp(14), dp(11));
+        pendingConfirmationBanner.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        themeStyles.bind(pendingConfirmationBanner, (view, palette) -> {
+            int bg = palette == ThemeStyles.DAY ? 0xffffe0b3 : 0xff492810;
+            int fg = palette == ThemeStyles.DAY ? 0xff8d4b13 : 0xffffbd69;
+            view.setBackground(rounded(bg, 12));
+            ((TextView) view).setTextColor(fg);
+        });
+        pendingConfirmationBanner.setVisibility(View.GONE);
+        add(screen, pendingConfirmationBanner, 8);
 
         lynkSample = button("查看领克卡片采样", this::showLynkSample);
         lynkSample.setVisibility(View.GONE);
@@ -1194,6 +1207,7 @@ public final class MainActivity extends Activity {
         if (card == null) {
             updateMiHomeCopyPage(null, Map.of());
             phoneConfirmation.setVisibility(View.GONE);
+            pendingConfirmationBanner.setVisibility(View.GONE);
             boolean hasProvider = app.widgets != null && app.widgets.probe();
             setupStatus.setText(app.needsBrandSelection() ? "请先选择车辆品牌"
                     : hasProvider ? "授权添加后，同步卡片车况和四个车控按钮。"
@@ -1286,9 +1300,11 @@ public final class MainActivity extends Activity {
         String signature = events.toString();
         if (signature.equals(renderedLogs)) return;
         renderedLogs = signature;
+        int previousScrollY = logScroll.getScrollY();
+        boolean atTop = previousScrollY <= dp(4);
         logRows.removeAllViews();
-        logScroll.scrollTo(0, 0);
         if (events.isEmpty()) {
+            logScroll.scrollTo(0, 0);
             add(logRows, text("暂无记录", 14, MUTED, false), 8);
             return;
         }
@@ -1309,6 +1325,11 @@ public final class MainActivity extends Activity {
             add(item, heading, 0);
             if (!event.detail().isEmpty()) add(item, text(event.detail(), 12, MUTED, false), 3);
             add(logRows, item, latest ? 0 : 3);
+        }
+        if (atTop) {
+            logScroll.scrollTo(0, 0);
+        } else {
+            logScroll.post(() -> logScroll.scrollTo(0, previousScrollY));
         }
     }
 
@@ -1377,7 +1398,7 @@ public final class MainActivity extends Activity {
         if (app.needsBrandSelection()) return;
         BrandConfig selected = app.brand;
         boolean enabled = app.oppoEnabled();
-        ScrollView scroll = new ScrollView(this);
+        ScrollView scroll = new ScrollView(dialogs.context());
         LinearLayout content = column();
         content.setPadding(dp(24), dp(4), dp(24), dp(12));
         scroll.addView(content);
@@ -1546,7 +1567,7 @@ public final class MainActivity extends Activity {
     }
 
     private void showMiHomeSetupGuide(String code) {
-        ScrollView scroll = new ScrollView(this);
+        ScrollView scroll = new ScrollView(dialogs.context());
         LinearLayout content = column();
         content.setPadding(dp(24), dp(2), dp(24), dp(12));
         scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
@@ -1659,6 +1680,19 @@ public final class MainActivity extends Activity {
         confirmationSettings.setEnabled(controls.values().stream().anyMatch(control -> control.target() != null));
         voiceConfirmation.setVisibility(app.actions.confirmations.pendingMiHome() != null ? View.VISIBLE : View.GONE);
         phoneConfirmation.setVisibility(app.actions.phoneConfirmationCard() != null ? View.VISIBLE : View.GONE);
+        boolean hasVoicePending = app.actions.confirmations.pendingMiHome() != null;
+        boolean hasPhonePending = app.actions.phoneConfirmationCard() != null;
+        if (hasVoicePending) {
+            pendingConfirmationBanner.setText("待确认：米家语音操作 · 点击处理");
+            pendingConfirmationBanner.setOnClickListener(v -> showVoiceConfirmation(null));
+            pendingConfirmationBanner.setVisibility(View.VISIBLE);
+        } else if (hasPhonePending) {
+            pendingConfirmationBanner.setText("待确认：" + app.brand.name + "官方确认 · 点击处理");
+            pendingConfirmationBanner.setOnClickListener(v -> showOfficialConfirmation());
+            pendingConfirmationBanner.setVisibility(View.VISIBLE);
+        } else {
+            pendingConfirmationBanner.setVisibility(View.GONE);
+        }
     }
 
     private void showControlConfirmationSettings() {
@@ -1667,7 +1701,7 @@ public final class MainActivity extends Activity {
         if (controls.isEmpty()) return;
         boolean hasVoice = controls.stream().anyMatch(entry -> app.actions.hasVoiceCommand(entry.getKey(), entry.getValue().target()));
         int switchWidth = dp(70);
-        ScrollView scroll = new ScrollView(this);
+        ScrollView scroll = new ScrollView(dialogs.context());
         LinearLayout fields = column();
         fields.setPadding(dp(20), 0, dp(20), dp(10));
         scroll.addView(fields, new ScrollView.LayoutParams(-1, -2));
@@ -2315,7 +2349,7 @@ public final class MainActivity extends Activity {
             return;
         }
         LinearLayout entries = column();
-        ScrollView scroll = new ScrollView(this);
+        ScrollView scroll = new ScrollView(dialogs.context());
         scroll.addView(entries);
         for (CarAction action : actions) {
             BrandAdapter.Control control = resolved.get(action);
@@ -2733,7 +2767,12 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void toast(String value) { app.note(value, "", false); }
+    private void toast(String value) {
+        app.note(value, "", false);
+        if (!isFinishing() && !isDestroyed()) {
+            Toast.makeText(this, value, Toast.LENGTH_SHORT).show();
+        }
+    }
 
     private LinearLayout column() {
         LinearLayout value = new LinearLayout(this);
