@@ -6,12 +6,16 @@ import android.util.AtomicFile;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 
@@ -19,9 +23,18 @@ import java.util.Locale;
 final class BrandIcons {
     static final int MAX_BYTES = 128 * 1024;
     static final int MAX_DIMENSION = 512;
+    static final long PREVIEW_MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000L;
+    static final int PREVIEW_MAX_TOTAL_BYTES = 2 * 1024 * 1024;
+    static final int PREVIEW_MAX_ENTRIES = 24;
+    private static final Object PREVIEW_LOCK = new Object();
     private static final byte[] PNG_SIGNATURE = {
             (byte) 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a
     };
+
+    @FunctionalInterface
+    interface ImageVerifier {
+        ImageInfo verify(byte[] bytes) throws IOException;
+    }
 
     record ImageInfo(String mimeType, int width, int height) {}
 
@@ -47,7 +60,8 @@ final class BrandIcons {
     }
 
     static ImageInfo header(byte[] bytes) throws IOException {
-        if (bytes == null) throw new IOException("图标文件为空");
+        if (bytes == null || bytes.length == 0) throw new IOException("图标文件为空");
+        if (bytes.length > MAX_BYTES) throw new IOException("图标超过大小限制");
         ImageInfo result;
         if (startsWith(bytes, PNG_SIGNATURE)) result = png(bytes);
         else if (bytes.length >= 12 && ascii(bytes, 0, 4).equals("RIFF") && ascii(bytes, 8, 4).equals("WEBP")) {
@@ -127,21 +141,37 @@ final class BrandIcons {
         return new ImageInfo("image/webp", width, height);
     }
 
+    private static File installedRoot(Context context) {
+        return new File(context.getFilesDir(), "brand-icons");
+    }
+
+    static File previewRoot(Context context) {
+        return new File(context.getCacheDir(), "brand-preview-icons");
+    }
+
     static File cached(Context context, BrandPack pack) {
-        if (pack == null || pack.icon() == null) return null;
+        return cached(installedRoot(context), pack);
+    }
+
+    static File cached(File root, BrandPack pack) {
+        if (root == null || pack == null || pack.icon() == null) return null;
         String extension = extension(pack.icon().path());
         if (extension.isEmpty()) return null;
-        return new File(new File(new File(context.getFilesDir(), "brand-icons"), pack.id()),
+        return new File(new File(root, pack.id()),
                 "v" + pack.version() + "/" + pack.icon().sha256() + "." + extension);
     }
 
     static File verifiedCached(Context context, BrandPack pack) {
-        File file = cached(context, pack);
-        if (file == null || !file.isFile() || file.length() > MAX_BYTES) return null;
+        return verifiedCached(installedRoot(context), pack, BrandIcons::inspect);
+    }
+
+    static File verifiedCached(File root, BrandPack pack, ImageVerifier verifier) {
+        File file = cached(root, pack);
+        if (file == null || !file.isFile() || file.length() == 0 || file.length() > MAX_BYTES) return null;
         try {
             byte[] bytes = Files.readAllBytes(file.toPath());
             if (!sha256(bytes).equals(pack.icon().sha256())) return null;
-            ImageInfo info = inspect(bytes);
+            ImageInfo info = verifier.verify(bytes);
             return extension(pack.icon().path()).equals(extension(info.mimeType())) ? file : null;
         } catch (IOException invalid) {
             return null;
@@ -170,13 +200,222 @@ final class BrandIcons {
         return target;
     }
 
+    static File store(File root, BrandPack pack, byte[] bytes, ImageVerifier verifier) throws IOException {
+        if (pack == null || pack.icon() == null) throw new IOException("适配包没有图标摘要");
+        ImageInfo info = verifier.verify(bytes);
+        String expectedExtension = extension(pack.icon().path());
+        if (!expectedExtension.equals(extension(info.mimeType()))) throw new IOException("图标真实格式与路径不一致");
+        if (!sha256(bytes).equals(pack.icon().sha256())) throw new IOException("图标摘要不匹配");
+        File target = cached(root, pack);
+        atomicReplace(target, bytes, 0L);
+        return target;
+    }
+
     private static void writeFailure(File target) {
         // AtomicFile keeps the previous verified file; a partially written file is never trusted.
         if (target.isFile() && target.length() > MAX_BYTES) target.delete();
     }
 
+    static File verifiedPreviewCached(Context context, BrandCatalog.Entry entry) {
+        return verifiedPreviewCached(previewRoot(context), entry, System.currentTimeMillis(), BrandIcons::inspect);
+    }
+
+    static File verifiedPreviewCached(File previewDir, BrandCatalog.Entry entry, long nowMs, ImageVerifier verifier) {
+        if (previewDir == null || entry == null || !previewDir.isDirectory()) return null;
+        String prefix = previewPrefix(entry);
+        if (prefix == null) return null;
+        synchronized (PREVIEW_LOCK) {
+            File packFile = new File(previewDir, prefix + ".brandpack");
+            if (!packFile.isFile() || packFile.length() == 0 || packFile.length() > BrandPackStore.MAX_BYTES) {
+                return null;
+            }
+            if (isPreviewExpired(packFile, nowMs)) {
+                deletePreviewEntry(previewDir, prefix);
+                return null;
+            }
+            try {
+                byte[] envelope = Files.readAllBytes(packFile.toPath());
+                BrandResourceCenter.PreviewPack preview = BrandResourceCenter.verifyPreviewPack(envelope, entry);
+                String ext = extension(preview.icon().path());
+                if (ext.isEmpty()) return null;
+                File iconFile = new File(previewDir, prefix + "-" + preview.icon().sha256() + "." + ext);
+                if (!iconFile.isFile() || iconFile.length() == 0 || iconFile.length() > MAX_BYTES) return null;
+                if (isPreviewExpired(iconFile, nowMs)) {
+                    deletePreviewEntry(previewDir, prefix);
+                    return null;
+                }
+                byte[] iconBytes = Files.readAllBytes(iconFile.toPath());
+                if (!sha256(iconBytes).equals(preview.icon().sha256())) {
+                    iconFile.delete();
+                    return null;
+                }
+                ImageInfo info = verifier.verify(iconBytes);
+                if (!ext.equals(extension(info.mimeType()))) {
+                    iconFile.delete();
+                    return null;
+                }
+                return iconFile;
+            } catch (IOException invalid) {
+                deletePreviewEntry(previewDir, prefix);
+                return null;
+            }
+        }
+    }
+
+    static File storePreview(Context context, BrandCatalog.Entry entry, byte[] envelope, byte[] iconBytes)
+            throws IOException {
+        return storePreview(previewRoot(context), entry, envelope, iconBytes,
+                System.currentTimeMillis(), BrandIcons::inspect);
+    }
+
+    static File storePreview(File previewDir, BrandCatalog.Entry entry, byte[] envelope, byte[] iconBytes,
+                             long nowMs, ImageVerifier verifier) throws IOException {
+        if (previewDir == null || entry == null) throw new IOException("预览缓存目录无效");
+        String prefix = previewPrefix(entry);
+        if (prefix == null) throw new IOException("预览品牌标识无效");
+        BrandResourceCenter.PreviewPack preview = BrandResourceCenter.verifyPreviewPack(envelope, entry);
+        String ext = extension(preview.icon().path());
+        ImageInfo info = verifier.verify(iconBytes);
+        if (ext.isEmpty() || !ext.equals(extension(info.mimeType()))) {
+            throw new IOException("预览图标真实格式与路径不一致");
+        }
+        if (!sha256(iconBytes).equals(preview.icon().sha256())) {
+            throw new IOException("预览图标摘要不匹配");
+        }
+        synchronized (PREVIEW_LOCK) {
+            if (!previewDir.isDirectory() && !previewDir.mkdirs()) {
+                throw new IOException("无法创建预览图标缓存");
+            }
+            File packTarget = new File(previewDir, prefix + ".brandpack");
+            File iconTarget = new File(previewDir, prefix + "-" + preview.icon().sha256() + "." + ext);
+            atomicReplace(packTarget, envelope, nowMs);
+            atomicReplace(iconTarget, iconBytes, nowMs);
+            File[] siblings = previewDir.listFiles((dir, name) -> name.startsWith(prefix + "-")
+                    && !name.equals(iconTarget.getName()));
+            if (siblings != null) {
+                for (File stale : siblings) stale.delete();
+            }
+            prunePreviewCache(previewDir, nowMs);
+            return iconTarget;
+        }
+    }
+
+    static void prunePreviewCache(File previewDir, long nowMs) {
+        if (previewDir == null || !previewDir.isDirectory()) return;
+        synchronized (PREVIEW_LOCK) {
+            File[] all = previewDir.listFiles(File::isFile);
+            if (all == null) return;
+            for (File file : all) {
+                if (file.getName().endsWith(".tmp") || isPreviewExpired(file, nowMs)) {
+                    file.delete();
+                }
+            }
+            File[] remaining = previewDir.listFiles(File::isFile);
+            if (remaining == null) return;
+            // Group files by <id>-v<version> prefix so pack + icon evict together.
+            record Group(String prefix, long touchedAt, long bytes, List<File> files) {}
+            java.util.Map<String, List<File>> byPrefix = new java.util.LinkedHashMap<>();
+            for (File file : remaining) {
+                String name = file.getName();
+                String key = previewGroupKey(name);
+                if (key == null) {
+                    file.delete();
+                    continue;
+                }
+                byPrefix.computeIfAbsent(key, ignored -> new ArrayList<>()).add(file);
+            }
+            List<Group> groups = new ArrayList<>();
+            long totalBytes = 0;
+            for (var item : byPrefix.entrySet()) {
+                List<File> files = item.getValue();
+                boolean hasPack = files.stream().anyMatch(f -> f.getName().equals(item.getKey() + ".brandpack"));
+                boolean hasIcon = files.stream().anyMatch(f -> f.getName().startsWith(item.getKey() + "-"));
+                if (!hasPack || !hasIcon) {
+                    for (File orphan : files) orphan.delete();
+                    continue;
+                }
+                long touched = Long.MAX_VALUE;
+                long size = 0;
+                for (File f : files) {
+                    touched = Math.min(touched, f.lastModified());
+                    size += f.length();
+                }
+                totalBytes += size;
+                groups.add(new Group(item.getKey(), touched, size, files));
+            }
+            groups.sort(Comparator.comparingLong(Group::touchedAt));
+            int count = groups.size();
+            for (Group group : groups) {
+                if (count <= PREVIEW_MAX_ENTRIES && totalBytes <= PREVIEW_MAX_TOTAL_BYTES) break;
+                for (File f : group.files()) f.delete();
+                totalBytes -= group.bytes();
+                count--;
+            }
+        }
+    }
+
+    private static String previewPrefix(BrandCatalog.Entry entry) {
+        if (entry.id() == null || !entry.id().matches("[a-z0-9][a-z0-9-]{0,23}") || entry.version() < 1) {
+            return null;
+        }
+        return entry.id() + "-v" + entry.version();
+    }
+
+    private static String previewGroupKey(String filename) {
+        if (filename.endsWith(".brandpack")) {
+            String key = filename.substring(0, filename.length() - ".brandpack".length());
+            return key.matches("[a-z0-9][a-z0-9-]{0,23}-v[1-9][0-9]{0,6}") ? key : null;
+        }
+        int lastDash = filename.lastIndexOf('-');
+        if (lastDash <= 0) return null;
+        String key = filename.substring(0, lastDash);
+        String tail = filename.substring(lastDash + 1);
+        return key.matches("[a-z0-9][a-z0-9-]{0,23}-v[1-9][0-9]{0,6}")
+                && tail.matches("[0-9a-f]{64}\\.(webp|png)") ? key : null;
+    }
+
+    private static boolean isPreviewExpired(File file, long nowMs) {
+        long modified = file.lastModified();
+        return modified <= 0L || (nowMs > modified && nowMs - modified > PREVIEW_MAX_AGE_MS);
+    }
+
+    private static void deletePreviewEntry(File previewDir, String prefix) {
+        File[] files = previewDir.listFiles((dir, name) -> name.equals(prefix + ".brandpack")
+                || name.startsWith(prefix + "-"));
+        if (files != null) {
+            for (File file : files) file.delete();
+        }
+    }
+
+    private static void atomicReplace(File target, byte[] bytes, long timestampMs) throws IOException {
+        File parent = target.getParentFile();
+        if (parent == null || (!parent.isDirectory() && !parent.mkdirs())) {
+            throw new IOException("无法创建缓存目录");
+        }
+        File temp = File.createTempFile(target.getName() + ".", ".tmp", parent);
+        try {
+            try (FileOutputStream out = new FileOutputStream(temp)) {
+                out.write(bytes);
+                out.getFD().sync();
+            }
+            if (timestampMs > 0L) temp.setLastModified(timestampMs);
+            try {
+                Files.move(temp.toPath(), target.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (IOException fallback) {
+                Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            }
+            if (timestampMs > 0L) target.setLastModified(timestampMs);
+        } finally {
+            if (temp.exists()) temp.delete();
+        }
+    }
+
     static void cleanup(Context context, List<BrandPack> installed) {
-        File root = new File(context.getFilesDir(), "brand-icons");
+        cleanup(installedRoot(context), installed);
+    }
+
+    static void cleanup(File root, List<BrandPack> installed) {
         File[] brands = root.listFiles(File::isDirectory);
         if (brands == null) return;
         for (File brand : brands) {

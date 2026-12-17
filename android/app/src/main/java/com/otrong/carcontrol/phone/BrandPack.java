@@ -19,7 +19,7 @@ record BrandPack(String id, String name, int version, String packageName, String
                  String login, String electric, String battery, String fuel, String charge,
                  String motion, String time, OwnerLayout owner, LiAuto.Profile controls, OwnerButtons ownerButtons,
                  int minPhoneVersionCode, String officialVersionName, BrandIcon icon, BrandIcon darkIcon,
-                 String changeNotes) {
+                 String changeNotes, String payloadSha256) {
     private static final String RESOURCE_NAME = "[a-zA-Z_][a-zA-Z_0-9]{0,79}";
     private static final Pattern CLOCK = Pattern.compile("([0-9]{1,2}):([0-5][0-9])(?::([0-5][0-9]))?");
     private static final Pattern DATED_SECONDS = Pattern.compile("(.* [0-9]{1,2}:[0-5][0-9]):([0-5][0-9])");
@@ -41,13 +41,29 @@ record BrandPack(String id, String name, int version, String packageName, String
     enum OfficialStatus { MATCHED, NOT_INSTALLED, UNRECOGNIZED, VERSION_MISMATCH }
     record OfficialState(OfficialStatus status, long installedVersion, String installedVersionName) {}
 
+    boolean hasVerifiedPayload() {
+        return payloadSha256 != null && payloadSha256.matches("[0-9a-f]{64}");
+    }
+
+    static boolean reservedId(String id) {
+        return "EXTERNAL".equals(id) || BrandConfig.options().stream().anyMatch(config -> config.id.equals(id));
+    }
+
     static BrandPack parse(JSONObject value) throws JSONException {
+        return parse(value, "");
+    }
+
+    static BrandPack parse(JSONObject value, String payloadSha256) throws JSONException {
+        String normalizedDigest = payloadSha256 == null ? "" : payloadSha256;
+        if (!normalizedDigest.isEmpty() && !normalizedDigest.matches("[0-9a-f]{64}")) {
+            throw new JSONException("无效的适配包摘要");
+        }
         int schema = value.optInt("schema", 0);
         int version = value.getInt("version");
         if ((schema != 1 && schema != 2) || version < 1 || value.getLong("officialVersion") < 1)
             throw new JSONException("不支持的适配包版本");
         String id = field(value, "id", "[A-Z][A-Z0-9_]{1,23}");
-        if (id.equals("EXTERNAL") || BrandConfig.options().stream().anyMatch(config -> config.id.equals(id)))
+        if (reservedId(id))
             throw new JSONException("品牌标识已占用");
         String packageName = field(value, "packageName", "[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+");
         JSONObject fields = value.getJSONObject("fields");
@@ -90,7 +106,7 @@ record BrandPack(String id, String name, int version, String packageName, String
                 resource(fields, "motion"), resource(fields, "time"), owner,
                 value.has("controls") ? LiAuto.Profile.parse(value.getJSONObject("controls"), version) : null,
                 value.has("ownerButtons") ? OwnerButtons.parse(value.getJSONObject("ownerButtons")) : null,
-                minPhoneVersionCode, officialVersionName, icon, darkIcon, changeNotes);
+                minPhoneVersionCode, officialVersionName, icon, darkIcon, changeNotes, normalizedDigest);
     }
 
     static List<String> resources(JSONObject value, String key) throws JSONException {

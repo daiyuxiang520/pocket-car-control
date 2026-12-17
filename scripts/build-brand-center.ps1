@@ -1,8 +1,13 @@
 param(
+    [ValidateSet('preview', 'release')]
+    [string]$Mode = 'preview',
+    [switch]$Release,
     [string]$Key,
     [string]$OutputDir,
     [string]$WebsiteRoot,
-    [string]$CertificateSha256,
+    [string[]]$CertificateSha256,
+    [string]$ReleaseConfigPath,
+    [string]$ApkPath,
     [switch]$SkipSign
 )
 $ErrorActionPreference = 'Stop'
@@ -11,32 +16,130 @@ $brands = @('lixiang', 'deepal', 'changan')
 $catalogBrands = @()
 $date = if ($env:SOURCE_DATE_EPOCH) { [DateTimeOffset]::FromUnixTimeSeconds([long]$env:SOURCE_DATE_EPOCH) } else { [DateTimeOffset]::UtcNow }
 
+if ($Release) {
+    if ($PSBoundParameters.ContainsKey('Mode') -and $Mode -ne 'release') {
+        throw 'Cannot combine -Release with -Mode preview.'
+    }
+    $Mode = 'release'
+}
+
 if (!$OutputDir -and !$WebsiteRoot) { $OutputDir = Join-Path $root 'artifacts/brand-center' }
 $targets = @()
 if ($OutputDir) { $targets += $OutputDir }
 if ($WebsiteRoot) { $targets += (Join-Path (Resolve-Path -LiteralPath $WebsiteRoot).Path 'public') }
 
-if (!$CertificateSha256) {
-    $certPath = Join-Path $root '.local/certificate.pem'
-    if (!(Test-Path -LiteralPath $certPath -PathType Leaf)) {
-        throw 'Pass -CertificateSha256 or prepare .local/certificate.pem first.'
-    }
-    $pem = Get-Content -LiteralPath $certPath -Raw
+function ConvertTo-CertSha256([string]$PemPath) {
+    $pem = Get-Content -LiteralPath $PemPath -Raw -Encoding UTF8
     $base64 = ($pem -replace '-----BEGIN CERTIFICATE-----', '' -replace '-----END CERTIFICATE-----', '' -replace '\s', '')
     $der = [Convert]::FromBase64String($base64)
-    $hex = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($der)).ToUpperInvariant()
-    $CertificateSha256 = (($hex -split '(.{2})' | Where-Object { $_ }) -join ':')
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try {
+        return [BitConverter]::ToString($sha.ComputeHash($der)).Replace('-', ':').ToUpperInvariant()
+    } finally {
+        $sha.Dispose()
+    }
 }
-if ($CertificateSha256 -notmatch '^([0-9A-F]{2}:){31}[0-9A-F]{2}$') {
-    $CertificateSha256 = $CertificateSha256.ToUpperInvariant()
+
+$fingerprintPattern = '^([0-9A-F]{2}:){31}[0-9A-F]{2}$'
+$explicitCertProvided = $PSBoundParameters.ContainsKey('CertificateSha256')
+$fingerprints = @()
+if ($explicitCertProvided) {
+    if ($null -eq $CertificateSha256 -or $CertificateSha256.Count -eq 0) {
+        throw 'CertificateSha256 cannot be empty.'
+    }
+    foreach ($rawItem in $CertificateSha256) {
+        if ([string]::IsNullOrWhiteSpace($rawItem)) {
+            throw 'CertificateSha256 contains an empty fingerprint entry.'
+        }
+        foreach ($token in ($rawItem -split '[,\s]+' | Where-Object { $_ -ne '' })) {
+            $normalized = $token.Trim().ToUpperInvariant()
+            if ($normalized -notmatch $fingerprintPattern) {
+                throw "CertificateSha256 must contain 32 colon-separated hex bytes: $token"
+            }
+            if ($fingerprints -contains $normalized) {
+                throw "Duplicate certificate fingerprint: $normalized"
+            }
+            $fingerprints += $normalized
+        }
+    }
+    if ($fingerprints.Count -eq 0) {
+        throw 'CertificateSha256 cannot be empty.'
+    }
 }
-if ($CertificateSha256 -notmatch '^([0-9A-F]{2}:){31}[0-9A-F]{2}$') {
-    throw 'CertificateSha256 must contain 32 colon-separated hex bytes.'
+
+$localCertPath = Join-Path $root '.local/certificate.pem'
+$localDevFingerprint = if (Test-Path -LiteralPath $localCertPath -PathType Leaf) {
+    ConvertTo-CertSha256 $localCertPath
+} else { $null }
+
+if ($Mode -eq 'release') {
+    if (!$explicitCertProvided -or $fingerprints.Count -eq 0) {
+        throw 'Release mode requires explicit verified -CertificateSha256 fingerprint(s); fallback to .local/certificate.pem is forbidden.'
+    }
+    if (!$ReleaseConfigPath) {
+        $ReleaseConfigPath = Join-Path $root 'brand-packs/release-app-links.json'
+    }
+    if (!(Test-Path -LiteralPath $ReleaseConfigPath -PathType Leaf)) {
+        throw "Missing release App Links config: $ReleaseConfigPath"
+    }
+    $releaseConfig = Get-Content -LiteralPath $ReleaseConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $allowedRelease = @($releaseConfig.sha256CertFingerprints | ForEach-Object { ([string]$_).Trim().ToUpperInvariant() })
+    $disallowedRelease = @($releaseConfig.disallowedFingerprints | ForEach-Object { ([string]$_).Trim().ToUpperInvariant() })
+    if ($allowedRelease.Count -eq 0) {
+        throw 'Release App Links config contains no allowed fingerprints.'
+    }
+    foreach ($fp in $fingerprints) {
+        if ($disallowedRelease -contains $fp) {
+            throw "Trial certificate fingerprint is forbidden in release mode: $fp"
+        }
+        if ($localDevFingerprint -and $fp -eq $localDevFingerprint -and ($allowedRelease -notcontains $fp)) {
+            throw "Worktree development certificate fingerprint is forbidden in release mode: $fp"
+        }
+        if ($allowedRelease -notcontains $fp) {
+            throw "Unverified certificate fingerprint is not in release allowlist: $fp"
+        }
+    }
+    foreach ($expectedFp in $allowedRelease) {
+        if ($fingerprints -notcontains $expectedFp) {
+            throw "Missing required release certificate fingerprint: $expectedFp"
+        }
+    }
+    if ($ApkPath) {
+        if (!(Test-Path -LiteralPath $ApkPath -PathType Leaf)) { throw "Missing APK: $ApkPath" }
+        $apksigner = Get-Command apksigner -ErrorAction SilentlyContinue
+        if (!$apksigner -and $env:ANDROID_HOME) {
+            $candidate = Get-ChildItem -Path (Join-Path $env:ANDROID_HOME 'build-tools') -Filter 'apksigner.bat' -Recurse -ErrorAction SilentlyContinue |
+                Sort-Object FullName -Descending | Select-Object -First 1
+            if ($candidate) { $apksigner = $candidate.FullName }
+        } else {
+            $apksigner = $apksigner.Source
+        }
+        if (!$apksigner) { throw 'apksigner not found; set ANDROID_HOME or add build-tools to PATH to verify -ApkPath.' }
+        $certOut = (& $apksigner verify --print-certs $ApkPath 2>&1 | Out-String)
+        if ($LASTEXITCODE -ne 0) { throw "apksigner failed for $ApkPath`n$certOut" }
+        $apkDigests = @([regex]::Matches($certOut, 'SHA-256 digest:\s*([0-9a-fA-F]{64})') | ForEach-Object {
+            $hex = $_.Groups[1].Value.ToUpperInvariant()
+            (($hex -split '(.{2})' | Where-Object { $_ }) -join ':')
+        } | Select-Object -Unique)
+        if ($apkDigests.Count -eq 0) { throw "Could not extract SHA-256 certificate digest from $ApkPath" }
+        foreach ($apkFp in $apkDigests) {
+            if ($fingerprints -notcontains $apkFp) {
+                throw "APK certificate fingerprint ($apkFp) does not match -CertificateSha256."
+            }
+        }
+    }
+} else {
+    if ($fingerprints.Count -eq 0) {
+        if (!$localDevFingerprint) {
+            throw 'Pass -CertificateSha256 or prepare .local/certificate.pem first.'
+        }
+        $fingerprints = @($localDevFingerprint)
+    }
 }
 
 foreach ($slug in $brands) {
     $rulesPath = Join-Path $root "brand-packs/$slug.json"
-    $rules = Get-Content -LiteralPath $rulesPath -Raw | ConvertFrom-Json
+    $rules = Get-Content -LiteralPath $rulesPath -Raw -Encoding UTF8 | ConvertFrom-Json
     if ($rules.schema -ne 2) { throw "$slug.json must use schema 2 for the resource center." }
     $version = [int]$rules.version
     $prefix = "$slug/v$version"
@@ -107,15 +210,18 @@ $assetLinks = @(
         target = [ordered]@{
             namespace = 'android_app'
             package_name = 'com.otrong.carcontrol.phone'
-            sha256_cert_fingerprints = @($CertificateSha256)
+            sha256_cert_fingerprints = @($fingerprints)
         }
     }
 )
 foreach ($target in $targets) {
     New-Item -ItemType Directory -Path (Join-Path $target 'brands') -Force | Out-Null
     New-Item -ItemType Directory -Path (Join-Path $target '.well-known') -Force | Out-Null
-    $catalog | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $target 'brands/catalog.json') -Encoding utf8NoBOM
-    ConvertTo-Json -InputObject $assetLinks -Depth 6 | Set-Content -LiteralPath (Join-Path $target '.well-known/assetlinks.json') -Encoding utf8NoBOM
-    Write-Output "Wrote brand center to $target"
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    $catalogJson = ($catalog | ConvertTo-Json -Depth 8) + "`n"
+    $assetLinksJson = (ConvertTo-Json -InputObject $assetLinks -Depth 6) + "`n"
+    [System.IO.File]::WriteAllText((Join-Path $target 'brands/catalog.json'), $catalogJson, $utf8NoBom)
+    [System.IO.File]::WriteAllText((Join-Path $target '.well-known/assetlinks.json'), $assetLinksJson, $utf8NoBom)
+    Write-Output "Wrote brand center ($Mode mode) to $target"
 }
 Write-Output ("Catalog: " + (($catalogBrands | ForEach-Object { "$($_.id) v$($_.version)" }) -join ', '))

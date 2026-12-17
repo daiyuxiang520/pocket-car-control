@@ -360,7 +360,7 @@ final class ActionRouter {
         }
         BrandAdapter.Control control = control(pending.action());
         String blocked = voiceBlockedReason(pending.action(), control);
-        if (!app.voiceEnabled() || pending.brand() != app.brand.brand || !voiceTargetMatches(pending, control)) blocked = "车控授权或按钮已变化";
+        if (!app.voiceEnabled() || pending.brand() != app.brand || !voiceTargetMatches(pending, control)) blocked = "车控授权或按钮已变化";
         else if (pending.toggle() != null && !app.widgets.hasValidReading(control.target().cardId())) {
             blocked = "当前卡片状态不可读，请先刷新领克车况";
         }

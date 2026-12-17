@@ -12,6 +12,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InterruptedIOException;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -24,6 +25,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.regex.Pattern;
 
 /** Remote catalog is discovery data only; signed rule payload remains the source of truth. */
@@ -136,7 +138,12 @@ final class BrandCatalog {
     }
 
     static byte[] fetch(URL url, int maxBytes, URL allowedBase) throws IOException {
+        return fetch(url, maxBytes, allowedBase, () -> false);
+    }
+
+    static byte[] fetch(URL url, int maxBytes, URL allowedBase, BooleanSupplier cancelled) throws IOException {
         if (!allowed(url) || !sameOrigin(allowedBase, url)) throw new IOException("不安全的资源地址");
+        if (cancelled != null && cancelled.getAsBoolean()) throw new InterruptedIOException("请求已取消");
         HttpURLConnection connection = (HttpURLConnection) url.openConnection();
         try {
             connection.setRequestMethod("GET");
@@ -146,12 +153,13 @@ final class BrandCatalog {
             connection.setRequestProperty("Accept-Encoding", "identity");
             connection.setRequestProperty("User-Agent", "PocketCarControl");
             int status = connection.getResponseCode();
+            if (cancelled != null && cancelled.getAsBoolean()) throw new InterruptedIOException("请求已取消");
             if (status >= 300 && status < 400) throw new IOException("下载地址发生跳转");
             if (status != 200) throw new IOException("下载失败（HTTP " + status + "）");
             long contentLength = connection.getContentLengthLong();
             if (contentLength > maxBytes) throw new IOException("文件超过大小限制");
             try (InputStream input = connection.getInputStream()) {
-                return readBounded(input, maxBytes);
+                return readBounded(input, maxBytes, cancelled);
             }
         } finally {
             connection.disconnect();
@@ -159,9 +167,18 @@ final class BrandCatalog {
     }
 
     static byte[] readBounded(InputStream input, int maxBytes) throws IOException {
+        return readBounded(input, maxBytes, () -> false);
+    }
+
+    static byte[] readBounded(InputStream input, int maxBytes, BooleanSupplier cancelled) throws IOException {
+        if (input == null) throw new IOException("无法打开文件");
         var output = new ByteArrayOutputStream();
         byte[] buffer = new byte[8192];
-        for (int count; (count = input.read(buffer)) != -1;) {
+        for (int count; ; ) {
+            if (cancelled != null && cancelled.getAsBoolean()) throw new InterruptedIOException("请求已取消");
+            count = input.read(buffer);
+            if (count == -1) break;
+            if (cancelled != null && cancelled.getAsBoolean()) throw new InterruptedIOException("请求已取消");
             if (output.size() + count > maxBytes) throw new IOException("文件超过大小限制");
             output.write(buffer, 0, count);
         }

@@ -36,18 +36,27 @@ public final class BrandCenterTest {
         int[] versions = {3, 3, 2};
         for (int i = 0; i < slugs.size(); i++) {
             String slug = slugs.get(i);
+            Path signed = brandPacks().resolve(slug + "-v" + versions[i] + ".brandpack");
+            byte[] signedBytes = Files.readAllBytes(signed);
+            byte[] rawPayload = java.util.Base64.getDecoder().decode(
+                    new JSONObject(new String(signedBytes, StandardCharsets.UTF_8)).getString("payload"));
+            String expectedPayloadSha256 = BrandIcons.sha256(rawPayload);
+            assertFalse(expectedPayloadSha256.equals(BrandIcons.sha256(signedBytes)));
             JSONObject rules = rules(slug);
             assertEquals(2, rules.getInt("schema"));
             assertEquals(versions[i], rules.getInt("version"));
             assertTrue(rules.getInt("minPhoneVersionCode") >= BuildConfig.VERSION_CODE);
-            BrandPack pack = BrandPack.parse(rules);
+            assertFalse(BrandPack.parse(rules).hasVerifiedPayload());
+            BrandPack pack = BrandPack.parse(rules, expectedPayloadSha256);
+            assertTrue(pack.hasVerifiedPayload());
             assertNotNull(pack.icon());
             assertEquals(slug + "/v" + versions[i] + "/icon.webp", pack.icon().path());
             assertFalse(pack.officialVersionName().isBlank());
             assertNull(pack.darkIcon());
             assertFalse(pack.changeNotes().isBlank());
-            Path signed = brandPacks().resolve(slug + "-v" + versions[i] + ".brandpack");
-            assertEquals(pack, BrandPackStore.verified(Files.readAllBytes(signed)));
+            BrandPack verifiedPack = BrandPackStore.verified(signedBytes);
+            assertEquals(pack, verifiedPack);
+            assertEquals(expectedPayloadSha256, verifiedPack.payloadSha256());
             byte[] iconBytes = Files.readAllBytes(brandPacks().resolve("assets/" + pack.icon().path()));
             assertTrue(iconBytes.length > 0 && iconBytes.length <= BrandIcons.MAX_BYTES);
             assertEquals(pack.icon().sha256(), BrandIcons.sha256(iconBytes));
@@ -58,6 +67,7 @@ public final class BrandCenterTest {
         }
         for (String legacy : List.of("lixiang", "deepal-v2", "changan")) {
             BrandPack pack = BrandPackStore.verified(Files.readAllBytes(brandPacks().resolve(legacy + ".brandpack")));
+            assertTrue(pack.hasVerifiedPayload());
             assertEquals(0, pack.minPhoneVersionCode());
             assertNull(pack.icon());
         }
@@ -228,5 +238,275 @@ public final class BrandCenterTest {
     private static VoiceAdapter.Proposal proposal(BrandConfig brand, String code) {
         return new MiHomeVoice().parse(brand,
                 new VoiceAdapter.Notice(MiHomeVoice.PACKAGE, code, 60_000, code, null, null));
+    }
+
+    private static BrandPackStore memoryBackedStore(Path dir, java.util.concurrent.atomic.AtomicBoolean failWrites) {
+        return new BrandPackStore(dir.toFile(), new BrandPackStore.StoreIo() {
+            @Override public byte[] read(java.io.File file) throws IOException {
+                return Files.readAllBytes(file.toPath());
+            }
+
+            @Override public void write(java.io.File file, byte[] bytes) throws IOException {
+                if (failWrites != null && failWrites.get()) {
+                    throw new IOException("模拟写盘失败");
+                }
+                Files.write(file.toPath(), bytes);
+            }
+
+            @Override public void warn(String message) {}
+        });
+    }
+
+    @Test public void externalAuthorizationBindsToPayloadDigestAcrossInterruptionsAndWriteFailures() throws Exception {
+        Path tempDir = Files.createTempDirectory("brand-pack-auth-test");
+        var failWrites = new java.util.concurrent.atomic.AtomicBoolean(false);
+        BrandPackStore store = memoryBackedStore(tempDir, failWrites);
+
+        byte[] deepalV2Bytes = Files.readAllBytes(brandPacks().resolve("deepal-v2.brandpack"));
+        byte[] deepalV3Bytes = Files.readAllBytes(brandPacks().resolve("deepal-v3.brandpack"));
+        byte[] changanV1Bytes = Files.readAllBytes(brandPacks().resolve("changan.brandpack"));
+        byte[] changanV2Bytes = Files.readAllBytes(brandPacks().resolve("changan-v2.brandpack"));
+
+        BrandPack installedV2 = store.commit(store.prepare(deepalV2Bytes));
+        int cardId = 42;
+        ControlPolicy.AuthorizationRecord v2Auth =
+                ControlPolicy.AuthorizationRecord.forBrand(installedV2.id(), cardId, true, installedV2);
+
+        // 1. Interruption BEFORE pack replacement: disk still has v2, normal/deferred restart keeps v2 auth.
+        BrandPack diskBefore = store.installed("DEEPAL");
+        assertEquals(installedV2, diskBefore);
+        assertTrue(v2Auth.matches("DEEPAL", true, diskBefore, cardId, true, false));
+        assertFalse(v2Auth.matches("DEEPAL", true, diskBefore, cardId, true, true));
+
+        // Updating a NON-CURRENT brand (CHANGAN v1 -> v2) must not affect current brand DEEPAL v2 authorization.
+        store.commit(store.prepare(changanV1Bytes));
+        store.commit(store.prepare(changanV2Bytes));
+        assertTrue(v2Auth.matches("DEEPAL", true, store.installed("DEEPAL"), cardId, true, false));
+
+        // Write failure during DEEPAL v2 -> v3 preserves old pack on disk and reconciles with disk rules.
+        BrandPackStore.Prepared preparedV3 = store.prepare(deepalV3Bytes);
+        failWrites.set(true);
+        assertThrows(IOException.class, () -> store.commit(preparedV3));
+        assertEquals(installedV2, store.installed("DEEPAL"));
+        assertTrue(v2Auth.matches("DEEPAL", true, store.installed("DEEPAL"), cardId, true, false));
+
+        // 2. Interruption AFTER pack replacement on disk, BEFORE disarm persistence:
+        // Restart loads v3 from disk while saved prefs still hold v2 authorization -> MUST reject!
+        failWrites.set(false);
+        BrandPack installedV3 = store.commit(preparedV3);
+        BrandPack diskAfterReplace = store.installed("DEEPAL");
+        assertEquals(installedV3, diskAfterReplace);
+        assertFalse(installedV2.payloadSha256().equals(installedV3.payloadSha256()));
+        assertFalse(v2Auth.matches("DEEPAL", true, diskAfterReplace, cardId, true, false));
+
+        // 3. Interruption AFTER disarm persistence: empty authorization stays disarmed, until user re-arms v3.
+        ControlPolicy.AuthorizationRecord disarmed = new ControlPolicy.AuthorizationRecord(
+                "", android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID,
+                ControlPolicy.AuthorizationRecord.NO_PACK_VERSION, "");
+        assertFalse(disarmed.matches("DEEPAL", true, diskAfterReplace, cardId, true, false));
+        ControlPolicy.AuthorizationRecord v3Auth =
+                ControlPolicy.AuthorizationRecord.forBrand(installedV3.id(), cardId, true, installedV3);
+        assertTrue(v3Auth.matches("DEEPAL", true, diskAfterReplace, cardId, true, false));
+        assertFalse(v3Auth.matches("DEEPAL", true, diskAfterReplace, cardId, false, false));
+        BrandPack sameVersionDifferentDigest = BrandPack.parse(rules("deepal"), "0".repeat(64));
+        assertEquals(diskAfterReplace.version(), sameVersionDifferentDigest.version());
+        assertFalse(v3Auth.matches("DEEPAL", true, sameVersionDifferentDigest, cardId, true, false));
+
+        // Legacy external authorization missing digest must not auto-authorize external rules, while built-in keeps original rule.
+        ControlPolicy.AuthorizationRecord legacyNoDigest = new ControlPolicy.AuthorizationRecord(
+                "DEEPAL", cardId, ControlPolicy.AuthorizationRecord.NO_PACK_VERSION, "");
+        assertFalse(legacyNoDigest.matches("DEEPAL", true, diskAfterReplace, cardId, true, false));
+        ControlPolicy.AuthorizationRecord builtIn =
+                ControlPolicy.AuthorizationRecord.forBrand("GALAXY", cardId, false, null);
+        assertTrue(builtIn.matches("GALAXY", false, null, cardId, true, false));
+    }
+
+    @Test public void taskTrackerSeparatesCatalogRefreshFromDownloadsAndRejectsStaleCallbacks() {
+        BrandResourceCenter.TaskTracker tracker = new BrandResourceCenter.TaskTracker();
+        int initialLife = tracker.beginNewPageSession(true);
+        int catalogReq1 = tracker.nextCatalogRequest();
+        assertTrue(tracker.isCurrentCatalogRequest(initialLife, catalogReq1));
+        assertTrue(tracker.canRefreshCatalog(false));
+
+        BrandResourceCenter.StartResult lixiangStart = tracker.startTask(
+                BrandResourceCenter.TaskKind.DOWNLOAD_PACK, "lixiang", 3);
+        assertEquals(BrandResourceCenter.StartStatus.STARTED, lixiangStart.status());
+        assertFalse(tracker.canRefreshCatalog(false));
+        assertEquals("lixiang", tracker.downloadingBrandId());
+        assertEquals(BrandResourceCenter.StartStatus.DUPLICATE,
+                tracker.startTask(BrandResourceCenter.TaskKind.DOWNLOAD_PACK, "lixiang", 3).status());
+        assertEquals(BrandResourceCenter.StartStatus.BUSY,
+                tracker.startTask(BrandResourceCenter.TaskKind.DOWNLOAD_PACK, "changan", 2).status());
+
+        int catalogReq2 = tracker.nextCatalogRequest();
+        assertFalse(tracker.isCurrentCatalogRequest(initialLife, catalogReq1));
+        assertTrue(tracker.isCurrentCatalogRequest(initialLife, catalogReq2));
+        assertTrue(tracker.isStillCurrent(lixiangStart.task()));
+
+        tracker.beginNewPageSession(true);
+        assertTrue(lixiangStart.task().isCancelled());
+        BrandResourceCenter.StartResult changanStart = tracker.startTask(
+                BrandResourceCenter.TaskKind.DOWNLOAD_PACK, "changan", 2);
+        assertEquals(BrandResourceCenter.StartStatus.STARTED, changanStart.status());
+        assertEquals("changan", tracker.downloadingBrandId());
+
+        assertFalse(tracker.finishIfCurrent(lixiangStart.task()));
+        assertEquals("changan", tracker.downloadingBrandId());
+        assertTrue(tracker.isStillCurrent(changanStart.task()));
+
+        assertTrue(tracker.finishIfCurrent(changanStart.task()));
+        assertNull(tracker.downloadingBrandId());
+        assertTrue(tracker.canRefreshCatalog(false));
+        assertFalse(tracker.finishIfCurrent(changanStart.task()));
+    }
+
+    @Test public void sameVersionIconRepairUsesVerifiedPackDigestAndRejectsLegacyWithoutDigest() throws Exception {
+        Path iconsRoot = Files.createTempDirectory("brand-icons-repair-test");
+        BrandPack lixiangV3 = BrandPackStore.verified(Files.readAllBytes(brandPacks().resolve("lixiang-v3.brandpack")));
+        byte[] validIcon = Files.readAllBytes(brandPacks().resolve("assets/" + lixiangV3.icon().path()));
+
+        assertNull(BrandIcons.verifiedCached(iconsRoot.toFile(), lixiangV3, BrandIcons::header));
+
+        byte[] tampered = validIcon.clone();
+        tampered[tampered.length - 1] ^= 1;
+        assertThrows(IOException.class, () -> BrandIcons.store(iconsRoot.toFile(), lixiangV3, tampered, BrandIcons::header));
+        assertNull(BrandIcons.verifiedCached(iconsRoot.toFile(), lixiangV3, BrandIcons::header));
+
+        java.io.File stored = BrandIcons.store(iconsRoot.toFile(), lixiangV3, validIcon, BrandIcons::header);
+        assertNotNull(stored);
+        assertEquals(stored, BrandIcons.verifiedCached(iconsRoot.toFile(), lixiangV3, BrandIcons::header));
+
+        Files.write(stored.toPath(), tampered);
+        assertNull(BrandIcons.verifiedCached(iconsRoot.toFile(), lixiangV3, BrandIcons::header));
+
+        BrandPack legacyLixiang = BrandPackStore.verified(Files.readAllBytes(brandPacks().resolve("lixiang.brandpack")));
+        assertNull(legacyLixiang.icon());
+        IOException noDigest = assertThrows(IOException.class, () -> BrandResourceCenter.downloadInstalledIcon(
+                new java.net.URL("https://otrong.com/brands/catalog.json"), legacyLixiang, () -> false, BrandIcons::header));
+        assertTrue(noDigest.getMessage().contains("缺少图标摘要"));
+    }
+
+    @Test public void previewIconsVerifySignedMetadataReuseOfflineAndEvictByAgeAndCapacity() throws Exception {
+        Path previewDir = Files.createTempDirectory("brand-preview-cache-test");
+        Path packStoreDir = Files.createTempDirectory("brand-pack-isolated-test");
+        BrandPackStore store = memoryBackedStore(packStoreDir, null);
+        List<BrandCatalog.Entry> entries = BrandCatalog.parse(syntheticCatalog().toString().getBytes(StandardCharsets.UTF_8));
+        long now = 1_700_000_000_000L;
+
+        int[] versions = {3, 3, 2};
+        for (int i = 0; i < entries.size(); i++) {
+            BrandCatalog.Entry entry = entries.get(i);
+            byte[] signedEnvelope = Files.readAllBytes(brandPacks().resolve(entry.id() + "-v" + versions[i] + ".brandpack"));
+            BrandResourceCenter.PreviewPack preview = BrandResourceCenter.verifyPreviewPack(signedEnvelope, entry);
+            assertEquals(entry.id().toUpperCase(java.util.Locale.ROOT), preview.id());
+            byte[] iconBytes = Files.readAllBytes(brandPacks().resolve("assets/" + preview.icon().path()));
+            java.io.File cachedFile = BrandIcons.storePreview(
+                    previewDir.toFile(), entry, signedEnvelope, iconBytes, now + i * 1000L, BrandIcons::header);
+            assertTrue(cachedFile.isFile());
+            java.io.File offlineHit = BrandResourceCenter.loadOrFetchPreviewIcon(
+                    previewDir.toFile(), new java.net.URL("https://otrong.com/brands/catalog.json"),
+                    entry, false, now + 5_000L, () -> false, BrandIcons::header);
+            assertEquals(cachedFile, offlineHit);
+        }
+        assertTrue(store.installed().isEmpty());
+
+        BrandCatalog.Entry first = entries.get(0);
+        java.io.File firstCached = BrandIcons.verifiedPreviewCached(previewDir.toFile(), first, now + 5_000L, BrandIcons::header);
+        assertNotNull(firstCached);
+        byte[] corrupted = Files.readAllBytes(firstCached.toPath());
+        corrupted[corrupted.length - 1] ^= 1;
+        Files.write(firstCached.toPath(), corrupted);
+        assertNull(BrandIcons.verifiedPreviewCached(previewDir.toFile(), first, now + 5_000L, BrandIcons::header));
+
+        BrandCatalog.Entry second = entries.get(1);
+        assertNotNull(BrandIcons.verifiedPreviewCached(previewDir.toFile(), second, now + 5_000L, BrandIcons::header));
+        assertNull(BrandIcons.verifiedPreviewCached(
+                previewDir.toFile(), second, now + BrandIcons.PREVIEW_MAX_AGE_MS + 10_000L, BrandIcons::header));
+    }
+
+    @Test public void operationClassificationConfirmationCopyAndDerivedFeaturesFollowVerifiedPack() throws Exception {
+        BrandPack deepalV2 = BrandPackStore.verified(Files.readAllBytes(brandPacks().resolve("deepal-v2.brandpack")));
+        BrandPack deepalV3 = BrandPackStore.verified(Files.readAllBytes(brandPacks().resolve("deepal-v3.brandpack")));
+        BrandPack lixiangV3 = BrandPackStore.verified(Files.readAllBytes(brandPacks().resolve("lixiang-v3.brandpack")));
+
+        var firstPlan = BrandResourceCenter.classifyOperation(deepalV3, false, null, true, "GALAXY");
+        assertEquals(BrandResourceCenter.ImportOperation.FIRST_IMPORT, firstPlan.operation());
+        assertEquals("导入后不会自动切换品牌或开启车控。", BrandResourceCenter.confirmationNotice(firstPlan.operation()));
+
+        var updateCurrent = BrandResourceCenter.classifyOperation(deepalV3, false, deepalV2, true, "DEEPAL");
+        assertEquals(BrandResourceCenter.ImportOperation.UPDATE_CURRENT_BRAND, updateCurrent.operation());
+        assertEquals("更新后将保留兼容的小组件绑定，原车控授权失效。请核对车辆后重新开启车控。",
+                BrandResourceCenter.confirmationNotice(updateCurrent.operation()));
+
+        var updateOther = BrandResourceCenter.classifyOperation(deepalV3, false, deepalV2, true, "LIXIANG");
+        assertEquals(BrandResourceCenter.ImportOperation.UPDATE_OTHER_BRAND, updateOther.operation());
+        assertEquals("仅更新该品牌适配包，当前品牌和车控授权不变。",
+                BrandResourceCenter.confirmationNotice(updateOther.operation()));
+        assertFalse(updateCurrent.equals(updateOther));
+
+        var repairPlan = BrandResourceCenter.classifyOperation(deepalV3, true, deepalV3, true, "DEEPAL");
+        assertEquals(BrandResourceCenter.ImportOperation.REPAIR_ICON, repairPlan.operation());
+        assertEquals("仅修复品牌图标，不改变绑定和车控授权。",
+                BrandResourceCenter.confirmationNotice(repairPlan.operation()));
+
+        String comparison = BrandResourceCenter.officialComparisonMessage(
+                deepalV3, new BrandPack.OfficialState(BrandPack.OfficialStatus.MATCHED, 1918, "1.10.6"),
+                deepalV2, new BrandPack.OfficialState(BrandPack.OfficialStatus.VERSION_MISMATCH, 1918, "1.10.6"));
+        assertTrue(comparison.contains("目标规则（v3）"));
+        assertTrue(comparison.contains("已安装规则（v2）"));
+
+        List<String> lixiangFeatures = BrandResourceCenter.deriveFeatures(lixiangV3);
+        assertTrue(lixiangFeatures.contains("车况"));
+        assertTrue(lixiangFeatures.contains("授权驾驶"));
+        assertTrue(lixiangFeatures.contains("语音"));
+        assertTrue(lixiangFeatures.contains("快捷磁贴"));
+
+        JSONObject readOnlyJson = new JSONObject(rules("lixiang").toString());
+        readOnlyJson.remove("controls");
+        BrandPack readOnlyPack = BrandPack.parse(readOnlyJson);
+        assertEquals(List.of("车况"), BrandResourceCenter.deriveFeatures(readOnlyPack));
+    }
+
+    @Test public void cancellableBoundedReaderHandlesSlowCancelledEmptyOversizedAndTamperedStreams() throws Exception {
+        IOException emptyError = assertThrows(IOException.class,
+                () -> BrandPackStore.readBounded(new java.io.ByteArrayInputStream(new byte[0])));
+        assertTrue(emptyError.getMessage().contains("为空"));
+
+        IOException oversizedError = assertThrows(IOException.class,
+                () -> BrandPackStore.readBounded(new java.io.ByteArrayInputStream(new byte[BrandPackStore.MAX_BYTES + 1])));
+        assertTrue(oversizedError.getMessage().contains("大小限制"));
+
+        byte[] validSigned = Files.readAllBytes(brandPacks().resolve("changan-v2.brandpack"));
+        JSONObject tamperedJson = new JSONObject(new String(validSigned, StandardCharsets.UTF_8));
+        tamperedJson.put("payload", java.util.Base64.getEncoder().encodeToString("{}".getBytes(StandardCharsets.UTF_8)));
+        assertThrows(IOException.class,
+                () -> BrandPackStore.verified(tamperedJson.toString().getBytes(StandardCharsets.UTF_8)));
+
+        var streamClosed = new java.util.concurrent.atomic.AtomicBoolean(false);
+        BrandResourceCenter.TaskHandle handle = new BrandResourceCenter.TaskHandle(
+                1, 1, BrandResourceCenter.TaskKind.LOCAL_IMPORT, "", 0);
+        java.io.InputStream slowStream = new java.io.InputStream() {
+            private int count;
+
+            @Override public int read(byte[] b, int off, int len) throws IOException {
+                if (count++ == 0) {
+                    b[off] = '{';
+                    BrandResourceCenter.TaskHandle.closeQuietly(handle.cancel());
+                    return 1;
+                }
+                return -1;
+            }
+
+            @Override public int read() { return -1; }
+
+            @Override public void close() {
+                streamClosed.set(true);
+            }
+        };
+        handle.attachCloseable(slowStream);
+        assertThrows(java.io.InterruptedIOException.class,
+                () -> BrandPackStore.readBounded(slowStream, handle::isCancelled));
+        assertTrue(handle.isCancelled());
+        assertTrue(streamClosed.get());
     }
 }
