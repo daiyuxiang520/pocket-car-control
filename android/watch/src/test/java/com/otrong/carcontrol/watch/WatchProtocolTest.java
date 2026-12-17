@@ -11,6 +11,22 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public final class WatchProtocolTest {
+    @Test public void iconButtonActionsAreKnownWithoutRequiringSwitchDirection() throws Exception {
+        assertEquals("解锁", WatchProtocol.controlLabel("unlock", null));
+        assertEquals("空调", WatchProtocol.controlLabel("climate_toggle", null));
+        assertFalse(WatchProtocol.needsDirection("unlock", true));
+        assertFalse(WatchProtocol.needsDirection("climate_toggle", true));
+        assertTrue(WatchProtocol.needsDirection("lock", true));
+        assertEquals("lock.png", WatchProtocol.iconAsset("unlock", ""));
+        assertEquals("climate.png", WatchProtocol.iconAsset("climate_toggle", ""));
+        assertEquals("lock-open.png", WatchProtocol.iconAsset("lock", "lock"));
+        assertEquals("lock.png", WatchProtocol.iconAsset("lock", "unlock"));
+        var known = WatchProtocol.knownActions(new JSONArray().put("lock").put("unlock").put("climate_toggle").put("find"));
+        assertEquals(java.util.List.of("lock", "unlock", "climate_toggle", "find"), known);
+        var directions = WatchProtocol.readControlDirections(new JSONObject().put("lock", "lock"), "");
+        assertEquals(Map.of("lock", "lock"), directions);
+    }
+
     @Test public void liControlsRequireExplicitDirection() throws Exception {
         for (String id : new String[]{"li_remote", "li_wheel", "li_frunk", "li_left", "li_right"}) {
             assertTrue(WatchProtocol.needsDirection(id, true));

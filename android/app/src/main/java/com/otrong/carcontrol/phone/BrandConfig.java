@@ -74,7 +74,8 @@ final class BrandConfig {
         slotModels = ownerButtons != null ? ownerButtons.slots() : controls == null ? List.of() : controls.slots();
         slots = Collections.unmodifiableList(slotModels.stream().map(Slot::container).collect(Collectors.toList()));
         energyBars = List.of();
-        loading = ownerButtons == null ? List.of() : List.of(pack.owner().loading());
+loading = ownerButtons != null ? List.of(pack.owner().loading())
+                : controls == null ? List.of() : controls.loading();
         refreshViews = ownerButtons != null ? ownerButtons.refreshViews()
                 : controls == null ? List.of() : List.of(controls.refresh());
         refresh = refreshViews.isEmpty() ? null : refreshViews.get(0);

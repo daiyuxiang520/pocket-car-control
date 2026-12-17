@@ -48,6 +48,8 @@ final class BrandPackSmoke {
         }
 
         if (pack.owner() != null) return exerciseOwner(app, pack, card, envelope);
+        if (pack.controls() != null && pack.controls().isIconButtons())
+            return exerciseIconButtons(app, pack, card);
         if (pack.controls() == null) {
             var updateFile = new java.io.File(app.getFilesDir(), "lixiang-v2.brandpack");
             try (var update = Files.newInputStream(updateFile.toPath())) {
@@ -234,6 +236,219 @@ final class BrandPackSmoke {
         return "PASS signature, official layout, phone and wear two-click controls, direction and replay protection, guest invalidation\nPASS Mi Home confirmation and cancel, OPPO page-only proposal, tile confirmation and replay protection\nWIRE="
                 + Base64.getEncoder().encodeToString(reply.toString().getBytes(StandardCharsets.UTF_8));
     }
+    private static String exerciseIconButtons(GarageApp app, BrandPack pack, GalaxyWidgets.Card card) throws Exception {
+        var res = app.getPackageManager().getResourcesForApplication(pack.packageName());
+        var views = new RemoteViews(pack.packageName(), res.getIdentifier(pack.layout(), "layout", pack.packageName()));
+        java.util.function.ToIntFunction<String> node = name -> {
+            int id = res.getIdentifier(name, "id", pack.packageName());
+            if (id == 0) throw new AssertionError("Unknown widget field " + name);
+            return id;
+        };
+        var controls = pack.controls();
+        var slots = controls.slots();
+        var actionIds = List.of("lock", "unlock", "climate_toggle", "find");
+        var actionValues = List.of(CarAction.LOCK, CarAction.UNLOCK, CarAction.CLIMATE_TOGGLE, CarAction.FIND);
+        var titles = List.of("闭锁", "解锁", "空调", "寻车/鸣笛");
+        var iconNames = List.of("widget_icon_lock", "widget_icon_unlock", "widget_icon_air", "widget_icon_find_car");
+        if (slots.size() != 4 || controls.actionLabels().size() != 4)
+            throw new AssertionError("Unexpected icon button pack " + controls.slots().size());
+        views.setViewVisibility(node.applyAsInt(pack.login()), View.GONE);
+        if (res.getIdentifier("layout_distance2", "id", pack.packageName()) != 0)
+            views.setViewVisibility(node.applyAsInt("layout_distance2"), View.VISIBLE);
+        if (res.getIdentifier("layout_no_car", "id", pack.packageName()) != 0)
+            views.setViewVisibility(node.applyAsInt("layout_no_car"), View.GONE);
+        views.setViewVisibility(node.applyAsInt(controls.vehicleContainer()), View.VISIBLE);
+        for (String field : new String[]{pack.vehicleName(), pack.electric(), pack.fuel(), pack.motion(), pack.time()})
+            views.setViewVisibility(node.applyAsInt(field), View.VISIBLE);
+        views.setTextViewText(node.applyAsInt(pack.vehicleName()), "试验车辆");
+        views.setTextViewText(node.applyAsInt(pack.electric()), "119");
+        views.setTextViewText(node.applyAsInt(pack.fuel()), "456 km");
+        views.setViewVisibility(node.applyAsInt(pack.battery()), View.VISIBLE);
+        views.setTextViewText(node.applyAsInt(pack.battery()), "71%");
+        views.setTextViewText(node.applyAsInt(pack.motion()), "驻车");
+        if (pack.charge() != null) {
+            views.setViewVisibility(node.applyAsInt(pack.charge()), View.VISIBLE);
+            views.setTextViewText(node.applyAsInt(pack.charge()), "车门已锁");
+        }
+        views.setTextViewText(node.applyAsInt(pack.time()),
+                LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)));
+        views.setViewVisibility(node.applyAsInt(controls.refresh()), View.VISIBLE);
+        for (String loading : controls.loading()) views.setViewVisibility(node.applyAsInt(loading), View.GONE);
+        for (int i = 0; i < slots.size(); i++) {
+            var slot = slots.get(i);
+            views.setViewVisibility(node.applyAsInt(slot.container()), View.VISIBLE);
+            views.setViewVisibility(node.applyAsInt(slot.icon()), View.VISIBLE);
+            if (res.getIdentifier(slot.progress(), "id", pack.packageName()) != 0)
+                views.setViewVisibility(node.applyAsInt(slot.progress()), View.GONE);
+            int drawable = res.getIdentifier(iconNames.get(i), "drawable", pack.packageName());
+            if (drawable == 0) throw new AssertionError("Missing official icon " + iconNames.get(i));
+            views.setImageViewResource(node.applyAsInt(slot.icon()), drawable);
+        }
+        card.view.updateAppWidget(views);
+        var clicks = new int[1];
+        var refreshes = new int[1];
+        var clicked = new String[]{"none"};
+        Runnable bindClicks = () -> {
+            for (int i = 0; i < slots.size(); i++) {
+                int target = i == 0 ? node.applyAsInt(slots.get(i).icon())
+                        : node.applyAsInt(slots.get(i).container());
+                String actionId = actionIds.get(i);
+                card.view.findViewById(target).setOnClickListener(view -> {
+                    clicks[0]++;
+                    clicked[0] = actionId;
+                });
+            }
+            card.view.findViewById(node.applyAsInt(controls.refresh())).setOnClickListener(view -> refreshes[0]++);
+        };
+        bindClicks.run();
+        var reading = app.widgets.read();
+        if (!Integer.valueOf(119).equals(reading.electricKm()) || !Integer.valueOf(456).equals(reading.fuelKm())
+                || !Integer.valueOf(71).equals(reading.electricPercent()) || reading.updatedAt() == 0
+                || !"试验车辆".equals(app.widgets.liVehicle()))
+            throw new AssertionError("Unexpected phone status " + reading);
+        Runnable update = () -> {
+            bindClicks.run();
+            card.view.updateAppWidget(views);
+            bindClicks.run();
+        };
+        var resolved = app.widgets.resolve();
+        if (resolved.size() != 4) throw new AssertionError("Expected four buttons " + resolved);
+        for (int i = 0; i < actionValues.size(); i++) {
+            var control = resolved.get(actionValues.get(i));
+            var expectedDirection = i == 0 ? ControlDirection.LOCK : null;
+            if (control == null || !control.ready() || control.target() == null
+                    || !titles.get(i).equals(control.target().title())
+                    || control.target().direction() != expectedDirection
+                    || !control.target().lockState().isEmpty())
+                throw new AssertionError("Unexpected button " + actionIds.get(i) + ": " + control);
+        }
+        int airDis = res.getIdentifier("widget_icon_air_dis", "drawable", pack.packageName());
+        int air = res.getIdentifier("widget_icon_air", "drawable", pack.packageName());
+        if (airDis != 0) {
+            views.setImageViewResource(node.applyAsInt(slots.get(2).icon()), airDis);
+            update.run();
+            if (app.widgets.resolve().get(CarAction.CLIMATE_TOGGLE) != null)
+                throw new AssertionError("Disabled air icon remained clickable");
+            views.setImageViewResource(node.applyAsInt(slots.get(2).icon()), air);
+            update.run();
+        }
+        app.arm();
+        var visible = GarageApp.class.getDeclaredField("screenVisible");
+        visible.setAccessible(true);
+        visible.setBoolean(app, true);
+        var result = new String[1];
+        clicks[0] = 0;
+        clicked[0] = "none";
+        refreshes[0] = 0;
+        var unlock = app.widgets.resolve().get(CarAction.UNLOCK);
+        if (unlock == null || !unlock.ready()) throw new AssertionError("Unlock unavailable");
+        app.actions.confirmExternalOnPhone(app.brand, CarAction.UNLOCK, unlock, () -> true, (state, note) -> result[0] = state);
+        if (refreshes[0] != 1) throw new AssertionError("Phone did not click refresh: " + result[0]);
+        if (result[0] != null) throw new AssertionError("Phone completed before refresh: " + result[0]);
+        views.setViewVisibility(node.applyAsInt("widget_anim_refresh"), View.VISIBLE);
+        update.run();
+        if (result[0] != null) throw new AssertionError("Phone completed while loading: " + result[0]);
+        views.setViewVisibility(node.applyAsInt("widget_anim_refresh"), View.GONE);
+        update.run();
+        if (clicks[0] != 1 || !"unlock".equals(clicked[0]) || !"dispatched".equals(result[0]))
+            throw new AssertionError("Phone did not dispatch once after loading: " + result[0]
+                    + " clicks=" + clicks[0] + " action=" + clicked[0]);
+        app.actions.finishControlObservation();
+
+        var session = new WearTransport.Session(ModuleRegistry.Wear.SPP, "fixture", 8293);
+        var service = GarageApp.class.getDeclaredField("serviceRunning");
+        service.setAccessible(true);
+        service.setBoolean(app, true);
+        var devicesField = WearLink.class.getDeclaredField("sessions");
+        devicesField.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        var devices = (java.util.Map<Object, WearTransport.Session>) devicesField.get(app.link);
+        var deviceConstructor = Class.forName(WearLink.class.getName() + "$Device")
+                .getDeclaredConstructor(ModuleRegistry.Wear.class, String.class);
+        deviceConstructor.setAccessible(true);
+        Object device = deviceConstructor.newInstance(session.transport(), session.node());
+        devices.put(device, session);
+        try {
+            java.util.function.Consumer<BandMessage> sendPrepare = request -> {
+                int beforeRefreshes = refreshes[0];
+                app.actions.prepare(session, request);
+                if (refreshes[0] != beforeRefreshes + 1)
+                    throw new AssertionError("Wear prepare did not click refresh: " + request.brand());
+                views.setViewVisibility(node.applyAsInt("widget_anim_refresh"), View.VISIBLE);
+                update.run();
+                views.setViewVisibility(node.applyAsInt("widget_anim_refresh"), View.GONE);
+                update.run();
+            };
+            sendPrepare.accept(new BandMessage("fixture-wrong", "prepare", CarAction.LOCK,
+                    "", ControlDirection.UNLOCK, "", -1, pack.id()));
+            if (currentToken(app.actions, session) != null)
+                throw new AssertionError("Issued confirmation for the wrong lock direction");
+            sendPrepare.accept(new BandMessage("fixture-lock-prepare", "prepare", CarAction.LOCK,
+                    "", ControlDirection.LOCK, "", -1, pack.id()));
+            String lockToken = currentToken(app.actions, session);
+            if (lockToken == null) throw new AssertionError("Wear prepare did not issue lock confirmation");
+            clicks[0] = 0;
+            clicked[0] = "none";
+            var executeLock = new BandMessage("fixture-lock-execute", "execute", CarAction.LOCK, lockToken, null);
+            app.actions.execute(session, executeLock);
+            if (clicks[0] != 1 || !"lock".equals(clicked[0]))
+                throw new AssertionError("Wear lock did not dispatch once: " + clicks[0] + " " + clicked[0]);
+            app.actions.execute(session, new BandMessage("fixture-lock-replay", "execute", CarAction.LOCK, lockToken, null));
+            if (clicks[0] != 1) throw new AssertionError("Wear lock token was replayable");
+            app.actions.finishControlObservation();
+
+            sendPrepare.accept(new BandMessage("fixture-climate-prepare", "prepare",
+                    CarAction.CLIMATE_TOGGLE, "", null, "", -1, pack.id()));
+            String climateToken = currentToken(app.actions, session);
+            if (climateToken == null) throw new AssertionError("Wear prepare did not issue climate confirmation");
+            String climateKey = app.widgets.resolve().get(CarAction.CLIMATE_TOGGLE).target().key();
+            views.setTextViewText(node.applyAsInt(pack.motion()), "驻车已锁");
+            update.run();
+            String changedKey = app.widgets.resolve().get(CarAction.CLIMATE_TOGGLE).target().key();
+            if (climateKey.equals(changedKey))
+                throw new AssertionError("Climate target did not change after motion edit: field=" + pack.motion()
+                        + " key=" + climateKey);
+            clicks[0] = 0;
+            clicked[0] = "none";
+            app.actions.execute(session, new BandMessage("fixture-climate-stale", "execute",
+                    CarAction.CLIMATE_TOGGLE, climateToken, null));
+            if (clicks[0] != 0) throw new AssertionError("Stale climate token clicked after card change");
+            sendPrepare.accept(new BandMessage("fixture-climate-prepare-2", "prepare",
+                    CarAction.CLIMATE_TOGGLE, "", null, "", -1, pack.id()));
+            climateToken = currentToken(app.actions, session);
+            if (climateToken == null) throw new AssertionError("Wear prepare did not renew climate confirmation");
+            app.actions.execute(session, new BandMessage("fixture-climate-execute", "execute",
+                    CarAction.CLIMATE_TOGGLE, climateToken, null));
+            if (clicks[0] != 1 || !"climate_toggle".equals(clicked[0]))
+                throw new AssertionError("Wear climate did not dispatch once: " + clicks[0] + " " + clicked[0]);
+            app.actions.finishControlObservation();
+        } finally {
+            devices.remove(device);
+        }
+        var withState = GarageApp.class.getDeclaredMethod("wireState", JSONObject.class, Boolean.class);
+        withState.setAccessible(true);
+        var reply = (JSONObject) withState.invoke(app, BandMessage.reply("fixture", "ready", ""), null);
+        if (!pack.id().equals(reply.getString("brand")) || !reply.getBoolean("brandControls")
+                || reply.getJSONArray("mapped").length() != 4 || reply.getJSONArray("available").length() != 4
+                || reply.getJSONObject("vehicle").getInt("electricPercent") != 71
+                || reply.getJSONObject("vehicle").getInt("electricKm") != 119
+                || reply.getJSONObject("controlDirections").length() != 1
+                || !"lock".equals(reply.getJSONObject("controlDirections").getString("lock")))
+            throw new AssertionError(reply);
+        views.setViewVisibility(node.applyAsInt(pack.login()), View.VISIBLE);
+        views.setViewVisibility(node.applyAsInt(controls.vehicleContainer()), View.GONE);
+        views.setTextViewText(node.applyAsInt(pack.vehicleName()), "");
+        update.run();
+        if (!VehicleStatus.EMPTY.equals(app.widgets.read())) throw new AssertionError("Guest retained previous reading");
+        service.setBoolean(app, false);
+        visible.setBoolean(app, false);
+        app.disarm();
+        return "PASS " + pack.id() + " icon_buttons layout, range, percent, four one-tap buttons, disabled icon skip, guest reset\n"
+                + "PASS phone refresh loading and same-minute completion, wearable token direction/replay/stale target checks\n"
+                + "WIRE=" + Base64.getEncoder().encodeToString(reply.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+
     private static String exerciseOwner(GarageApp app, BrandPack pack, GalaxyWidgets.Card card, byte[] installedEnvelope)
             throws Exception {
         var res = app.getPackageManager().getResourcesForApplication(pack.packageName());

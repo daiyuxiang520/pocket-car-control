@@ -577,7 +577,12 @@ class GalaxyWidgets implements BrandAdapter {
                     ? receivedAt : 0L);
             return new StatusPush(receivedAt, update.updatedAt());
         }
-        if (config.controls != null && update.updatedAt() <= refresh.previousTime) return null;
+        if (config.controls != null) {
+            boolean sameTimeRefresh = config.controls.minutePrecision() && refresh.sawLoading
+                    && update.updatedAt() == refresh.previousTime;
+            if (update.updatedAt() < refresh.previousTime
+                    || update.updatedAt() == refresh.previousTime && !sameTimeRefresh) return null;
+        }
         if (refreshResponseConfirmed(refresh.previousTime, update.updatedAt(), refresh.sawLoading || lockStateFlipped)) {
             boolean passive = refresh.observedPassively;
             if (config == BrandConfig.GALAXY || config == BrandConfig.LYNKCO) {
@@ -640,6 +645,7 @@ class GalaxyWidgets implements BrandAdapter {
 
     @Override public Map<CarAction, Control> resolve() {
         Card card = primary();
+        if (card == null) return Collections.emptyMap();
         if (config.ownerButtons != null) {
             long age = System.currentTimeMillis() - card.latest.updatedAt();
             boolean guest = tree.showsGuest(card.view);
@@ -681,11 +687,17 @@ class GalaxyWidgets implements BrandAdapter {
             String blockedReason = "";
             ControlDirection direction = button.match() == null ? null : button.match().direction();
             if (action == CarAction.LOCK) {
-                lockState = binding.lockState();
-                blockedReason = LockControl.blockedReason(lockState);
-                direction = ControlDirection.forLockState(lockState);
-                if (direction == ControlDirection.UNLOCK) title = "解锁车门";
-                if (direction == ControlDirection.LOCK) title = "上锁车门";
+                if (config.controls != null && config.controls.isIconButtons()) {
+                    direction = button.match() == null ? null : button.match().direction();
+                    if (direction == null) blockedReason = "请在手机核对车锁按钮";
+                    else if (!button.label().isEmpty()) title = button.label();
+                } else {
+                    lockState = binding.lockState();
+                    blockedReason = LockControl.blockedReason(lockState);
+                    direction = ControlDirection.forLockState(lockState);
+                    if (direction == ControlDirection.UNLOCK) title = "解锁车门";
+                    if (direction == ControlDirection.LOCK) title = "上锁车门";
+                }
             } else if (config.controls != null && action == CarAction.TRUNK) {
                 if (direction == null) blockedReason = "请核对尾门状态";
                 else title = direction == ControlDirection.OPEN ? "开启尾门" : "关闭尾门";
@@ -989,7 +1001,7 @@ class GalaxyWidgets implements BrandAdapter {
 
     boolean confirmLi(Target target) {
         Card card = primary();
-        if (config.controls == null || card == null || card.id != target.cardId()
+        if (config.controls == null || !config.controls.isLiAuto() || card == null || card.id != target.cardId()
                 || !hasNormalLayout(card) || card.view.revision <= target.revision()) return false;
         layoutForScan(card);
         return tree.confirmLi(card.view, target, providerVersion());

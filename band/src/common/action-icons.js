@@ -8,6 +8,8 @@ const LYNK_ICONS = {
 export function actionIcon(action, direction, lynkLabel) {
   if (action === 'window_toggle') return '/common/images/window_open.png'
   if (action === 'lock' && direction === 'lock') return '/common/images/lock-open.png'
+  if (action === 'unlock') return '/common/images/lock.png'
+  if (action === 'climate_toggle') return '/common/images/climate.png'
   if (action.indexOf('lynk_') === 0) {
     const glyph = Object.prototype.hasOwnProperty.call(LYNK_ICONS, lynkLabel) ? LYNK_ICONS[lynkLabel] : 'settings'
     return '/common/images/' + glyph + '.png'

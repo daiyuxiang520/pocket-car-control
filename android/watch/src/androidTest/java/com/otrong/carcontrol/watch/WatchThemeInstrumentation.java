@@ -18,6 +18,7 @@ import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.concurrent.FutureTask;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 
@@ -110,7 +111,7 @@ public final class WatchThemeInstrumentation extends Instrumentation {
                 handler.setAccessible(true);
                 handler.invoke(activity, request, reply);
                 var snapshot = new JSONObject((String) readField(activity, "storedSnapshot"));
-                String brand = reply.optString("brand");
+String brand = reply.optString("brand");
                 if (!snapshot.getString("brand").equals(brand) || !snapshot.getString("brandName").equals(reply.optString("brandName"))
                         || snapshot.getInt("electricKm") != reply.getJSONObject("vehicle").optInt("electricKm")
                         || snapshot.getInt("fuelKm") != reply.getJSONObject("vehicle").optInt("fuelKm")
@@ -132,6 +133,11 @@ public final class WatchThemeInstrumentation extends Instrumentation {
                     List<String> expected = List.of("lock", "climate", "find", "window_toggle");
                     if (!mapped.containsAll(expected) || !available.containsAll(expected)) {
                         throw new AssertionError("DEEPAL reply lacks four controls: " + reply);
+                    }
+                } else if ("CHANGAN".equals(brand)) {
+                    List<String> expected = List.of("lock", "unlock", "climate_toggle", "find");
+                    if (!mapped.containsAll(expected) || !available.containsAll(expected)) {
+                        throw new AssertionError("CHANGAN reply lacks four controls: " + reply);
                     }
                 } else {
                     throw new AssertionError("Unexpected brand " + brand);
