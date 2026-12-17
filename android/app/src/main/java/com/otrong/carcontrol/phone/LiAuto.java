@@ -4,6 +4,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -68,7 +69,9 @@ final class LiAuto {
             return new Profile("li_auto", BrandPack.resource(value, "vehicleContainer"),
                     BrandPack.resource(value, "alternateLayout"), BrandPack.resource(value, "refresh"),
                     BrandPack.resource(value, "iconPrefix"), BrandPack.field(value, "prompt", "[^\\p{C}]{1,24}"),
-                    List.copyOf(slots), Map.copyOf(slotLabels), Map.copyOf(labels), Map.copyOf(icons),
+                    List.copyOf(slots), Collections.unmodifiableMap(new LinkedHashMap<>(slotLabels)),
+                    Collections.unmodifiableMap(new LinkedHashMap<>(labels)),
+                    Collections.unmodifiableMap(new LinkedHashMap<>(icons)),
                     Map.of(), List.of(), false);
         }
 
@@ -116,7 +119,9 @@ final class LiAuto {
             return new Profile("icon_buttons", BrandPack.resource(value, "vehicleContainer"),
                     value.has("alternateLayout") ? BrandPack.resource(value, "alternateLayout") : "",
                     BrandPack.resource(value, "refresh"), BrandPack.resource(value, "iconPrefix"), "",
-                    List.copyOf(slots), Map.of(), Map.of(), Map.copyOf(icons), Map.copyOf(actionLabels),
+                    List.copyOf(slots), Map.of(), Map.of(),
+                    Collections.unmodifiableMap(new LinkedHashMap<>(icons)),
+                    Collections.unmodifiableMap(new LinkedHashMap<>(actionLabels)),
                     value.has("loading") ? resources(value, "loading") : List.of(), "minute".equals(timePrecision));
         }
 

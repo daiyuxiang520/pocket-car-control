@@ -456,10 +456,16 @@ public final class BrandCenterTest {
         assertTrue(comparison.contains("已安装规则（v2）"));
 
         List<String> lixiangFeatures = BrandResourceCenter.deriveFeatures(lixiangV3);
-        assertTrue(lixiangFeatures.contains("车况"));
-        assertTrue(lixiangFeatures.contains("授权驾驶"));
-        assertTrue(lixiangFeatures.contains("语音"));
-        assertTrue(lixiangFeatures.contains("快捷磁贴"));
+        assertEquals(List.of("车况", "车锁", "寻车", "空调", "尾门", "车窗", "极速制冷", "极速制热",
+                "除雪除冰", "授权驾驶", "前备厢", "左侧滑门", "右侧滑门", "方向盘加热", "语音", "快捷磁贴"),
+                lixiangFeatures);
+
+        assertEquals(List.of("车况", "车锁", "空调", "寻车", "切换车窗", "语音"),
+                BrandResourceCenter.deriveFeatures(deepalV3));
+
+        BrandPack changanV2 = BrandPackStore.verified(Files.readAllBytes(brandPacks().resolve("changan-v2.brandpack")));
+        assertEquals(List.of("车况", "闭锁", "解锁", "空调", "寻车/鸣笛", "语音", "快捷磁贴"),
+                BrandResourceCenter.deriveFeatures(changanV2));
 
         JSONObject readOnlyJson = new JSONObject(rules("lixiang").toString());
         readOnlyJson.remove("controls");

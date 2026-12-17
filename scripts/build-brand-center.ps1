@@ -16,6 +16,19 @@ $brands = @('lixiang', 'deepal', 'changan')
 $catalogBrands = @()
 $date = if ($env:SOURCE_DATE_EPOCH) { [DateTimeOffset]::FromUnixTimeSeconds([long]$env:SOURCE_DATE_EPOCH) } else { [DateTimeOffset]::UtcNow }
 
+# Keep localized literals ASCII-escaped so Windows PowerShell 5.1 never misdecodes UTF-8 without BOM as ANSI/CP1252.
+$labelVehicleStatus = [regex]::Unescape('\u8f66\u51b5')               # 车况
+$labelVoice = [regex]::Unescape('\u8bed\u97f3')                       # 语音
+$labelQuickTiles = [regex]::Unescape('\u5feb\u6377\u78c1\u8d34')      # 快捷磁贴
+$statusTrial = [regex]::Unescape('\u8bd5\u7528')                      # 试用
+$ownerButtonLabels = @(
+    [regex]::Unescape('\u8f66\u9501'),                                # 车锁
+    [regex]::Unescape('\u7a7a\u8c03'),                                # 空调
+    [regex]::Unescape('\u5bfb\u8f66'),                                # 寻车
+    [regex]::Unescape('\u5207\u6362\u8f66\u7a97')                     # 切换车窗
+)
+$quickTileActionIds = @('lock', 'climate', 'trunk', 'find', 'window_vent', 'window_open', 'defrost', 'sentry', 'heat', 'cool', 'purify')
+
 if ($Release) {
     if ($PSBoundParameters.ContainsKey('Mode') -and $Mode -ne 'release') {
         throw 'Cannot combine -Release with -Mode preview.'
@@ -162,18 +175,27 @@ foreach ($slug in $brands) {
     $iconHash = (Get-FileHash -LiteralPath $iconPath -Algorithm SHA256).Hash.ToLowerInvariant()
     if ($iconHash -ne $rules.icon.sha256) { throw "$slug icon digest does not match signed rules." }
 
-    $features = @('车况')
+    $features = @($labelVehicleStatus)
+    $hasQuickTileAction = $false
     if ($rules.controls -and $rules.controls.actions) {
         foreach ($action in $rules.controls.actions) {
             $label = [string]$action.label
             if ($label -and ($features -notcontains $label)) { $features += $label }
+            if (!$rules.ownerButtons -and ($quickTileActionIds -contains ([string]$action.id))) {
+                $hasQuickTileAction = $true
+            }
         }
     } elseif ($rules.ownerButtons) {
-        foreach ($label in @('车锁', '空调', '寻车', '切换车窗')) {
+        foreach ($label in $ownerButtonLabels) {
             if ($features -notcontains $label) { $features += $label }
         }
     }
-    if ($features -notcontains '语音') { $features += '语音' }
+    if (($rules.controls -or $rules.ownerButtons) -and ($features -notcontains $labelVoice)) {
+        $features += $labelVoice
+    }
+    if ($hasQuickTileAction -and ($features -notcontains $labelQuickTiles)) {
+        $features += $labelQuickTiles
+    }
 
     $entry = [ordered]@{
         id = $slug
@@ -185,7 +207,7 @@ foreach ($slug in $brands) {
         package = "$prefix/$slug.brandpack"
         icon = "$prefix/icon.webp"
         features = $features
-        status = '试用'
+        status = $statusTrial
         androidPackage = [string]$rules.packageName
     }
     $catalogBrands += $entry
@@ -218,8 +240,8 @@ foreach ($target in $targets) {
     New-Item -ItemType Directory -Path (Join-Path $target 'brands') -Force | Out-Null
     New-Item -ItemType Directory -Path (Join-Path $target '.well-known') -Force | Out-Null
     $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-    $catalogJson = ($catalog | ConvertTo-Json -Depth 8) + "`n"
-    $assetLinksJson = (ConvertTo-Json -InputObject $assetLinks -Depth 6) + "`n"
+    $catalogJson = (($catalog | ConvertTo-Json -Depth 8) -replace "`r`n", "`n") + "`n"
+    $assetLinksJson = ((ConvertTo-Json -InputObject $assetLinks -Depth 6) -replace "`r`n", "`n") + "`n"
     [System.IO.File]::WriteAllText((Join-Path $target 'brands/catalog.json'), $catalogJson, $utf8NoBom)
     [System.IO.File]::WriteAllText((Join-Path $target '.well-known/assetlinks.json'), $assetLinksJson, $utf8NoBom)
     Write-Output "Wrote brand center ($Mode mode) to $target"

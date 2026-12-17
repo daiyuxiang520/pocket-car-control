@@ -383,9 +383,15 @@ final class BrandResourceCenter {
         if (pack == null) return List.of();
         List<String> features = new ArrayList<>();
         features.add("车况");
-        if (pack.controls() != null && pack.controls().actionLabels() != null) {
-            for (String label : pack.controls().actionLabels().values()) {
-                if (label != null && !label.isBlank() && !features.contains(label)) features.add(label);
+        if (pack.controls() != null) {
+            if (pack.controls().actionLabels() != null && !pack.controls().actionLabels().isEmpty()) {
+                for (String label : pack.controls().actionLabels().values()) {
+                    if (label != null && !label.isBlank() && !features.contains(label)) features.add(label);
+                }
+            } else if (pack.controls().labels() != null) {
+                for (String label : pack.controls().labels().keySet()) {
+                    if (label != null && !label.isBlank() && !features.contains(label)) features.add(label);
+                }
             }
         } else if (pack.ownerButtons() != null) {
             for (String label : List.of("车锁", "空调", "寻车", "切换车窗")) {
@@ -396,10 +402,12 @@ final class BrandResourceCenter {
         if (hasControls && MiHomeVoice.supported(pack.id() + "_EXTERNAL") && !features.contains("语音")) {
             features.add("语音");
         }
-        if (pack.controls() != null && pack.ownerButtons() == null
-                && pack.controls().actionLabels() != null
-                && pack.controls().actionLabels().keySet().stream().anyMatch(QuickTiles.supportedActions()::contains)
-                && !features.contains("快捷磁贴")) {
+        boolean hasQuickTileAction = pack.controls() != null && pack.ownerButtons() == null
+                && ((pack.controls().actionLabels() != null
+                        && pack.controls().actionLabels().keySet().stream().anyMatch(QuickTiles.supportedActions()::contains))
+                || (pack.controls().labels() != null
+                        && pack.controls().labels().values().stream().anyMatch(QuickTiles.supportedActions()::contains)));
+        if (hasQuickTileAction && !features.contains("快捷磁贴")) {
             features.add("快捷磁贴");
         }
         return List.copyOf(features);
