@@ -349,12 +349,27 @@ public final class GarageApp extends Application {
 
     GalaxyProximity loadedCarKey() { return carKey; }
 
-    private void revokeCarKey() {
+    private SharedPreferences lynkPlanPreferences() {
+        return getSharedPreferences("lynkUnlockProfiles", MODE_PRIVATE);
+    }
+
+    private void reloadBrandScopedPreferences() {
+        vehicleName = normalizeVehicleName(prefs.getString(VEHICLE_NAME_KEY, DEFAULT_VEHICLE_NAME));
+        QuickTiles.setComponentsEnabled(this, quickTilesEnabled());
+    }
+
+    boolean hasSavedBrandProfile(BrandConfig candidate) {
+        return candidate != null && BrandProfileStore.hasSavedProfile(prefs, lynkPlanPreferences(), candidate);
+    }
+
+    private void suspendCarKey() {
         if (carKey != null) {
-            carKey.revoke();
+            carKey.suspend();
         } else {
+            GalaxyLiveIsland.cancel(this);
             ModuleRegistry.CarKey entry = ModuleRegistry.CarKey.forBrand(brand);
-            if (entry != null) entry.revokeSavedBinding(prefs);
+            if (entry != null) entry.suspendSavedMonitoring(prefs);
+            else washMode.clear();
         }
     }
 
@@ -364,7 +379,13 @@ public final class GarageApp extends Application {
         if (widgets == null) {
             brand = selected;
             modules.selectBrand(selected, false);
+            clearControlAuthorization();
+            BrandProfileStore.restoreSnapshot(prefs, lynkPlanPreferences(), selected);
+            reloadBrandScopedPreferences();
+            lynkKey.reload();
             widgets = createWidgets();
+            widgets.restore();
+            OppoVoiceShortcut.sync(this, oppoEnabled());
             updateWidgetListening();
             syncNotificationListener();
             changed();
@@ -372,21 +393,29 @@ public final class GarageApp extends Application {
         }
         if (brand == selected) return;
 
-        lynkKey.stop();
-        disarm();
+        BrandConfig previous = brand;
+        actions.revoke();
+        lynkKey.reload();
+        suspendCarKey();
         carKey = null;
         voiceIngress.stop();
-        miHomeVoiceStatus.cancelTest(brand);
+        miHomeVoiceStatus.cancelTest(previous);
         oppoTestResult = "";
-        modules.selectBrand(selected, true);
+        clearControlAuthorization();
+        BrandProfileStore.SwitchResult switchOutcome = BrandProfileStore.switchBrand(
+                prefs, lynkPlanPreferences(), modules, previous, selected);
         widgets.cancelRefresh("品牌已切换，请重新读取车况");
         widgets.setListening(false);
         brand = selected;
+        reloadBrandScopedPreferences();
+        lynkKey.reload();
         widgets = createWidgets();
-        if (brand.external()) widgets.restore();
+        widgets.restore();
         actions.onBrandChanged();
         loggedMissingCarImage = false;
-        lastResult = "品牌已切换，请核对或重新绑定" + brand.name + "小组件" + (brand.readOnly() ? "" : "并重新授权");
+        lastResult = BrandProfileStore.switchResultBanner(previous, brand, switchOutcome);
+        appendEvent("品牌已切换至" + brand.name, lastResult, false);
+        OppoVoiceShortcut.sync(this, oppoEnabled());
         syncNotificationListener();
         updateWidgetListening();
         changed();
@@ -855,6 +884,11 @@ public final class GarageApp extends Application {
                 .remove(ARMED_PACK_VERSION).remove(ARMED_PACK_SHA256).apply();
     }
 
+    private void clearControlAuthorization() {
+        armedCardId = AppWidgetManager.INVALID_APPWIDGET_ID;
+        clearSavedAuthorization();
+    }
+
     boolean hasDeferredControlAuthorization() {
         return armedCardId != AppWidgetManager.INVALID_APPWIDGET_ID
                 && widgets != null && widgets.primary() == null
@@ -879,6 +913,7 @@ public final class GarageApp extends Application {
     }
 
     private void restoreControlAuthorization() {
+        widgets.restore();
         ControlPolicy.AuthorizationRecord saved = savedAuthorization();
         armedCardId = saved.cardId();
         if (armedCardId == AppWidgetManager.INVALID_APPWIDGET_ID) {
@@ -888,12 +923,9 @@ public final class GarageApp extends Application {
             return;
         }
         boolean sameBrand = brand.id.equals(saved.brandId());
-        if (sameBrand) {
-            widgets.restore();
-            if (isArmed() || hasDeferredControlAuthorization()) {
-                updateWidgetListening();
-                return;
-            }
+        if (sameBrand && (isArmed() || hasDeferredControlAuthorization())) {
+            updateWidgetListening();
+            return;
         }
         boolean externalRuleRequiresReauth = sameBrand && brand.external();
         disarm();
@@ -934,18 +966,17 @@ public final class GarageApp extends Application {
 
     void disarm() {
         actions.revoke();
-        if (brand == BrandConfig.LYNKCO) lynkKey.revokeWidget();
+        if (brand == BrandConfig.LYNKCO) lynkKey.pauseForUnauthorized();
         boolean hadSaved = armedCardId != AppWidgetManager.INVALID_APPWIDGET_ID
                 || prefs.contains(ARMED_CARD_ID) || prefs.contains(ARMED_BRAND)
                 || prefs.contains(ARMED_PACK_VERSION) || prefs.contains(ARMED_PACK_SHA256);
         if (!hadSaved) {
-            revokeCarKey();
+            suspendCarKey();
             return;
         }
-        armedCardId = AppWidgetManager.INVALID_APPWIDGET_ID;
-        clearSavedAuthorization();
-        revokeCarKey();
-        appendEvent("车控授权已关闭", "车控与语音直控", false);
+        clearControlAuthorization();
+        suspendCarKey();
+        appendEvent("车控授权已关闭", "车控、语音直控与蓝牙钥匙监测已暂停", false);
         updateWidgetListening();
         changed();
     }

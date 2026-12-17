@@ -97,6 +97,7 @@ final class GalaxyProximity {
 
     Binding binding() { return binding; }
     String savedKeyLabel() {
+        if (binding == null) return "";
         String address = binding.address();
         String name = prefs.getString(DEVICE_NAME, "");
         return (name.isEmpty() ? "车机" : name + " ·") + " 尾号 " + address.substring(address.length() - 5);
@@ -534,6 +535,21 @@ final class GalaxyProximity {
         if (!running()) return;
         ended(session, "监测已暂停");
         app.stopService(new Intent(app, GalaxyProximityService.class));
+    }
+
+    void suspend() {
+        stop();
+        clearAddressObservation();
+        autoConfirmWaitSince = -1L;
+        GalaxyLiveIsland.cancel(app);
+        suspendSavedMonitoring(prefs);
+    }
+
+    static void suspendSavedMonitoring(SharedPreferences prefs) {
+        new GalaxyWashMode(prefs).clear();
+        if (prefs.contains(MONITORING)) {
+            prefs.edit().putBoolean(MONITORING, false).apply();
+        }
     }
 
     void revoke() {

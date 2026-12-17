@@ -72,9 +72,9 @@ final class ConfirmationCoordinator {
         return wearable.currentTarget(session.confirmationKey());
     }
 
-    private String confirmationKey(CarAction action, BrandAdapter.Target target) {
-        String key = "confirm." + app.brand.brand.name() + "." + action.id;
-        if (app.brand != BrandConfig.LYNKCO) return key;
+    static String confirmationKey(BrandConfig brand, CarAction action, BrandAdapter.Target target) {
+        String key = "confirm." + brand.id + "." + action.id;
+        if (brand != BrandConfig.LYNKCO) return key;
         String function = target.lockState();
         if (target.isLynkLock()) function = "车锁";
         else if (target.isLynkWindow()) function = "车窗";
@@ -83,6 +83,10 @@ final class ConfirmationCoordinator {
             function = target.lynkIcon() == null ? target.fingerprint() : target.lynkIcon().category;
         }
         return key + "." + target.slot() + "." + function;
+    }
+
+    private String confirmationKey(CarAction action, BrandAdapter.Target target) {
+        return confirmationKey(app.brand, action, target);
     }
 
     static boolean isStatelessQuickAction(CarAction action, BrandAdapter.Target target) {

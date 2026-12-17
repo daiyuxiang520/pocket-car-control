@@ -267,8 +267,12 @@ public final class LynkKeyService extends Service {
             return;
         }
         var card = app.lynkKey.cardState();
-        if (card == LynkKeyAutomation.CardState.NEEDS_REVIEW || card == LynkKeyAutomation.CardState.UNAUTHORIZED) {
+        if (card == LynkKeyAutomation.CardState.NEEDS_REVIEW) {
             app.lynkKey.revokeWidget();
+            return;
+        }
+        if (card == LynkKeyAutomation.CardState.UNAUTHORIZED) {
+            app.lynkKey.pauseForUnauthorized();
             return;
         }
         if (charging.blocksAutomation(app.pauseKeyWhileCharging())) {
