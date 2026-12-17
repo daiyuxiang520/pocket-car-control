@@ -1302,11 +1302,18 @@ public final class MainActivity extends Activity {
             phoneConfirmation.setVisibility(View.GONE);
             pendingConfirmationBanner.setVisibility(View.GONE);
             boolean hasProvider = app.widgets != null && app.widgets.probe();
+            String missingProviderHint = "请先安装并登录" + app.brand.appName + " App。";
+            if (!hasProvider && app.brand.external() && app.brand.pack != null) {
+                BrandPack.OfficialState state = app.brand.pack.officialState(getPackageManager());
+                if (state.status() == BrandPack.OfficialStatus.UNRECOGNIZED) {
+                    missingProviderHint = "检测到签名不符的应用，请安装官方正版" + app.brand.appName + " App。";
+                } else if (state.trusted()) {
+                    missingProviderHint = "未在当前" + app.brand.appName + " App 中发现对应桌面小组件。";
+                }
+            }
             setupStatus.setText(app.needsBrandSelection() ? "请先选择车辆品牌"
-                    : app.brand.readOnly() ? (hasProvider ? "添加后读取官方卡片车况。"
-                    : "系统未发现兼容的官方小组件，请核对官方 App 版本。")
-                    : hasProvider ? "授权添加后，同步卡片车况和四个车控按钮。"
-                    : "请先安装并登录" + app.brand.appName + " App。");
+                    : app.brand.readOnly() ? (hasProvider ? "添加后读取官方卡片车况。" : missingProviderHint)
+                    : hasProvider ? "授权添加后，同步卡片车况和四个车控按钮。" : missingProviderHint);
             addWidget.setEnabled(hasProvider && pendingBind == NO_WIDGET);
             return;
         }
