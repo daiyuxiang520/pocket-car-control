@@ -276,9 +276,9 @@ public final class MainActivity extends Activity {
     }
 
     void confirmBrandChange(BrandConfig selected) {
+        boolean targetHasSaved = app.hasSavedBrandProfile(selected);
         dialogs.builder().setTitle("切换到" + selected.name + "？")
-                .setMessage("切换后请核对或重新绑定" + selected.name + "的官方小组件"
-                        + (selected.readOnly() ? "以同步车况。" : "，并重新开启车控授权。"))
+                .setMessage(BrandProfileStore.switchDialogMessage(app.brand, selected, targetHasSaved))
                 .setNegativeButton("取消", null)
                 .setPositiveButton("切换品牌", (dialog, which) -> selectBrand(selected))
                 .show();
@@ -2302,6 +2302,13 @@ public final class MainActivity extends Activity {
             case MONITORING -> lynk ? currentStatus : proximity.monitoringSummary();
             case UNSUPPORTED -> "自动监测需要支持低功耗蓝牙的 Android 12 或更新版本手机。";
             case LOADING -> "等待顶部小组件加载车辆信息";
+            case AUTHORIZATION -> {
+                boolean hasSavedKey = lynk ? app.lynkKey.addressReviewed() : proximity.binding() != null;
+                if (!hasSavedKey) yield "";
+                String savedLabel = lynk ? app.lynkKey.savedKeyLabel() : proximity.savedKeyLabel();
+                yield "已保留蓝牙钥匙配置" + (savedLabel.isEmpty() ? "" : "（" + savedLabel + "）")
+                        + "，当前默认未启用；请先开启「允许车控」，再手动启用监测。";
+            }
             case KEY -> lynk && !app.lynkKey.address().isEmpty() ? "请核对本车与首页顶部小组件" : "";
             default -> "";
         };

@@ -82,19 +82,22 @@ final class ModuleRegistry {
 
     enum CarKey {
         GALAXY(BrandConfig.GALAXY, GalaxyProximity::new, GalaxyProximity::revokeSavedBinding,
-                GalaxyCapabilityPack.INSTANCE, BleCarTransport::new);
+                GalaxyProximity::suspendSavedMonitoring, GalaxyCapabilityPack.INSTANCE, BleCarTransport::new);
 
         private final BrandConfig brand;
         private final CarKeyFactory factory;
         private final Consumer<SharedPreferences> revokeSavedBinding;
+        private final Consumer<SharedPreferences> suspendSavedMonitoring;
         private final CapabilityPack capabilityPack;
         private final Supplier<CarTransport> transportFactory;
 
         CarKey(BrandConfig brand, CarKeyFactory factory, Consumer<SharedPreferences> revokeSavedBinding,
+               Consumer<SharedPreferences> suspendSavedMonitoring,
                CapabilityPack capabilityPack, Supplier<CarTransport> transportFactory) {
             this.brand = brand;
             this.factory = factory;
             this.revokeSavedBinding = revokeSavedBinding;
+            this.suspendSavedMonitoring = suspendSavedMonitoring;
             this.capabilityPack = capabilityPack;
             this.transportFactory = transportFactory;
         }
@@ -111,6 +114,8 @@ final class ModuleRegistry {
         CarTransport openTransport() { return transportFactory.get(); }
 
         void revokeSavedBinding(SharedPreferences prefs) { revokeSavedBinding.accept(prefs); }
+
+        void suspendSavedMonitoring(SharedPreferences prefs) { suspendSavedMonitoring.accept(prefs); }
     }
 
     private interface WearFactory {

@@ -97,8 +97,9 @@ final class LynkKeyAutomation {
 
     String savedKeyLabel() {
         String active = address();
-        return BluetoothAdapter.checkBluetoothAddress(active)
-                ? savedName() + " · 地址尾号 " + active.substring(active.length() - 5) : "";
+        if (!BluetoothAdapter.checkBluetoothAddress(active)) return "";
+        String name = savedName();
+        return (name.isEmpty() ? "车机" : name) + " · 地址尾号 " + active.substring(active.length() - 5);
     }
 
     private GalaxyKeyAddresses reviewedAddresses() {
@@ -239,6 +240,22 @@ final class LynkKeyAutomation {
 
     void clearMonitoringIntent() {
         prefs.edit().remove(MONITORING).apply();
+    }
+
+    void reload() {
+        stop();
+        unlockProfiles = null;
+        link.clear();
+        status = "";
+        signal = null;
+        connectedTransitions = List.of();
+        broadcastTransitions = List.of();
+    }
+
+    void pauseForUnauthorized() {
+        link.clear();
+        clearMonitoringIntent();
+        stop("车控授权已关闭，监测已暂停");
     }
 
     void revokeWidget() {

@@ -619,6 +619,9 @@ final class BrandCenterUi {
         }
 
         add(hero, row, 0);
+        TextView switchHint = makeText(BrandProfileStore.brandCenterHint(), 12, Tone.MUTED, false);
+        switchHint.setLineSpacing(dp(2), 1f);
+        add(hero, switchHint, 10);
         add(pageBody, hero, 0);
     }
 
@@ -758,7 +761,10 @@ final class BrandCenterUi {
         capabilities.setEllipsize(TextUtils.TruncateAt.END);
         add(card, capabilities, 3);
 
-        String actionPrompt = active ? "当前车辆品牌" : (app.needsBrandSelection() ? "点击启用 ›" : "点击切换 ›");
+        boolean hasSaved = !active && !app.needsBrandSelection() && app.hasSavedBrandProfile(brand);
+        String actionPrompt = active ? "当前车辆品牌"
+                : (app.needsBrandSelection() ? "点击启用 ›"
+                : (hasSaved ? "已保留配置 · 点击切换 ›" : "点击切换 ›"));
         TextView footer = makeText(actionPrompt, 12, active ? Tone.MUTED : Tone.ACCENT, !active);
         add(card, footer, 9);
 
@@ -868,6 +874,9 @@ final class BrandCenterUi {
             default -> (installed != null ? "已下载 v" + pack.version() : "适配包 v" + entry.version())
                     + " · 适配官方 " + entry.officialVersionName();
         };
+        if (!currentBrand && installed != null && !app.needsBrandSelection() && app.hasSavedBrandProfile(installed)) {
+            subtitle += " · 已保留配置";
+        }
         TextView subtitleView = makeText(subtitle, 12, Tone.MUTED, false);
         add(meta, subtitleView, 3);
 
@@ -996,8 +1005,10 @@ final class BrandCenterUi {
         add(meta, titleRow, 0);
 
         String iconNote = hasIconDigest && !iconVerified ? " · 图标待修复" : "";
+        String savedNote = !currentBrand && !app.needsBrandSelection() && app.hasSavedBrandProfile(brand)
+                ? " · 已保留配置" : "";
         String subtitle = "适配包 v" + pack.version() + " · 适配官方 "
-                + shortOfficialVersion(pack.officialVersionName(), pack.officialVersion()) + iconNote;
+                + shortOfficialVersion(pack.officialVersionName(), pack.officialVersion()) + iconNote + savedNote;
         add(meta, makeText(subtitle, 12, Tone.MUTED, false), 3);
 
         LinearLayout.LayoutParams metaParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
