@@ -1,0 +1,94 @@
+{
+  "schema": 2,
+  "id": "CHANGAN",
+  "name": "长安引力域",
+  "version": 2,
+  "minPhoneVersionCode": 175,
+  "officialVersionName": "3.3.0",
+  "packageName": "com.changan.uni",
+  "provider": "com.changan.uni.widget.CarWidget4x2",
+  "officialVersion": 321,
+  "certificate": "d8e4296eade7685be5a0cd0a4f0cae172b4bc160094fc71eb1bf42f06eb4d178",
+  "layout": "widget_trad_car_4x2",
+  "icon": {
+    "path": "changan/v2/icon.webp",
+    "sha256": "11e95a6969cbd8368e9cfeb9dd6b3571e711065ebeafebae39b3d23c9172e49a"
+  },
+  "changeNotes": "新增长安引力域外置品牌语音（闭锁、解锁、空调、寻车/鸣笛），并支持品牌资源中心在线获取与图标缓存。",
+  "fields": {
+    "vehicleName": "tv_car_name",
+    "login": "layout_no_login",
+    "electric": "tv_remaining_distance",
+    "battery": "tv_power_percent",
+    "fuel": "tv_remaining_fuel",
+    "charge": "widget_tv_control_state",
+    "motion": "widget_tv_state",
+    "time": "tv_update"
+  },
+  "controls": {
+    "profile": "icon_buttons",
+    "vehicleContainer": "layout_content",
+    "refresh": "widget_bt_refresh",
+    "iconPrefix": "widget_icon_",
+    "timePrecision": "minute",
+    "loading": [
+      "widget_anim_refresh"
+    ],
+    "slots": [
+      {
+        "container": "widget_bt1_container",
+        "icon": "widget_bt1",
+        "progress": "widget_bt1_anim"
+      },
+      {
+        "container": "widget_bt2_container",
+        "icon": "widget_bt2",
+        "progress": "widget_bt2_anim"
+      },
+      {
+        "container": "widget_bt3_container",
+        "icon": "widget_bt3",
+        "progress": "widget_bt3_anim"
+      },
+      {
+        "container": "widget_bt4_container",
+        "icon": "widget_bt4",
+        "progress": "widget_bt4_anim"
+      }
+    ],
+    "actions": [
+      {
+        "id": "lock",
+        "label": "闭锁",
+        "direction": "lock",
+        "tap": [
+          "lock",
+          "lock_sel"
+        ]
+      },
+      {
+        "id": "unlock",
+        "label": "解锁",
+        "tap": [
+          "unlock",
+          "unlock_sel"
+        ]
+      },
+      {
+        "id": "climate_toggle",
+        "label": "空调",
+        "tap": [
+          "air"
+        ]
+      },
+      {
+        "id": "find",
+        "label": "寻车/鸣笛",
+        "tap": [
+          "find_car",
+          "find_car_sel"
+        ]
+      }
+    ]
+  }
+}

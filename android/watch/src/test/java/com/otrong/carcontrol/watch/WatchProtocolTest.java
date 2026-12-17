@@ -11,6 +11,43 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public final class WatchProtocolTest {
+    @Test public void prepareAllowsSlowRefreshAndHonorsExplicitCapability() throws Exception {
+        for (String brand : new String[]{"CHANGAN", "LIXIANG"}) {
+            JSONObject reply = new JSONObject().put("brand", brand);
+            assertEquals(13000, WatchProtocol.requestTimeout("prepare", WatchProtocol.refreshBeforePrepare(reply)));
+            assertFalse(WatchProtocol.refreshBeforePrepare(reply.put("refreshBeforePrepare", false)));
+        }
+        JSONObject other = new JSONObject().put("brand", "DEEPAL");
+        assertFalse(WatchProtocol.refreshBeforePrepare(other));
+        assertTrue(WatchProtocol.refreshBeforePrepare(other.put("refreshBeforePrepare", true)));
+        assertEquals(8000, WatchProtocol.requestTimeout("prepare", false));
+        assertEquals(8000, WatchProtocol.requestTimeout("execute", true));
+        assertEquals(13000, WatchProtocol.requestTimeout("refresh", false));
+    }
+
+    @Test public void iconButtonActionsAreKnownWithoutRequiringSwitchDirection() throws Exception {
+        assertEquals("解锁", WatchProtocol.controlLabel("unlock", null));
+        assertEquals("空调", WatchProtocol.controlLabel("climate_toggle", null));
+        assertFalse(WatchProtocol.needsDirection("unlock", true));
+        assertFalse(WatchProtocol.needsDirection("climate_toggle", true));
+        assertTrue(WatchProtocol.needsDirection("lock", true));
+        assertEquals("lock.png", WatchProtocol.iconAsset("unlock", ""));
+        assertEquals("climate.png", WatchProtocol.iconAsset("climate_toggle", ""));
+        assertEquals("lock-open.png", WatchProtocol.iconAsset("lock", "lock"));
+        assertEquals("lock.png", WatchProtocol.iconAsset("lock", "unlock"));
+        var known = WatchProtocol.knownActions(new JSONArray().put("lock").put("unlock").put("climate_toggle").put("find"));
+        assertEquals(java.util.List.of("lock", "unlock", "climate_toggle", "find"), known);
+        var directions = WatchProtocol.readControlDirections(new JSONObject().put("lock", "lock"), "");
+        assertEquals(Map.of("lock", "lock"), directions);
+    }
+
+    @Test public void liControlsRequireExplicitDirection() throws Exception {
+        for (String id : new String[]{"li_remote", "li_wheel", "li_frunk", "li_left", "li_right"}) {
+            assertTrue(WatchProtocol.needsDirection(id, true));
+            assertEquals("close", WatchProtocol.readControlDirections(new JSONObject().put(id, "close"), "").get(id));
+        }
+    }
+
     @Test public void pullRefreshRequiresAnUpwardGestureAndEnoughTravel() {
         assertEquals(0, VerticalPagerView.refreshStage(-85, 0, 8, 50));
         assertEquals(0, VerticalPagerView.refreshStage(60, 62, 8, 50));

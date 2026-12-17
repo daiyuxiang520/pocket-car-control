@@ -644,7 +644,8 @@ public final class WatchActivity extends Activity implements BluetoothPhoneClien
         pending = req;
         renderMeta();
 
-        long timeout = "hello".equals(type) ? HELLO_TIMEOUT_MS : "refresh".equals(type) ? 13_000 : 8_000;
+        long timeout = "hello".equals(type) ? HELLO_TIMEOUT_MS
+                : WatchProtocol.requestTimeout(type, refreshBeforePrepare);
         main.postDelayed(requestTimeoutTask, timeout);
         try {
             JSONObject request = "car_image".equals(type)
@@ -767,7 +768,7 @@ public final class WatchActivity extends Activity implements BluetoothPhoneClien
         if ("hello".equals(request.type())) {
             if ("hello-reply".equals(reply.optString("type")) && reply.has("v") && reply.has("protocol")) {
                 recordEvent("recv", request, "hello-reply");
-                applyBrand(reply.optString("brand"));
+                applyBrand(reply.optString("brand"), reply.optString("brandName"));
                 finishHello(reply);
             }
             return;
@@ -840,7 +841,7 @@ public final class WatchActivity extends Activity implements BluetoothPhoneClien
         String receipt = "execute".equals(request.type()) ? "execute_ack:" + reply.optString("status") : "";
         recordEvent("recv", request, receipt);
         reconnectAttempt = 0;
-        applyBrand(reply.optString("brand"));
+        applyBrand(reply.optString("brand"), reply.optString("brandName"));
         WearThemeSync.Report previousThemeReport = themeSyncReport();
         receiveTheme(reply);
         boolean firstReply = !linked || !mode.equals(replyMode);
@@ -862,8 +863,10 @@ public final class WatchActivity extends Activity implements BluetoothPhoneClien
         List<String> replyMapped = reply.has("mapped")
                 ? WatchProtocol.knownActions(reply.optJSONArray("mapped"))
                 : new ArrayList<>(replyAvailable);
-        replyAvailable.removeIf(action -> "LYNKCO".equals(brand) != action.startsWith("lynk_"));
-        replyMapped.removeIf(action -> "LYNKCO".equals(brand) != action.startsWith("lynk_"));
+        brandControls = reply.optBoolean("brandControls");
+        refreshBeforePrepare = WatchProtocol.refreshBeforePrepare(reply);
+        replyAvailable.removeIf(this::unsupportedBrandAction);
+        replyMapped.removeIf(this::unsupportedBrandAction);
         if (replyMapped.size() > WatchProtocol.HOME_ACTIONS) {
             replyMapped = new ArrayList<>(replyMapped.subList(0, WatchProtocol.HOME_ACTIONS));
         }
@@ -908,7 +911,7 @@ public final class WatchActivity extends Activity implements BluetoothPhoneClien
         if ("live".equals(mode) && vehicle != null && vehicle.optLong("updatedAt") > 0) {
             try {
                 JSONObject snapshot = new JSONObject(vehicle.toString());
-                snapshot.put("brand", brand);
+                snapshot.put("brand", brand).put("brandName", externalBrandName);
                 snapshot.put("mapped", new JSONArray(mapped));
                 if ("LYNKCO".equals(brand)) {
                     snapshot.put("controlLabels", lynkControlLabels);
@@ -922,6 +925,9 @@ public final class WatchActivity extends Activity implements BluetoothPhoneClien
                 }
             } catch (JSONException ignored) {
             }
+        } else if ("live".equals(mode) && externalBrand() && !storedSnapshot.isEmpty()) {
+            storedSnapshot = "";
+            prefs.edit().remove(SNAPSHOT_KEY).apply();
         }
 
         String voiceAction = WatchProtocol.voiceAction(brand, reply.optString("voiceAction"));
@@ -1174,7 +1180,7 @@ public final class WatchActivity extends Activity implements BluetoothPhoneClien
     }
 
     private boolean optionalStatusBrand() {
-        return "LYNKCO".equals(brand) || "ZEEKR".equals(brand);
+        return !"GALAXY".equals(brand) && !"GEELY".equals(brand);
     }
 
     private static boolean blankMotion(String motion) {
@@ -1422,7 +1428,8 @@ public final class WatchActivity extends Activity implements BluetoothPhoneClien
     }
 
     private void showDefaultCarImage() {
-        showCarBitmap("ZEEKR".equals(brand) ? null : assetBitmap("starshine-8.png"));
+        showCarBitmap("GALAXY".equals(brand) || "GEELY".equals(brand) || "LYNKCO".equals(brand)
+                ? assetBitmap("starshine-8.png") : null);
     }
 
     private void loadCachedCarImage() {
@@ -1468,8 +1475,25 @@ public final class WatchActivity extends Activity implements BluetoothPhoneClien
         }
     }
 
+    private boolean brandControls;
+    private boolean refreshBeforePrepare;
+    private String externalBrandName = "";
+
+    private boolean unsupportedBrandAction(String action) {
+        if (action.startsWith("li_")) return !brandControls || !"LIXIANG".equals(brand);
+        return "LYNKCO".equals(brand) != action.startsWith("lynk_");
+    }
+
+    private boolean externalBrand() {
+        return !List.of("GALAXY", "LYNKCO", "GEELY", "ZEEKR").contains(brand);
+    }
+
     private static String normalizeBrand(String value) {
-        return "LYNKCO".equals(value) || "GEELY".equals(value) || "ZEEKR".equals(value) ? value : "GALAXY";
+        return value.matches("[A-Z][A-Z0-9_]{1,23}") ? value : "GALAXY";
+    }
+
+    private static String displayBrandName(String name) {
+        return name.matches("[^\\p{C}]{1,24}") ? name : "车辆";
     }
 
     private String brandName() {
@@ -1477,12 +1501,14 @@ public final class WatchActivity extends Activity implements BluetoothPhoneClien
             case "LYNKCO" -> "领克";
             case "GEELY" -> "吉利汽车";
             case "ZEEKR" -> "极氪";
-            default -> "银河";
+            case "GALAXY" -> "银河";
+            default -> externalBrandName.isEmpty() ? "车辆" : externalBrandName;
         };
     }
 
-    private void applyBrand(String value) {
+    private void applyBrand(String value, String name) {
         String next = normalizeBrand(value);
+        externalBrandName = displayBrandName(name);
         if (brand.equals(next)) return;
         brand = next;
         clearConfirmationState();
@@ -1513,6 +1539,7 @@ public final class WatchActivity extends Activity implements BluetoothPhoneClien
             JSONObject snapshot = new JSONObject(raw);
             if (snapshot.optLong("updatedAt") <= 0) return;
             brand = normalizeBrand(snapshot.optString("brand"));
+            externalBrandName = displayBrandName(snapshot.optString("brandName"));
             if ("LYNKCO".equals(brand)) {
                 controlStates = snapshot.optJSONObject("controlStates");
                 lynkControlLabels = controlStates == null ? null : snapshot.optJSONObject("controlLabels");
@@ -1729,7 +1756,8 @@ public final class WatchActivity extends Activity implements BluetoothPhoneClien
             return;
         }
         if (mapped.isEmpty()) {
-            targetEmpty.setText(linked ? "请在手机配置" + brandName() + "卡片" : "连接手机后显示已映射车控");
+            targetEmpty.setText(externalBrand() && !brandControls ? "当前品牌仅支持读取车况"
+                    : linked ? "请在手机配置" + brandName() + "卡片" : "连接手机后显示已映射车控");
             targetEmpty.setVisibility(View.VISIBLE);
             return;
         }

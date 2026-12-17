@@ -42,7 +42,7 @@ final class MiHomeCommandList {
         else state = CardState.PARTIAL;
 
         List<Row> rows = new ArrayList<>();
-        for (MiHomeVoice.Command command : MiHomeVoice.commands(brand.namespace)) {
+        for (MiHomeVoice.Command command : brand.readOnly() ? new MiHomeVoice.Command[0] : MiHomeVoice.commands(brand.namespace)) {
             rows.add(new Row(label(brand, command), status(brand, command, visibleControls, state),
                     brand.namespace + ":" + command.name()));
         }
@@ -72,11 +72,12 @@ final class MiHomeCommandList {
         BrandAdapter.Control control = controls.get(action);
         if (control == null) return missing;
         BrandAdapter.Target target = control.target();
-        if (target.direction() == null && (command == MiHomeVoice.Command.LOCK_TOGGLE
+        if (target.direction() == null && MiHomeVoice.requiredDirection(brand.namespace, command) == null
+                && (command == MiHomeVoice.Command.LOCK_TOGGLE
                 || command == MiHomeVoice.Command.WINDOW_TOGGLE || action.isSwitch())) {
             return "已配置 · 当前方向待确认";
         }
-        if (command.directionBlock(target.direction()).isEmpty()) return "已配置";
+        if (MiHomeVoice.directionBlock(brand.namespace, command, target.direction()).isEmpty()) return "已配置";
         return target.direction() == null ? "已配置 · 当前方向待确认" : "已配置 · 当前方向不可用";
     }
 

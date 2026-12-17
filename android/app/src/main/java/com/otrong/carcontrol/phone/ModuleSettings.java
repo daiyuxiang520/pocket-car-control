@@ -19,26 +19,34 @@ final class ModuleSettings {
         if (prefs.contains(LEGACY_WEAR_MODE)) prefs.edit().remove(LEGACY_WEAR_MODE).apply();
     }
 
-    BrandConfig brand() { return BrandConfig.fromId(prefs.getString(BRAND, "")); }
-    boolean hasBrand() { return prefs.contains(BRAND); }
+    private java.util.List<BrandConfig> external = java.util.List.of();
+
+    void setExternalBrands(java.util.List<BrandConfig> brands) { external = java.util.List.copyOf(brands); }
+
+    BrandConfig brand() {
+        String id = prefs.getString(BRAND, "");
+        return external.stream().filter(config -> config.id.equals(id)).findFirst().orElseGet(() -> BrandConfig.fromId(id));
+    }
+
+    boolean hasBrand() { return prefs.contains(BRAND) && prefs.getString(BRAND, "").equals(brand().id); }
 
     void selectBrand(BrandConfig brand, boolean switching) {
-        var change = prefs.edit().putString(BRAND, brand.brand.name());
+        var change = prefs.edit().putString(BRAND, brand.id);
         if (switching) change.putBoolean(MI_HOME_ENABLED, false);
         change.apply();
     }
 
     private static String voiceKey(ModuleRegistry.Voice source, BrandConfig brand) {
         // The legacy switch is always for the selected brand and resets on a switch.
-        return source == ModuleRegistry.Voice.MI_HOME ? MI_HOME_ENABLED : "voice.oppo." + brand.brand.name();
+        return source == ModuleRegistry.Voice.MI_HOME ? MI_HOME_ENABLED : "voice.oppo." + brand.id;
     }
 
     boolean voiceEnabled(ModuleRegistry.Voice source, BrandConfig brand) {
-        return hasBrand() && brand == brand() && prefs.getBoolean(voiceKey(source, brand), false);
+        return !brand.readOnly() && hasBrand() && brand == brand() && prefs.getBoolean(voiceKey(source, brand), false);
     }
 
     void setVoiceEnabled(ModuleRegistry.Voice source, BrandConfig brand, boolean enabled) {
-        if (hasBrand() && brand == brand()) prefs.edit().putBoolean(voiceKey(source, brand), enabled).apply();
+        if (!brand.readOnly() && hasBrand() && brand == brand()) prefs.edit().putBoolean(voiceKey(source, brand), enabled).apply();
     }
 
     boolean wearEnabled() { return prefs.getBoolean(WEAR_ENABLED, false); }

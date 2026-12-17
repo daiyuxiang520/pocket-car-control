@@ -4,11 +4,15 @@ import android.annotation.SuppressLint;
 import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Rect;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.BitmapDrawable;
 import android.util.TypedValue;
 import android.widget.ImageView;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -29,8 +33,9 @@ final class WidgetIcons {
     private final Map<Resources, Catalog> catalogs = new WeakHashMap<>();
 
     Match identify(ImageView image, String version) {
-        if (config.iconPrefix == null) return null;
-        if (!(image.getDrawable() instanceof BitmapDrawable drawable)) return null;
+        boolean rendered = config.ownerButtons != null;
+        Drawable drawable = image.getDrawable();
+        if (drawable == null || !rendered && (config.iconPrefix == null || !(drawable instanceof BitmapDrawable))) return null;
         Resources resources = image.getResources();
         int density = resources.getDisplayMetrics().densityDpi;
         Catalog catalog = catalogs.get(resources);
@@ -38,7 +43,17 @@ final class WidgetIcons {
             catalog = new Catalog(version, density, load(resources));
             catalogs.put(resources, catalog);
         }
-        Bitmap bitmap = drawable.getBitmap();
+        Bitmap bitmap = rendered ? renderIcon(drawable) : ((BitmapDrawable) drawable).getBitmap();
+        try {
+            Match match = uniqueMatch(bitmap, catalog);
+            if (match == null && rendered) match = nearMatch(bitmap, catalog);
+            return match;
+        } finally {
+            if (rendered) bitmap.recycle();
+        }
+    }
+
+    private static Match uniqueMatch(Bitmap bitmap, Catalog catalog) {
         if (bitmap == null || bitmap.isRecycled()) return null;
         Match match = null;
         for (Icon icon : catalog.icons()) {
@@ -47,6 +62,52 @@ final class WidgetIcons {
             match = icon.match();
         }
         return match;
+    }
+
+    // VectorDrawable raster caches can be reused at a widget's view size instead of 48px.
+    // Keep exact matching first, then accept only a close, clearly separated owner icon match.
+    private static Match nearMatch(Bitmap bitmap, Catalog catalog) {
+        if (bitmap == null || bitmap.isRecycled()
+                || bitmap.getWidth() != 48 || bitmap.getHeight() != 48) return null;
+        int[] sample = new int[48 * 48];
+        bitmap.getPixels(sample, 0, 48, 0, 0, 48, 48);
+        Map<Match, Long> costs = new LinkedHashMap<>();
+        int[] reference = new int[sample.length];
+        for (Icon icon : catalog.icons()) {
+            Bitmap candidate = icon.bitmap();
+            if (candidate.getWidth() != 48 || candidate.getHeight() != 48) continue;
+            candidate.getPixels(reference, 0, 48, 0, 0, 48, 48);
+            long cost = 0;
+            for (int i = 0; i < sample.length; i++) {
+                int a = sample[i], b = reference[i];
+                cost += Math.abs(((a >>> 24) & 0xff) - ((b >>> 24) & 0xff))
+                        + Math.abs(((a >>> 16) & 0xff) - ((b >>> 16) & 0xff))
+                        + Math.abs(((a >>> 8) & 0xff) - ((b >>> 8) & 0xff))
+                        + Math.abs((a & 0xff) - (b & 0xff));
+            }
+            Long prior = costs.get(icon.match());
+            if (prior == null || cost < prior) costs.put(icon.match(), cost);
+        }
+        Match bestMatch = null;
+        Match secondMatch = null;
+        long bestCost = Long.MAX_VALUE;
+        long secondCost = Long.MAX_VALUE;
+        for (Map.Entry<Match, Long> entry : costs.entrySet()) {
+            if (entry.getValue() < bestCost) {
+                secondCost = bestCost;
+                secondMatch = bestMatch;
+                bestCost = entry.getValue();
+                bestMatch = entry.getKey();
+            } else if (entry.getValue() < secondCost) {
+                secondCost = entry.getValue();
+                secondMatch = entry.getKey();
+            }
+        }
+        double unit = sample.length * 4.0;
+        double bestAverage = bestCost / unit;
+        if (bestMatch == null || bestAverage > 6.0) return null;
+        if (secondMatch != null && secondCost / unit - bestAverage < 5.0) return null;
+        return bestMatch;
     }
 
     // Geely uses distinct wind and ventilate assets. Neither name proves the next action.
@@ -63,6 +124,18 @@ final class WidgetIcons {
 
     private List<Icon> load(Resources resources) {
         List<Icon> icons = new ArrayList<>();
+        if (config.ownerButtons != null) {
+            for (var entry : config.ownerButtons.icons().entrySet()) {
+                addOwnerIcon(icons, resources, entry.getKey(), entry.getValue());
+            }
+            return icons;
+        }
+        if (config.controls != null) {
+            for (var entry : config.controls.icons().entrySet()) {
+                add(icons, resources, entry.getValue(), entry.getKey());
+            }
+            return icons;
+        }
         if (config == BrandConfig.ZEEKR) {
             add(icons, resources, new Match(CarAction.LOCK, WidgetTree.LOCKED), "lock");
             add(icons, resources, new Match(CarAction.LOCK, WidgetTree.UNLOCKED), "unlock");
@@ -99,6 +172,33 @@ final class WidgetIcons {
         addDirectionalVariants(icons, resources, CarAction.DEFROST, "defrost");
         addDirectionalVariants(icons, resources, CarAction.SENTRY, "vstd");
         return icons;
+    }
+
+    @SuppressLint("DiscouragedApi")
+    private void addOwnerIcon(List<Icon> icons, Resources resources, String name, Match match) {
+        int id = resources.getIdentifier(name, "drawable", config.packageName);
+        if (id == 0) return;
+        try {
+            icons.add(new Icon(renderIcon(resources.getDrawable(id, null)), match));
+        } catch (Resources.NotFoundException unavailable) {
+            // A missing resource cannot identify a control.
+        }
+    }
+
+    private static Bitmap renderIcon(Drawable drawable) {
+        int size = 48;
+        Rect bounds = drawable.copyBounds();
+        Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        try {
+            drawable.setBounds(0, 0, size, size);
+            drawable.draw(new Canvas(bitmap));
+            return bitmap;
+        } catch (RuntimeException failure) {
+            bitmap.recycle();
+            throw failure;
+        } finally {
+            drawable.setBounds(bounds);
+        }
     }
 
     private void addVariants(List<Icon> icons, Resources resources, CarAction action, String name) {

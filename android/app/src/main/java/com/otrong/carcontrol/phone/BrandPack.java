@@ -1,0 +1,231 @@
+package com.otrong.carcontrol.phone;
+
+import android.content.pm.PackageManager;
+
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.time.Instant;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.regex.Pattern;
+
+record BrandPack(String id, String name, int version, String packageName, String provider,
+                 long officialVersion, String certificate, String layout, String vehicleName,
+                 String login, String electric, String battery, String fuel, String charge,
+                 String motion, String time, OwnerLayout owner, LiAuto.Profile controls, OwnerButtons ownerButtons,
+                 int minPhoneVersionCode, String officialVersionName, BrandIcon icon, BrandIcon darkIcon,
+                 String changeNotes, String payloadSha256) {
+    private static final String RESOURCE_NAME = "[a-zA-Z_][a-zA-Z_0-9]{0,79}";
+    private static final Pattern CLOCK = Pattern.compile("([0-9]{1,2}):([0-5][0-9])(?::([0-5][0-9]))?");
+    private static final Pattern DATED_SECONDS = Pattern.compile("(.* [0-9]{1,2}:[0-5][0-9]):([0-5][0-9])");
+    private static final Pattern UNAVAILABLE = Pattern.compile("未登录|登录已?失效|未选择车辆|无可用车辆|暂无车辆|无车辆|未绑定|离线|升级中|OTA|不可用");
+
+    record OwnerLayout(String panel, String loading, String electricUnit, String fuelUnit,
+                       String batteryUnit, List<String> batteryBars) {}
+
+    record BrandIcon(String path, String sha256) {
+        private static final String PATH = "[a-z0-9][a-z0-9-]{0,23}/v[1-9][0-9]{0,5}/[a-z0-9][a-z0-9._-]{0,47}\\.(webp|png)";
+
+        static BrandIcon parse(JSONObject value, String prefix) throws JSONException {
+            String path = field(value, "path", PATH);
+            if (!path.startsWith(prefix)) throw new JSONException("图标路径与品牌版本不一致");
+            return new BrandIcon(path, field(value, "sha256", "[0-9a-f]{64}"));
+        }
+    }
+
+    enum OfficialStatus { MATCHED, NOT_INSTALLED, UNRECOGNIZED, VERSION_MISMATCH }
+    record OfficialState(OfficialStatus status, long installedVersion, String installedVersionName) {}
+
+    boolean hasVerifiedPayload() {
+        return payloadSha256 != null && payloadSha256.matches("[0-9a-f]{64}");
+    }
+
+    static boolean reservedId(String id) {
+        return "EXTERNAL".equals(id) || BrandConfig.options().stream().anyMatch(config -> config.id.equals(id));
+    }
+
+    static BrandPack parse(JSONObject value) throws JSONException {
+        return parse(value, "");
+    }
+
+    static BrandPack parse(JSONObject value, String payloadSha256) throws JSONException {
+        String normalizedDigest = payloadSha256 == null ? "" : payloadSha256;
+        if (!normalizedDigest.isEmpty() && !normalizedDigest.matches("[0-9a-f]{64}")) {
+            throw new JSONException("无效的适配包摘要");
+        }
+        int schema = value.optInt("schema", 0);
+        int version = value.getInt("version");
+        if ((schema != 1 && schema != 2) || version < 1 || value.getLong("officialVersion") < 1)
+            throw new JSONException("不支持的适配包版本");
+        String id = field(value, "id", "[A-Z][A-Z0-9_]{1,23}");
+        if (reservedId(id))
+            throw new JSONException("品牌标识已占用");
+        String packageName = field(value, "packageName", "[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+");
+        JSONObject fields = value.getJSONObject("fields");
+        JSONObject panel = value.optJSONObject("ownerLayout");
+        OwnerLayout owner = panel == null ? null : new OwnerLayout(resource(panel, "panel"),
+                resource(panel, "loading"), resource(panel, "electricUnit"), resource(panel, "fuelUnit"),
+                resource(panel, "batteryUnit"), resources(panel, "batteryBars"));
+        if (owner != null && value.has("controls")) throw new JSONException("车控配置需要车辆名称字段");
+        if (value.has("ownerButtons") && (owner == null || version < 2))
+            throw new JSONException("车控按钮需要支持的车主卡片配置");
+        int minPhoneVersionCode = 0;
+        String officialVersionName = "";
+        BrandIcon icon = null;
+        BrandIcon darkIcon = null;
+        String changeNotes = "";
+        boolean extended = value.has("minPhoneVersionCode") || value.has("officialVersionName")
+                || value.has("icon") || value.has("darkIcon") || value.has("changeNotes");
+        if (schema == 1) {
+            if (extended) throw new JSONException("扩展字段需要适配包 schema 2");
+        } else {
+            minPhoneVersionCode = value.getInt("minPhoneVersionCode");
+            if (minPhoneVersionCode < 1) throw new JSONException("无效的最低手机版本");
+            if (minPhoneVersionCode > BuildConfig.VERSION_CODE) throw new JSONException("请先升级口袋车控");
+            officialVersionName = field(value, "officialVersionName", "[0-9A-Za-z][0-9A-Za-z._-]{0,23}");
+            String prefix = id.toLowerCase(Locale.ROOT) + "/v" + version + "/";
+            icon = BrandIcon.parse(value.getJSONObject("icon"), prefix);
+            if (value.has("darkIcon") && !value.isNull("darkIcon")) {
+                darkIcon = BrandIcon.parse(value.getJSONObject("darkIcon"), prefix);
+                if (darkIcon.path().equals(icon.path())) throw new JSONException("深色图标路径重复");
+            }
+            if (value.has("changeNotes") && !value.isNull("changeNotes")) {
+                changeNotes = field(value, "changeNotes", "[^\\p{C}]{0,160}");
+            }
+        }
+        return new BrandPack(id, field(value, "name", "[^\\p{C}]{1,24}"), version, packageName,
+                field(value, "provider", "[A-Za-z_$][A-Za-z0-9_$]*(\\.[A-Za-z_$][A-Za-z0-9_$]*)+"),
+                value.getLong("officialVersion"), field(value, "certificate", "[a-f0-9]{64}"), resource(value, "layout"),
+                owner == null ? resource(fields, "vehicleName") : "", resource(fields, "login"), resource(fields, "electric"),
+                optionalResource(fields, "battery", owner), resource(fields, "fuel"), optionalResource(fields, "charge", owner),
+                resource(fields, "motion"), resource(fields, "time"), owner,
+                value.has("controls") ? LiAuto.Profile.parse(value.getJSONObject("controls"), version) : null,
+                value.has("ownerButtons") ? OwnerButtons.parse(value.getJSONObject("ownerButtons")) : null,
+                minPhoneVersionCode, officialVersionName, icon, darkIcon, changeNotes, normalizedDigest);
+    }
+
+    static List<String> resources(JSONObject value, String key) throws JSONException {
+        var array = value.getJSONArray(key);
+        if (array.length() > 8) throw new JSONException("无效字段 " + key);
+        var names = new ArrayList<String>();
+        for (int i = 0; i < array.length(); i++) {
+            String name = array.getString(i);
+            if (!name.matches(RESOURCE_NAME)) throw new JSONException("无效字段 " + key);
+            names.add(name);
+        }
+        return List.copyOf(names);
+    }
+
+    private static String optionalResource(JSONObject fields, String key, OwnerLayout owner) throws JSONException {
+        return owner != null && !fields.has(key) ? "" : resource(fields, key);
+    }
+
+    boolean matchesLayout(String candidate) {
+        if (candidate == null) return false;
+        if (layout.equals(candidate)) return true;
+        if (controls != null) return controls.alternateLayout().equals(candidate);
+        return owner != null && (candidate.equals("night_" + layout) || candidate.equals("follow_system_" + layout));
+    }
+
+    static String resource(JSONObject value, String key) throws JSONException {
+        return field(value, key, RESOURCE_NAME);
+    }
+
+    static String field(JSONObject value, String key, String pattern) throws JSONException {
+        String text = value.getString(key);
+        if (!text.matches(pattern) || !text.equals(text.trim())) throw new JSONException("无效字段 " + key);
+        return text;
+    }
+
+    int hostId() { return 0x40000000 | (id.hashCode() & 0x3fffffff); }
+
+    boolean matchesInstalled(PackageManager packages) {
+        return officialState(packages).status() == OfficialStatus.MATCHED;
+    }
+
+    OfficialState officialState(PackageManager packages) {
+        try {
+            var info = packages.getPackageInfo(packageName, 0);
+            long installed = info.getLongVersionCode();
+            String versionName = info.versionName == null ? "" : info.versionName;
+            if (!packages.hasSigningCertificate(packageName, decodeHex(certificate),
+                    PackageManager.CERT_INPUT_SHA256)) {
+                return new OfficialState(OfficialStatus.UNRECOGNIZED, installed, versionName);
+            }
+            if (installed != officialVersion) {
+                return new OfficialState(OfficialStatus.VERSION_MISMATCH, installed, versionName);
+            }
+            return new OfficialState(OfficialStatus.MATCHED, installed, versionName);
+        } catch (PackageManager.NameNotFoundException missing) {
+            return new OfficialState(OfficialStatus.NOT_INSTALLED, 0, "");
+        }
+    }
+
+    private static byte[] decodeHex(String hex) {
+        byte[] bytes = new byte[hex.length() / 2];
+        for (int i = 0; i < bytes.length; i++) bytes[i] = (byte) Integer.parseInt(hex.substring(i * 2, i * 2 + 2), 16);
+        return bytes;
+    }
+
+    VehicleStatus read(Function<String, String> text, Predicate<String> visible, Function<List<String>, Integer> progressPercent,
+                       long now, ZoneId zone, boolean clock24) {
+        String vehicle = text.apply(vehicleName);
+        String status = text.apply(motion);
+        boolean validOwner = owner == null ? !vehicle.isEmpty() && !vehicle.matches("--|—|无车辆|选择我的车辆")
+                : visible.test(owner.panel()) && !visible.test(owner.loading());
+        if (!validOwner || visible.test(login) || UNAVAILABLE.matcher(status).find()) return VehicleStatus.EMPTY;
+        String distance = text.apply(electric);
+        String percent = text.apply(battery);
+        if (owner == null && percent.isEmpty() && units(distance, "").percent() != null) {
+            percent = distance;
+            distance = "";
+        }
+        String label = text.apply(time);
+        String stamp = label.replaceFirst("^(更新于|更新时间[:：]?|更新[:：]|今天) *", "").replaceFirst(" *更新$", "");
+        var clock = CLOCK.matcher(stamp);
+        int seconds = 0;
+        if (clock.matches()) {
+            var local = Instant.ofEpochMilli(now).atZone(zone);
+            int hour = Integer.parseInt(clock.group(1));
+            if (owner == null && !clock24) {
+                if (hour < 1 || hour > 12) return VehicleStatus.EMPTY;
+                hour = hour % 12 + local.getHour() / 12 * 12;
+                if (hour > local.getHour()) hour -= 12;
+                if (hour < 0) return VehicleStatus.EMPTY;
+            }
+            stamp = local.toLocalDate() + " " + hour + ":" + clock.group(2);
+            if (clock.group(3) != null) seconds = Integer.parseInt(clock.group(3));
+        }
+        var datedSeconds = DATED_SECONDS.matcher(stamp);
+        if (datedSeconds.matches()) {
+            stamp = datedSeconds.group(1);
+            seconds = Integer.parseInt(datedSeconds.group(2));
+        }
+        String charging = text.apply(charge);
+        String detail = status.isEmpty() ? charging : status + (charging.isEmpty() ? "" : " · " + charging);
+        if (detail.length() > 80) detail = detail.substring(0, 80);
+        var electricDistance = owner == null ? units(distance, "km") : new WidgetReadings.Distance(distance, text.apply(owner.electricUnit()));
+        var fuelDistance = owner == null ? units(text.apply(fuel), "km") : new WidgetReadings.Distance(text.apply(fuel), text.apply(owner.fuelUnit()));
+        Integer electricPercent = owner == null ? units(percent, "%").percent()
+                : new WidgetReadings.Distance(percent, text.apply(owner.batteryUnit())).percent();
+        if (owner != null && electricPercent == null && electricDistance.kilometers() != null) {
+            electricPercent = progressPercent.apply(owner.batteryBars());
+        }
+        var reading = WidgetReadings.parse(units("", ""),
+                new WidgetReadings.Energy(electricDistance, electricPercent),
+                new WidgetReadings.Energy(fuelDistance, fuelDistance.percent()), detail, stamp, now, zone);
+        long updated = reading.updatedAt() + seconds * 1000L;
+        if (reading.updatedAt() == 0 || updated > now) return VehicleStatus.EMPTY;
+        return new VehicleStatus(null, reading.electricKm(), reading.fuelKm(), reading.electricPercent(),
+                reading.fuelPercent(), reading.motion(), updated, label);
+    }
+
+    private static WidgetReadings.Distance units(String text, String unit) {
+        return new WidgetReadings.Distance(text, text.matches("[0-9]+") ? unit : "");
+    }
+}

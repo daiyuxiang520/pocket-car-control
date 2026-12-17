@@ -43,6 +43,8 @@ final class ControlDispatches<T> {
         if (action.isWindow()) return CarAction.WINDOW_OPEN.id;
         return switch (action) {
             case HEAT, COOL -> CarAction.CLIMATE.id;
+            case CLIMATE_TOGGLE -> CarAction.CLIMATE.id;
+            case UNLOCK -> CarAction.LOCK.id;
             default -> action.id;
         };
     }

@@ -110,7 +110,10 @@ final class WidgetTree {
     }
 
     VehicleStatus read(View root, long now, ZoneId zone) {
-        if (loading(root) || showsZeekrGuest(root)) return VehicleStatus.EMPTY;
+        if (loading(root) || showsGuest(root)) return VehicleStatus.EMPTY;
+        if (config.external()) return config.pack.read(name -> text(named(root, name)), name -> named(root, name) != null,
+                names -> progressPercent(unique(root, view -> view instanceof ProgressBar && names.contains(resource(view)))), now, zone,
+                android.text.format.DateFormat.is24HourFormat(root.getContext()));
         View mileage = named(root, config.mileage);
         View motion = motionView(named(root, config.alarm));
         return WidgetReadings.parse(config, distance(mileage, config.mileageValue, config.mileageUnit),
@@ -124,10 +127,11 @@ final class WidgetTree {
     }
 
     boolean refreshLoading(View root) {
+        if (config.ownerButtons != null) return loading(root);
         if (config == BrandConfig.LYNKCO) {
             return named(root, "fr_sx") != null && named(root, "ll_loading_auth") == null;
         }
-        return config == BrandConfig.GALAXY && loading(root);
+        return (config == BrandConfig.GALAXY || config.controls != null) && loading(root);
     }
 
     View stalledRefreshTarget(ViewGroup root) {
@@ -217,7 +221,7 @@ final class WidgetTree {
 
     List<Button> buttons(ViewGroup root, String providerVersion, boolean controlsReady, WidgetIcons icons) {
         List<Button> buttons = new ArrayList<>();
-        if (confirmationVisible(root) || showsZeekrGuest(root)) return buttons;
+        if (confirmationVisible(root) || showsGuest(root)) return buttons;
 
         View settings = config == BrandConfig.ZEEKR
                 ? unique(root, view -> (config.settings.equals(resource(view)) || "iv_widget_setting".equals(resource(view)))
@@ -251,6 +255,25 @@ final class WidgetTree {
                     || icon.getWidth() <= 0 || icon.getHeight() <= 0) continue;
             try {
                 WidgetIcons.Match match = icons.identify(image, providerVersion);
+                if (config.controls != null) {
+                    if (config.controls.isIconButtons()) {
+                        if (match == null) continue;
+                        View click = clickable(slot, root) ? slot : unique(slot, view -> clickable(view, root));
+                        if (click == null) continue;
+                        String label = config.controls.actionLabels().getOrDefault(match.action(), match.action().label);
+                        String identity = iconIdentity(root, providerVersion, slotName, match);
+                        buttons.add(new Button(click, slotName, fingerprint(icon, identity), bounds(root, click),
+                                label, "", match, null, icon));
+                        continue;
+                    }
+                    if (!clickable(slot, root)) continue;
+                    String label = liLabel(slot, slotName);
+                    match = LiAuto.match(config.controls.labels().get(label), label, match, text(named(root, config.motion)));
+                    String identity = liIdentity(root, providerVersion, slotName);
+                    buttons.add(new Button(slot, slotName, fingerprint(icon, identity), bounds(root, slot),
+                            label, "", match, null, icon));
+                    continue;
+                }
                 if (match != null && match.action() == CarAction.LOCK) lockIcons++;
                 View click = unique(slot, view -> clickable(view, root));
                 if (click == null) continue;
@@ -261,7 +284,11 @@ final class WidgetTree {
                     if (window != null) match = window;
                 }
                 String identity = providerVersion + "|" + slotName + "|" + resource(click) + "|" + label;
-                buttons.add(new Button(click, slotName, fingerprint(icon, identity), bounds(root, click), label, "",
+                String signature = config.ownerButtons != null && match != null
+                        ? textFingerprint(identity + "|" + match.action().id + "|" + match.lockState()
+                                + "|" + match.direction())
+                        : fingerprint(icon, identity);
+                buttons.add(new Button(click, slotName, signature, bounds(root, click), label, "",
                         match, null, icon));
             } catch (RuntimeException unsupportedDrawable) {
                 // A failed icon render leaves this slot unavailable until its identity can be checked.
@@ -388,11 +415,59 @@ final class WidgetTree {
         return button.match() != null && button.match().action() == CarAction.LOCK;
     }
 
+    String liVehicle(View root) {
+        return text(named(root, config.mileageValue));
+    }
+
+    private String liLabel(View slot, String name) {
+        return text(named(slot, config.controls.slotLabels().get(name)));
+    }
+
+    private String liIdentity(View root, String version, String slot) {
+        StringBuilder others = new StringBuilder();
+        for (String name : config.slots) {
+            if (!name.equals(slot)) others.append('|').append(liLabel(named(root, name), name));
+        }
+        return version + "|" + slot + others + "|" + text(named(root, config.mileageValue))
+                + "|" + text(named(root, config.time)) + "|" + text(named(root, config.motion));
+    }
+
+    private String iconIdentity(View root, String version, String slot, WidgetIcons.Match match) {
+        return version + "|" + slot + "|" + match.action().id + "|" + match.lockState() + "|"
+                + (match.direction() == null ? "" : match.direction().id)
+                + "|" + text(named(root, config.mileageValue)) + "|" + text(named(root, config.time))
+                + "|" + text(named(root, config.motion));
+    }
+
+    boolean liPrompt(View root, String slot) {
+        return config.controls.prompt().equals(liLabel(named(root, slot), slot));
+    }
+
+    boolean confirmLi(ViewGroup root, BrandAdapter.Target target, String version) {
+        if (config.controls == null || !config.controls.isLiAuto()) return false;
+        View slot = named(root, target.slot());
+        View icon = named(slot, config.slot(target.slot()).icon());
+        return !showsGuest(root) && liPrompt(root, target.slot())
+                && config.slots.stream().filter(s -> liPrompt(root, s)).count() == 1
+                && icon != null && icon.getWidth() > 0 && icon.getHeight() > 0
+                && target.fingerprint().equals(fingerprint(icon, liIdentity(root, version, target.slot())))
+                && clickable(slot, root) && slot.performClick();
+    }
+
     boolean confirmationVisible(View root) {
+        if (config.controls != null) {
+            if (!config.controls.isLiAuto()) return false;
+            return config.slots.stream().anyMatch(s -> liPrompt(root, s));
+        }
         return named(root, config.confirm) != null;
     }
 
-    boolean showsZeekrGuest(View root) {
+    boolean showsGuest(View root) {
+        if (config.ownerButtons != null)
+            return named(root, config.pack.login()) != null || named(root, config.pack.owner().panel()) == null;
+        if (config.controls != null)
+            return !LiAuto.available(named(root, config.pack.login()) != null, named(root, config.mileage) != null,
+                    text(named(root, config.mileageValue)), text(named(root, config.motion)));
         return config == BrandConfig.ZEEKR
                 && (named(root, "fl_visitor") != null || named(root, config.mileage) == null);
     }
@@ -515,6 +590,12 @@ final class WidgetTree {
 
     private String fingerprint(View view, String descriptor) {
         return fingerprint(renderPixels(view), descriptor);
+    }
+
+    // Owner buttons are vector drawables whose raster cache can change between resolves.
+    // Use their verified semantic identity so an unchanged card keeps the same target.
+    private String textFingerprint(String identity) {
+        return fingerprint(identity.getBytes(StandardCharsets.UTF_8), "");
     }
 
     private byte[] renderPixels(View view) {

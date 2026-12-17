@@ -14,8 +14,12 @@ final class WearVehicleCache {
     private final String prefix;
 
     WearVehicleCache(SharedPreferences prefs, BrandConfig.Brand brand) {
+        this(prefs, brand.name());
+    }
+
+    WearVehicleCache(SharedPreferences prefs, String brandId) {
         this.prefs = prefs;
-        prefix = "wear.lastVehicle.v1." + brand.name() + ".";
+        prefix = "wear.lastVehicle.v1." + brandId + ".";
     }
 
     void clear(int id) {

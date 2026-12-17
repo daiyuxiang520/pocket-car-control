@@ -17,11 +17,19 @@ const ACTIONS = [
   ['trunk', '后备箱'],
   ['find', '寻车'],
   ['window_open', '窗全开'],
+  ['window_toggle', '切换车窗'],
   ['heat', '快升温'],
   ['cool', '快降温'],
   ['purify', '净化'],
   ['defrost', '除霜'],
+  ['li_remote', '授权驾驶'],
+  ['li_frunk', '前备厢'],
+  ['li_left', '左侧滑门'],
+  ['li_right', '右侧滑门'],
+  ['li_wheel', '方向盘加热'],
   ['sentry', '哨兵'],
+  ['unlock', '解锁'],
+  ['climate_toggle', '空调'],
   ['lynk_unlock', '功能1'], ['lynk_window', '功能2'],
   ['lynk_kjck', '功能3'], ['lynk_ccqk', '功能4']
 ]
@@ -73,9 +81,9 @@ const REQUEST_FEATURES = {
   control_icon: 'control_icons'
 }
 const WINDOW_ACTIONS = ['window_vent', 'window_open']
-const SWITCH_LABELS = { climate: '空调', heat: '升温', cool: '降温', purify: '净化', defrost: '除霜', sentry: '哨兵' }
+const SWITCH_LABELS = { li_remote: '授权驾驶', li_frunk: '前备厢', li_left: '左侧滑门', li_right: '右侧滑门', li_wheel: '方向盘加热', climate: '空调', heat: '升温', cool: '降温', purify: '净化', defrost: '除霜', sentry: '哨兵' }
 const DEFAULT_VEHICLE_NAME = '我的座驾'
-const OPTIONAL_STATUS_BRANDS = ['LYNKCO', 'ZEEKR']
+const BUILTIN_REQUIRED_STATUS = ['GALAXY', 'GEELY']
 const NO_ACTION = {
   id: '', label: '', displayLabel: '', displayHint: '', labelToneStyle: '', style: '', tileStateStyle: '', icon: '', iconStyle: '', symbolStyle: '', labelStyle: '', hintStyle: '',
   watchOrbStyle: '', watchOrbSizeStyle: '', watchOrbDayStyle: '', watchOrbIconStyle: '', watchCellStyle: '',
@@ -333,6 +341,8 @@ export function createGaragePage(options = {}) {
     refreshing: false,
     vehicleName: DEFAULT_VEHICLE_NAME,
     brand: 'GALAXY',
+    externalBrandName: '',
+    refreshBeforePrepare: false,
     carImageSrc: '',
     displayRows: [],
     mode: '',
@@ -937,6 +947,7 @@ export function createGaragePage(options = {}) {
     readSnapshot((snapshot, value) => {
       if (this.destroyed || this.hasReply || this.compatibilityNotice) return
       const brand = this.normalizeBrand(snapshot.brand)
+      this.externalBrandName = this.displayBrandName(snapshot.brandName)
       if (this.brand !== brand) {
         this.brand = brand
         this.carImageHash = ''
@@ -2093,6 +2104,7 @@ export function createGaragePage(options = {}) {
     this.pendingCommand = command
     this.busy = type !== 'status' && !assetRequest(type)
     this.refreshing = type === 'refresh'
+    const waitsForRefresh = type === 'refresh' || (type === 'prepare' && this.refreshBeforePrepare)
     this.requestTimer = setTimeout(() => {
       if (this.pending !== request) return
       this.recordEvent('timeout', request)
@@ -2100,7 +2112,7 @@ export function createGaragePage(options = {}) {
       else if (type === THEME_ASSET) this.retryThemeChunk()
       else if (assetRequest(type)) this.failAssetSync(type)
       else this.disconnect('手机回复超时，请检查连接', 'timeout')
-    }, type === 'hello' ? HELLO_TIMEOUT_MS : type === 'refresh' ? 13000 : 8000)
+    }, type === 'hello' ? HELLO_TIMEOUT_MS : waitsForRefresh ? 13000 : 8000)
     this.sendRequest(request)
   },
 
@@ -2143,16 +2155,23 @@ export function createGaragePage(options = {}) {
   },
 
   normalizeBrand(value) {
-    return value === 'LYNKCO' || value === 'GEELY' || value === 'ZEEKR' ? value : 'GALAXY'
+    return typeof value === 'string' && /^[A-Z][A-Z0-9_]{1,23}$/.test(value) ? value : 'GALAXY'
   },
 
   brandName() {
     if (this.brand === 'ZEEKR') return '极氪'
-    return this.brand === 'LYNKCO' ? '领克' : this.brand === 'GEELY' ? '吉利汽车' : '银河'
+    if (this.brand === 'LYNKCO') return '领克'
+    if (this.brand === 'GEELY') return '吉利汽车'
+    return this.brand === 'GALAXY' ? '银河' : this.externalBrandName || '车辆'
   },
 
-  applyBrand(value) {
+  displayBrandName(name) {
+    return typeof name === 'string' && name.length <= 24 && name.trim() ? name.trim() : '车辆'
+  },
+
+  applyBrand(value, name) {
     const brand = this.normalizeBrand(value)
+    this.externalBrandName = this.displayBrandName(name)
     if (brand === this.brand) return
     this.brand = brand
     this.clearConfirmation()
@@ -2219,7 +2238,7 @@ export function createGaragePage(options = {}) {
     if (request.type === 'hello') {
       if (reply.type === 'hello-reply' && typeof reply.v === 'number' && typeof reply.protocol === 'number') {
         this.recordEvent('recv', request, 'hello-reply')
-        this.applyBrand(reply.brand)
+        this.applyBrand(reply.brand, reply.brandName)
         this.finishHello(reply)
       }
       return
@@ -2312,7 +2331,9 @@ export function createGaragePage(options = {}) {
     if (reply.mode !== 'demo' && reply.mode !== 'live') return
     this.recordEvent('recv', request)
     this.reconnectAttempt = 0
-    this.applyBrand(reply.brand)
+    this.applyBrand(reply.brand, reply.brandName)
+    this.refreshBeforePrepare = typeof reply.refreshBeforePrepare === 'boolean'
+      ? reply.refreshBeforePrepare : ['LIXIANG', 'CHANGAN'].includes(this.brand)
     this.receiveTheme(reply.theme)
     this.receiveHaptics(reply.haptics)
     this.receiveAutoExit(reply.autoExitSeconds)
@@ -2331,7 +2352,10 @@ export function createGaragePage(options = {}) {
     this.blockedControls = reply.blocked && typeof reply.blocked === 'object' ? reply.blocked : {}
     this.controlPending = reply.controlPending === true || this.phoneConfirmation
     if (this.phoneConfirmation) this.controlNotice = '请在手机确认' + this.brandName() + '操作'
-    const forBrand = ids => knownActions(ids).filter(id => this.brand === 'LYNKCO' ? id.indexOf('lynk_') === 0 : id.indexOf('lynk_') !== 0)
+    const forBrand = ids => knownActions(ids).filter(id => {
+      if (id.startsWith('li_')) return this.brand === 'LIXIANG' && reply.brandControls === true
+      return (this.brand === 'LYNKCO') === id.startsWith('lynk_')
+    })
     const available = forBrand(reply.available)
     const mapped = (Array.isArray(reply.mapped) ? forBrand(reply.mapped) : available).slice(0, HOME_ACTIONS)
     const partialUpdate = this.controlPending && !firstReply && mapped.length < this.mapped.length
@@ -2353,7 +2377,8 @@ export function createGaragePage(options = {}) {
         || !needsDirection(action, this.controlDirectionsSupported) && !(action === 'lock' && cachedVehicle)))
     this.controlDirections = this.controlPending && !firstReply && !cachedVehicle
       ? Object.assign({}, this.controlDirections, directions) : directions
-    this.emptyLabel = '请在手机配置' + this.brandName() + '卡片'
+    const externalBrand = !['GALAXY', 'LYNKCO', 'GEELY', 'ZEEKR'].includes(this.brand)
+    this.emptyLabel = externalBrand && reply.brandControls !== true ? '当前品牌仅支持读取车况' : '请在手机配置' + this.brandName() + '卡片'
     this.syncActionIconMetadata(reply.actionIcons)
     this.updateRows()
     if (typeof reply.vehicleName === 'string') {
@@ -2368,7 +2393,7 @@ export function createGaragePage(options = {}) {
     if (this.homePhase !== previousHomePhase) this.scheduleFocusActive()
     if (this.mode === 'live') {
       const snapshot = vehicle.updatedAt > 0
-        ? JSON.stringify(Object.assign({}, vehicle, { brand: this.brand, mapped: this.mapped,
+        ? JSON.stringify(Object.assign({}, vehicle, { brand: this.brand, brandName: this.externalBrandName, mapped: this.mapped,
           vehicleName: this.vehicleName, controlLabels: this.lynkControlLabels },
         this.brand === 'LYNKCO' ? { controlStates: this.controlStates } : {}))
         : ''
@@ -2621,7 +2646,7 @@ export function createGaragePage(options = {}) {
     this.fuel = fuel.value
     this.fuelUnit = fuel.unit
     const motion = typeof data.motion === 'string' ? data.motion.trim() : ''
-    this.motion = OPTIONAL_STATUS_BRANDS.includes(this.brand) && ['', '状态未知', '未知', '--', '—'].includes(motion)
+    this.motion = !BUILTIN_REQUIRED_STATUS.includes(this.brand) && ['', '状态未知', '未知', '--', '—'].includes(motion)
       ? '' : motion || '状态未知'
     this.updated = data.updatedLabel || '等待车况'
     this.vehicleReady = data.updatedAt > 0 || total.value !== '—' || electric.value !== '—'

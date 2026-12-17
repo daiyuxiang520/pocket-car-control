@@ -4,6 +4,7 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.Instrumentation;
 import android.content.Context;
+import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.res.Resources;
@@ -23,8 +24,10 @@ import android.widget.LinearLayout;
 import android.widget.RemoteViews;
 import android.widget.TextView;
 
+import java.nio.file.Files;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -51,6 +54,9 @@ public final class LynkCardInstrumentation extends Instrumentation {
     private boolean widgetClickSmoke;
     private boolean wakeSmoke;
     private boolean wakeCallbacks;
+    private boolean brandPackSmoke;
+    private boolean brandCenterSmoke;
+    private String brandPackPath;
 
     @Override public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
@@ -64,12 +70,72 @@ public final class LynkCardInstrumentation extends Instrumentation {
         widgetClickSmoke = arguments != null && "true".equals(arguments.getString("widgetClick"));
         wakeSmoke = arguments != null && "true".equals(arguments.getString("keyWake"));
         wakeCallbacks = arguments != null && "true".equals(arguments.getString("wakeCallbacks"));
+        brandPackSmoke = arguments != null && "true".equals(arguments.getString("brandPack"));
+        brandCenterSmoke = arguments != null && "true".equals(arguments.getString("brandCenter"));
+        brandPackPath = arguments == null ? null : arguments.getString("brandPackPath");
         if (arguments != null && arguments.containsKey("theme")) themeSmoke = arguments;
         start();
     }
 
     @Override public void onStart() {
         Bundle result = new Bundle();
+        if (brandPackSmoke && brandPackPath != null) {
+            Activity setup = startActivitySync(new Intent(getTargetContext(), MainActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            GarageApp setupApp = (GarageApp) getTargetContext().getApplicationContext();
+            FutureTask<Void> setupTask = new FutureTask<>(() -> {
+                if (!setupApp.needsBrandSelection()) return null;
+                try (var input = Files.newInputStream(java.nio.file.Path.of(brandPackPath))) {
+                    setupApp.selectBrand(setupApp.importBrandPack(input));
+                }
+                return null;
+            });
+            try {
+                runOnMainSync(setupTask);
+                setupTask.get();
+            } catch (Exception failure) {
+                setup.finish();
+                result.putString("stream", "\nFAIL brand pack setup: " + failure + "\n");
+                finish(Activity.RESULT_CANCELED, result);
+                return;
+            }
+            if (setupApp.widgets.primary() == null) {
+                runOnMainSync(() -> setupApp.widgets.allocate(setup));
+                try {
+                    for (int attempt = 0; attempt < 100; attempt++) {
+                        if (setupApp.widgets.primary() != null) break;
+                        Thread.sleep(100L);
+                    }
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+                if (setupApp.widgets.primary() == null) {
+                    setup.finish();
+                    result.putString("stream", "\nFAIL brand pack setup: widget authorization was not completed\n");
+                    finish(Activity.RESULT_CANCELED, result);
+                    return;
+                }
+            }
+            // Close the setup window before the long main-thread fixture run, otherwise InputDispatcher
+            // can raise a focus timeout on MainActivity while the instrumentation holds the main looper.
+            setup.finish();
+            runOnMainSync(() -> { });
+            try {
+                Thread.sleep(800L);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        if (brandCenterSmoke) {
+            try {
+                result.putString("stream", "\n" + BrandCenterSmoke.exercise(this) + "\n");
+                finish(Activity.RESULT_OK, result);
+            } catch (Exception | AssertionError failure) {
+                result.putString("stream", "\nFAIL brand center: " + failure + "\n");
+                finish(Activity.RESULT_CANCELED, result);
+            }
+            return;
+        }
         if (cacheSmoke || tileIconsSmoke || quickTilesSmoke || liveSmoke || keyPanelSmoke || pocketDetectorSmoke || widgetClickSmoke || wakeSmoke || themeSmoke != null) {
             try {
                 String output;
@@ -91,7 +157,7 @@ public final class LynkCardInstrumentation extends Instrumentation {
             }
             return;
         }
-        FutureTask<String> check = new FutureTask<>(this::exerciseCards);
+        FutureTask<String> check = new FutureTask<>(brandPackSmoke ? () -> BrandPackSmoke.exercise(this) : this::exerciseCards);
         runOnMainSync(check);
         try {
             result.putString("stream", "\n" + check.get() + "\n");

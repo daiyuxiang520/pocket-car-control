@@ -6,7 +6,7 @@ import java.util.stream.Collectors;
 
 /** Resource and host identities for the supported official widgets. */
 final class BrandConfig {
-    enum Brand { GALAXY, LYNKCO, GEELY, ZEEKR }
+    enum Brand { GALAXY, LYNKCO, GEELY, ZEEKR, EXTERNAL }
     enum SlotMode { DYNAMIC, CONFIGURABLE }
     static final String GALAXY_NAMESPACE = "GALAXY_V1";
     static final BrandConfig GALAXY = new BrandConfig(Brand.GALAXY);
@@ -14,6 +14,17 @@ final class BrandConfig {
     static final BrandConfig GEELY = new BrandConfig(Brand.GEELY);
     static final BrandConfig ZEEKR = new BrandConfig(Brand.ZEEKR);
     final Brand brand;
+    final String id;
+    final BrandPack pack;
+    final LiAuto.Profile controls;
+    final OwnerButtons ownerButtons;
+    boolean external() { return pack != null; }
+    boolean requiresSecondTap(CarAction action) {
+        return controls != null && controls.isLiAuto() && LiAuto.twice(action);
+    }
+
+    boolean externalControl() { return controls != null || ownerButtons != null; }
+    boolean readOnly() { return external() && !externalControl(); }
     final String name;
     final String appName;
     final SlotMode slotMode;
@@ -50,8 +61,45 @@ final class BrandConfig {
     final String slotIcon;
     final String iconPrefix;
     final String namespace;
+    BrandConfig(BrandPack pack) {
+        this.pack = pack;
+        controls = pack.controls();
+        ownerButtons = pack.ownerButtons();
+        brand = Brand.EXTERNAL;
+        id = pack.id();
+        name = appName = pack.name();
+        hostId = pack.hostId();
+        cardsKey = "brandPack.cards." + id;
+        packageName = pack.packageName();
+        provider = pack.provider();
+        normalLayout = pack.layout();
+        slotMode = SlotMode.DYNAMIC;
+        heightDp = 150;
+        slotModels = ownerButtons != null ? ownerButtons.slots() : controls == null ? List.of() : controls.slots();
+        slots = Collections.unmodifiableList(slotModels.stream().map(Slot::container).collect(Collectors.toList()));
+        energyBars = List.of();
+loading = ownerButtons != null ? List.of(pack.owner().loading())
+                : controls == null ? List.of() : controls.loading();
+        refreshViews = ownerButtons != null ? ownerButtons.refreshViews()
+                : controls == null ? List.of() : List.of(controls.refresh());
+        refresh = refreshViews.isEmpty() ? null : refreshViews.get(0);
+        setupLayout = unavailableLayout = settings = confirm = accept = cancel = confirmTitle = null;
+        mileage = controls == null ? null : controls.vehicleContainer();
+        mileageValue = pack.vehicleName();
+        motion = pack.motion();
+        time = pack.time();
+        mileageUnit = electric = electricBar = oil = oilBar = alarm = null;
+        energyValue = energyUnit = slotLoading = slotIcon = null;
+        iconPrefix = controls == null ? null : controls.iconPrefix();
+        namespace = id + "_EXTERNAL";
+    }
+
     private BrandConfig(Brand brand) {
         this.brand = brand;
+        id = brand.name();
+        pack = null;
+        controls = null;
+        ownerButtons = null;
         if (brand == Brand.ZEEKR) {
             name = "极氪";
             appName = name;
@@ -119,7 +167,7 @@ final class BrandConfig {
             case LYNKCO -> "com.lynkco.vehicle.widget.ListWidgetProvider";
             case GEELY -> "com.geely.consumer.carcontrol.widget.appwidget.Wg_Middle";
             case GALAXY -> "com.geely.galaxy.car.weight.appwidget.WgProviderMiddle";
-            case ZEEKR -> throw new AssertionError(brand);
+            case ZEEKR, EXTERNAL -> throw new AssertionError(brand);
         };
         normalLayout = lynk ? "layout_widget" : "wg_middle_normal";
         setupLayout = lynk ? null : geely ? "wg_middle_unbound" : "wg_middle_init";
@@ -149,10 +197,20 @@ final class BrandConfig {
         iconPrefix = lynk ? null : geely ? "wg_" : "car_wg_funicon_";
         namespace = lynk ? "LYNKCO_V1" : geely ? "GEELY_V1" : GALAXY_NAMESPACE;
     }
-    boolean recognizedIconsOnly() { return this == GEELY || this == ZEEKR; }
+    boolean recognizedIconsOnly() { return externalControl() || this == GEELY || this == ZEEKR; }
 
     Slot slot(String container) { return slotModels.stream().filter(slot -> slot.container().equals(container)).findFirst().orElse(null); }
     static List<BrandConfig> options() { return ModuleRegistry.BRAND_CONFIGS; }
+
+    static final String LI_AUTO_NAMESPACE = "LIXIANG_EXTERNAL";
+    static final String DEEPAL_NAMESPACE = "DEEPAL_EXTERNAL";
+    static final String CHANGAN_NAMESPACE = "CHANGAN_EXTERNAL";
+
+    static boolean knownVoiceNamespace(String namespace) {
+        return namespace != null
+                && (LI_AUTO_NAMESPACE.equals(namespace) || options().stream().anyMatch(brand -> brand.namespace.equals(namespace))
+                || namespace.matches("[A-Z][A-Z0-9_]{1,23}_EXTERNAL"));
+    }
 
     static String canonicalVoiceNamespace(String namespace) {
         return "GARAGE_V1".equals(namespace) ? GALAXY_NAMESPACE : namespace;

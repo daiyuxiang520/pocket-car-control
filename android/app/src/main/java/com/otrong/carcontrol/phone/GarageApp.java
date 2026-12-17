@@ -35,6 +35,8 @@ public final class GarageApp extends Application {
     private static final DateTimeFormatter OFFICIAL_STATUS_TIME = DateTimeFormatter.ofPattern("MM-dd HH:mm");
     private static final String ARMED_CARD_ID = "armedCardId";
     private static final String ARMED_BRAND = "armedBrand";
+    private static final String ARMED_PACK_VERSION = "armedPackVersion";
+    private static final String ARMED_PACK_SHA256 = "armedPackSha256";
     private static final String VEHICLE_NAME_KEY = "vehicleName";
     private static final String PHONE_THEME_KEY = "phoneTheme";
     private static final String PHONE_THEME_DEFAULT_MIGRATED = "phoneThemeSystemDefaultMigrated";
@@ -98,6 +100,8 @@ public final class GarageApp extends Application {
         washMode = new GalaxyWashMode(prefs);
         lynkKey = new LynkKeyAutomation(this, prefs);
         modules = new ModuleSettings(prefs);
+        brandPacks = new BrandPackStore(this);
+        loadExternalBrands();
         miHomeVoiceStatus = new MiHomeVoiceStatus(prefs);
         vehicleName = normalizeVehicleName(prefs.getString(VEHICLE_NAME_KEY, DEFAULT_VEHICLE_NAME));
         ThemeConfig savedWearableTheme = ThemeConfig.parse(prefs.getString(WEARABLE_THEME_KEY, ""));
@@ -158,6 +162,180 @@ public final class GarageApp extends Application {
         return host;
     }
 
+    private BrandPackStore brandPacks;
+    private List<BrandConfig> externalBrands = List.of();
+    private volatile boolean updatingCurrentBrandPack;
+
+    private void loadExternalBrands() {
+        externalBrands = brandPacks.installed().stream()
+                .map(pack -> pack.equals(brand.pack) ? brand : new BrandConfig(pack))
+                .collect(java.util.stream.Collectors.toList());
+        modules.setExternalBrands(externalBrands);
+    }
+
+    List<BrandConfig> brandOptions() {
+        var options = new ArrayList<>(BrandConfig.options());
+        options.addAll(externalBrands);
+        return options;
+    }
+
+    BrandPack installedBrandPack(String id) {
+        return brandPacks.installed(id);
+    }
+
+    BrandConfig importBrandPack(java.io.InputStream input) throws java.io.IOException {
+        var installed = commitBrandPack(prepareBrandPack(input), null);
+        return externalBrands.stream().filter(config -> config.id.equals(installed.id())).findFirst().orElseThrow();
+    }
+
+    BrandPackStore.Prepared prepareBrandPack(java.io.InputStream input) throws java.io.IOException {
+        return brandPacks.prepare(input);
+    }
+
+    BrandPackStore.Prepared prepareLocalBrandPack(byte[] bytes) throws java.io.IOException {
+        return BrandResourceCenter.prepareLocal(brandPacks, bytes);
+    }
+
+    BrandResourceCenter.OnlinePrepared prepareOnlineBrandPack(java.net.URL catalogUrl,
+                                                              BrandCatalog.Entry entry)
+            throws java.io.IOException, org.json.JSONException {
+        return prepareOnlineBrandPack(catalogUrl, entry, () -> false);
+    }
+
+    BrandResourceCenter.OnlinePrepared prepareOnlineBrandPack(java.net.URL catalogUrl,
+                                                              BrandCatalog.Entry entry,
+                                                              java.util.function.BooleanSupplier cancelled)
+            throws java.io.IOException, org.json.JSONException {
+        return BrandResourceCenter.download(this, catalogUrl, entry, brandPacks, cancelled);
+    }
+
+    byte[] downloadInstalledBrandIcon(java.net.URL catalogUrl, BrandPack installedPack,
+                                      java.util.function.BooleanSupplier cancelled) throws java.io.IOException {
+        BrandPack onDisk = installedPack == null ? null : brandPacks.installed(installedPack.id());
+        if (onDisk == null || !onDisk.equals(installedPack)) {
+            throw new java.io.IOException("本机已安装适配包状态已变化，请刷新后重试");
+        }
+        return BrandResourceCenter.downloadInstalledIcon(catalogUrl, onDisk, cancelled);
+    }
+
+    void repairBrandIcon(BrandPack targetPack, byte[] iconBytes) throws java.io.IOException {
+        BrandPack onDisk = targetPack == null ? null : brandPacks.installed(targetPack.id());
+        if (onDisk == null || !onDisk.equals(targetPack)) {
+            throw new java.io.IOException("本机已安装适配包状态已变化，请刷新后重试");
+        }
+        BrandResourceCenter.commitIconRepair(this, onDisk, iconBytes);
+        changed();
+    }
+
+    BrandPack commitBrandPack(BrandPackStore.Prepared prepared, byte[] iconBytes) throws java.io.IOException {
+        if (prepared == null || prepared.pack() == null || !prepared.pack().hasVerifiedPayload()) {
+            throw new java.io.IOException("适配包未经签名校验");
+        }
+        BrandPack targetPack = prepared.pack();
+        BrandPack previousPack = brand.pack;
+        String selectedId = brand.id;
+        boolean targetIsSelectedExternal = !needsBrandSelection() && brand.external() && targetPack.id().equals(selectedId);
+        boolean ruleChanging = targetIsSelectedExternal && (previousPack == null
+                || !targetPack.equals(previousPack)
+                || !targetPack.payloadSha256().equals(previousPack.payloadSha256()));
+        if (!ruleChanging) {
+            BrandPack installed = BrandResourceCenter.commit(this, brandPacks, prepared, iconBytes);
+            loadExternalBrands();
+            return installed;
+        }
+
+        // Pause dispatch and revoke pending confirmations/tokens before replacing the current brand's rules.
+        updatingCurrentBrandPack = true;
+        actions.revoke();
+        actions.onBrandChanged();
+        voiceIngress.stop();
+        miHomeVoiceStatus.cancelTest(brand);
+        oppoTestResult = "";
+        if (widgets != null) widgets.cancelRefresh("正在更新适配包，请重新读取车况");
+        changed();
+
+        final BrandPack installed;
+        try {
+            installed = BrandResourceCenter.commit(this, brandPacks, prepared, iconBytes);
+        } catch (java.io.IOException | RuntimeException failure) {
+            updatingCurrentBrandPack = false;
+            reconcileExternalAuthorizationWithDisk(selectedId);
+            throw failure;
+        }
+
+        try {
+            disarm();
+        } finally {
+            updatingCurrentBrandPack = false;
+        }
+        loadExternalBrands();
+        BrandConfig updated = externalBrands.stream().filter(config -> config.id.equals(selectedId))
+                .findFirst().orElse(null);
+        if (updated == null) {
+            lastResult = "适配包更新后状态异常，车控授权已关闭，请重新核对品牌";
+            changed();
+            throw new java.io.IOException("无法加载更新后的适配包");
+        }
+        applyUpdatedCurrentBrand(updated);
+        return installed;
+    }
+
+    private void applyUpdatedCurrentBrand(BrandConfig updated) {
+        lynkKey.stop();
+        carKey = null;
+        voiceIngress.stop();
+        miHomeVoiceStatus.cancelTest(brand);
+        oppoTestResult = "";
+        modules.selectBrand(updated, true);
+        if (widgets != null) {
+            widgets.cancelRefresh("适配包已更新，请重新读取车况");
+            widgets.setListening(false);
+        }
+        brand = updated;
+        widgets = createWidgets();
+        if (brand.external()) widgets.restore();
+        actions.onBrandChanged();
+        loggedMissingCarImage = false;
+        lastResult = "适配包已更新，请重新核对" + updated.name + "小组件并重新开启车控授权";
+        syncNotificationListener();
+        updateWidgetListening();
+        changed();
+    }
+
+    private void reconcileExternalAuthorizationWithDisk(String selectedId) {
+        BrandPack diskPack = brandPacks.installed(selectedId);
+        loadExternalBrands();
+        if (diskPack == null || !diskPack.hasVerifiedPayload() || brand.pack == null
+                || !diskPack.equals(brand.pack)
+                || !diskPack.payloadSha256().equals(brand.pack.payloadSha256())) {
+            disarm();
+            BrandConfig diskConfig = externalBrands.stream().filter(config -> config.id.equals(selectedId))
+                    .findFirst().orElse(null);
+            if (diskConfig != null && diskConfig != brand) {
+                if (widgets != null) {
+                    widgets.cancelRefresh("适配包状态已重新核对，请重新读取车况");
+                    widgets.setListening(false);
+                }
+                brand = diskConfig;
+                widgets = createWidgets();
+                widgets.restore();
+                actions.onBrandChanged();
+            }
+            lastResult = "适配包更新未完成，车控授权已禁用，请核对" + brand.name + "小组件后重新开启车控授权";
+            syncNotificationListener();
+            updateWidgetListening();
+            changed();
+            return;
+        }
+        if (armedCardId != AppWidgetManager.INVALID_APPWIDGET_ID
+                && !(isArmed() || hasDeferredControlAuthorization())) {
+            disarm();
+            lastResult = "适配包写入失败，已关闭车控授权，请核对" + brand.name + "小组件后重新开启车控授权";
+        }
+        updateWidgetListening();
+        changed();
+    }
+
     boolean needsBrandSelection() { return !modules.hasBrand(); }
 
     boolean hasCarKey() { return !needsBrandSelection() && ModuleRegistry.CarKey.forBrand(brand) != null; }
@@ -205,9 +383,10 @@ public final class GarageApp extends Application {
         widgets.setListening(false);
         brand = selected;
         widgets = createWidgets();
+        if (brand.external()) widgets.restore();
         actions.onBrandChanged();
         loggedMissingCarImage = false;
-        lastResult = "品牌已切换，请核对或重新绑定" + brand.name + "小组件并重新授权";
+        lastResult = "品牌已切换，请核对或重新绑定" + brand.name + "小组件" + (brand.readOnly() ? "" : "并重新授权");
         syncNotificationListener();
         updateWidgetListening();
         changed();
@@ -215,7 +394,8 @@ public final class GarageApp extends Application {
 
     boolean isArmed() {
         GalaxyWidgets.Card card = widgets == null ? null : widgets.primary();
-        return card != null && armedCardId == card.id
+        return !brand.readOnly() && card != null && armedCardId == card.id
+                && matchesControlAuthorization(card.id)
                 && (!brand.recognizedIconsOnly() || !(widgets.showsSetup(card) || widgets.showsUnavailable(card)));
     }
     boolean hasService() { return serviceRunning; }
@@ -224,7 +404,9 @@ public final class GarageApp extends Application {
     long phoneForegroundRevision() { return phoneForegroundRevision; }
     String lastResult() { return lastResult; }
     boolean voiceEnabled() { return voiceEnabled(ModuleRegistry.Voice.MI_HOME); }
-    boolean voiceEnabled(ModuleRegistry.Voice source) { return modules.voiceEnabled(source, brand); }
+    boolean voiceEnabled(ModuleRegistry.Voice source) {
+        return !brand.readOnly() && MiHomeVoice.supported(brand.namespace) && modules.voiceEnabled(source, brand);
+    }
     boolean voiceListenerConnected() { return voiceListenerConnected; }
     String oppoTestResult() { return oppoTestResult; }
     String vehicleName() { return vehicleName; }
@@ -610,7 +792,7 @@ public final class GarageApp extends Application {
     void setWearServiceEnabled(boolean enabled) { modules.setWearEnabled(enabled); }
 
     private void onWearDisconnected(WearTransport.Session session) {
-        actions.confirmations.disconnect(session);
+        actions.disconnect(session);
         nodeThemeDay.remove(session);
         if (themeSync.disconnected(session)) {
             scheduleThemeSyncExpiry();
@@ -632,6 +814,11 @@ public final class GarageApp extends Application {
         changed();
     }
 
+    void setServiceRunning(boolean running) {
+        if (serviceRunning == running) return;
+        serviceRunning = running;
+    }
+
     void updateWidgetListening() {
         if (widgets == null) return;
         boolean armed = isArmed() || hasDeferredControlAuthorization();
@@ -648,16 +835,37 @@ public final class GarageApp extends Application {
         changed();
     }
 
+    private ControlPolicy.AuthorizationRecord savedAuthorization() {
+        return new ControlPolicy.AuthorizationRecord(
+                prefs.getString(ARMED_BRAND, ""),
+                prefs.getInt(ARMED_CARD_ID, AppWidgetManager.INVALID_APPWIDGET_ID),
+                prefs.getInt(ARMED_PACK_VERSION, ControlPolicy.AuthorizationRecord.NO_PACK_VERSION),
+                prefs.getString(ARMED_PACK_SHA256, ""));
+    }
+
+    private boolean matchesControlAuthorization(int candidateCardId) {
+        boolean officialMatched = !brand.external()
+                || (brand.pack != null && brand.pack.matchesInstalled(getPackageManager()));
+        return savedAuthorization().matches(brand.id, brand.external(), brand.pack,
+                candidateCardId, officialMatched, updatingCurrentBrandPack);
+    }
+
+    private void clearSavedAuthorization() {
+        prefs.edit().remove(ARMED_CARD_ID).remove(ARMED_BRAND)
+                .remove(ARMED_PACK_VERSION).remove(ARMED_PACK_SHA256).apply();
+    }
+
     boolean hasDeferredControlAuthorization() {
         return armedCardId != AppWidgetManager.INVALID_APPWIDGET_ID
                 && widgets != null && widgets.primary() == null
-                && brand.brand.name().equals(prefs.getString(ARMED_BRAND, ""))
+                && matchesControlAuthorization(armedCardId)
                 && widgets.hasPersistedCard(armedCardId);
     }
 
     void tryResumeKeyMonitoring() {
         if (widgets == null || needsBrandSelection()) return;
         if (widgets.primary() == null && armedCardId != AppWidgetManager.INVALID_APPWIDGET_ID
+                && matchesControlAuthorization(armedCardId)
                 && widgets.hasPersistedCard(armedCardId)) {
             widgets.restore();
         }
@@ -671,25 +879,51 @@ public final class GarageApp extends Application {
     }
 
     private void restoreControlAuthorization() {
-        armedCardId = prefs.getInt(ARMED_CARD_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
-        if (armedCardId == AppWidgetManager.INVALID_APPWIDGET_ID) return;
-        if (brand.brand.name().equals(prefs.getString(ARMED_BRAND, ""))) {
+        ControlPolicy.AuthorizationRecord saved = savedAuthorization();
+        armedCardId = saved.cardId();
+        if (armedCardId == AppWidgetManager.INVALID_APPWIDGET_ID) {
+            if (prefs.contains(ARMED_BRAND) || prefs.contains(ARMED_PACK_VERSION) || prefs.contains(ARMED_PACK_SHA256)) {
+                clearSavedAuthorization();
+            }
+            return;
+        }
+        boolean sameBrand = brand.id.equals(saved.brandId());
+        if (sameBrand) {
             widgets.restore();
             if (isArmed() || hasDeferredControlAuthorization()) {
                 updateWidgetListening();
                 return;
             }
         }
+        boolean externalRuleRequiresReauth = sameBrand && brand.external();
         disarm();
+        if (externalRuleRequiresReauth) {
+            lastResult = "适配规则已变更或缺少规则摘要，已保留" + brand.name + "小组件绑定，请核对车辆后重新开启车控授权";
+        }
     }
 
     void arm() {
-        GalaxyWidgets.Card card = widgets.primary();
+        if (brand.readOnly() || updatingCurrentBrandPack) return;
+        if (brand.external() && (brand.pack == null || !brand.pack.hasVerifiedPayload()
+                || !brand.pack.matchesInstalled(getPackageManager()))) {
+            setResult("请先核对" + brand.name + "官方 App 与适配包状态");
+            return;
+        }
+        GalaxyWidgets.Card card = widgets == null ? null : widgets.primary();
         boolean hasReady = card != null && widgets.resolve().values().stream()
                 .anyMatch(BrandAdapter.Control::ready);
         if (ControlPolicy.canArm(card != null, hasReady)) {
+            ControlPolicy.AuthorizationRecord record = ControlPolicy.AuthorizationRecord.forBrand(
+                    brand.id, card.id, brand.external(), brand.pack);
             armedCardId = card.id;
-            prefs.edit().putInt(ARMED_CARD_ID, card.id).putString(ARMED_BRAND, brand.brand.name()).apply();
+            var edit = prefs.edit().putInt(ARMED_CARD_ID, record.cardId()).putString(ARMED_BRAND, record.brandId());
+            if (brand.external()) {
+                edit.putInt(ARMED_PACK_VERSION, record.packVersion())
+                        .putString(ARMED_PACK_SHA256, record.packSha256());
+            } else {
+                edit.remove(ARMED_PACK_VERSION).remove(ARMED_PACK_SHA256);
+            }
+            edit.apply();
             appendEvent("车控授权已开启", "当前" + brand.name + "中号卡片", false);
             updateWidgetListening();
             changed();
@@ -701,12 +935,15 @@ public final class GarageApp extends Application {
     void disarm() {
         actions.revoke();
         if (brand == BrandConfig.LYNKCO) lynkKey.revokeWidget();
-        if (armedCardId == AppWidgetManager.INVALID_APPWIDGET_ID) {
+        boolean hadSaved = armedCardId != AppWidgetManager.INVALID_APPWIDGET_ID
+                || prefs.contains(ARMED_CARD_ID) || prefs.contains(ARMED_BRAND)
+                || prefs.contains(ARMED_PACK_VERSION) || prefs.contains(ARMED_PACK_SHA256);
+        if (!hadSaved) {
             revokeCarKey();
             return;
         }
         armedCardId = AppWidgetManager.INVALID_APPWIDGET_ID;
-        prefs.edit().remove(ARMED_CARD_ID).remove(ARMED_BRAND).apply();
+        clearSavedAuthorization();
         revokeCarKey();
         appendEvent("车控授权已关闭", "车控与语音直控", false);
         updateWidgetListening();
@@ -793,7 +1030,7 @@ public final class GarageApp extends Application {
             switch (request.type()) {
                 case "hello" -> sendReply(session, request.id(), () -> {
                     JSONObject hello = BandMessage.helloReply(request.id(), BuildConfig.VERSION_NAME)
-                            .put("brand", brand.brand.name())
+                            .put("brand", brand.id).put("brandName", brand.name)
                             .put("haptics", wearableHaptics)
                             .put("theme", wearableThemeReply());
                     if (session.transport() == ModuleRegistry.Wear.VELA) {
@@ -806,7 +1043,8 @@ public final class GarageApp extends Application {
                     updateThemeSync(session, request.themeSync());
                     if (request.themeDay() != null) nodeThemeDay.put(session, request.themeDay());
                     if (session.transport() == ModuleRegistry.Wear.VELA) saveBandDisplay(bandDisplay.accept(request.bandDisplay()));
-                    reply(session, request, "ready", "已读取手机车况");
+                    reply(session, request, "ready", brand.readOnly() && widgets.read().updatedAt() == 0
+                            ? "暂无官方车况，请在手机打开官方 App" : "已读取手机车况");
                 }
                 case "refresh" -> {
                     GalaxyWidgets host = widgets;
@@ -821,9 +1059,12 @@ public final class GarageApp extends Application {
                     if (!completed[0]) host.supportWearRefresh(() -> widgets == host && link.isCurrent(session)
                             && actions.controlPause() == ActionRouter.ControlPause.NONE);
                 }
-                case "prepare" -> actions.prepare(session, request);
-                case "execute" -> actions.execute(session, request);
-                case "cancel" -> actions.confirmations.cancel(session, request.token());
+                case "prepare", "execute" -> {
+                    if (brand.readOnly()) reply(session, request, "blocked", "当前品牌仅支持读取车况");
+                    else if ("prepare".equals(request.type())) actions.prepare(session, request);
+                    else actions.execute(session, request);
+                }
+                case "cancel" -> actions.cancel(session, request.token());
                 case "car_image" -> sendCarImageChunk(session, request);
                 case "control_icon" -> sendControlIconChunk(session, request);
                 case BandMessage.THEME_ASSET_FEATURE -> sendThemeAssetChunk(session, request);
@@ -887,7 +1128,7 @@ public final class GarageApp extends Application {
     void send(WearTransport.Session session, String id, BandMessage.ReplyBuilder builder) {
         Boolean themeDay = nodeThemeDay.get(session);
         sendReply(session, id, () -> {
-            JSONObject response = withState(builder.build(), themeDay);
+            JSONObject response = wireState(builder.build(), themeDay);
             if (session.transport() == ModuleRegistry.Wear.VELA) {
                 response.put("bandDisplay", bandDisplay.json()).put("autoExitSeconds", wearableAutoExitSeconds);
             }
@@ -905,17 +1146,21 @@ public final class GarageApp extends Application {
                 });
     }
 
-    private JSONObject withState(JSONObject response, Boolean themeDay) throws JSONException {
+    JSONObject wireState(JSONObject response, Boolean themeDay) throws JSONException {
         JSONArray available = new JSONArray();
         response.put("mode", "live")
                 .put("vehicleName", vehicleName)
                 .put("haptics", wearableHaptics)
                 .put("theme", wearableThemeReply())
-                .put("brand", brand.brand.name()).put("available", available).put("vehicle", widgets.read().json());
+                .put("brand", brand.id).put("brandName", brand.name).put("available", available).put("vehicle", widgets.read().json());
 
+        if (brand.external()) response.put("brandControls", !brand.readOnly())
+                .put("refreshBeforePrepare", brand.controls != null);
+        if (brand.readOnly()) return response.put("mapped", new JSONArray())
+                .put("controlNotice", "当前品牌仅支持读取车况");
         ActionRouter.ControlPause pause = actions.wearControlPause();
         String status = response.optString("status");
-        if (pause == ActionRouter.ControlPause.NONE && ("ready".equals(status) || "cached".equals(status))) {
+        if (!brand.external() && pause == ActionRouter.ControlPause.NONE && ("ready".equals(status) || "cached".equals(status))) {
             JSONObject saved = widgets.cachedWearReading("cached".equals(status));
             if (saved != null) return WearVehicleCache.apply(response, saved);
             if (widgets.wearRefreshTimedOut() && widgets.read().updatedAt() == 0) {

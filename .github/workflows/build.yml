@@ -30,3 +30,6 @@ jobs:
       - name: Build companion packages and installer, and run checks
         shell: powershell
         run: ./scripts/build.ps1 -FailOnSizeBudget -IncludeInstaller
+      - name: Check brand pack downloads locally
+        shell: pwsh
+        run: ./scripts/test-brand-pack-downloads.ps1

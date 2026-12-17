@@ -14,6 +14,10 @@ def themeCatalog = providers.gradleProperty('themePreviewPort').map { port ->
     if (!(port ==~ /[1-9][0-9]{0,4}/) || port.toInteger() > 65535) throw new GradleException('Invalid themePreviewPort')
     return "http://127.0.0.1:${port}/themes/catalog.json"
 }.getOrElse('https://otrong.com/themes/catalog.json')
+def brandCatalog = providers.gradleProperty('brandPreviewPort').map { port ->
+    if (!(port ==~ /[1-9][0-9]{0,4}/) || port.toInteger() > 65535) throw new GradleException('Invalid brandPreviewPort')
+    return "http://127.0.0.1:${port}/brands/catalog.json"
+}.getOrElse('https://otrong.com/brands/catalog.json')
 
 android {
     namespace 'com.otrong.carcontrol.phone'
@@ -23,9 +27,10 @@ android {
         applicationId 'com.otrong.carcontrol.phone'
         minSdk 28
         targetSdk 35
-        versionCode 172
-        versionName '0.6.4'
+        versionCode 175
+        versionName '0.6.7'
         buildConfigField 'String', 'THEME_CATALOG_URL', '"https://otrong.com/themes/catalog.json"'
+        buildConfigField 'String', 'BRAND_CATALOG_URL', '"https://otrong.com/brands/catalog.json"'
         testInstrumentationRunner 'com.otrong.carcontrol.phone.LynkCardInstrumentation'
     }
 
@@ -41,6 +46,7 @@ android {
     buildTypes {
         debug {
             buildConfigField 'String', 'THEME_CATALOG_URL', '"' + themeCatalog + '"'
+            buildConfigField 'String', 'BRAND_CATALOG_URL', '"' + brandCatalog + '"'
             signingConfig signingConfigs.localPair
         }
     }

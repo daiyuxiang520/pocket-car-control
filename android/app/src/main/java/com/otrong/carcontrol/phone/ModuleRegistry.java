@@ -31,6 +31,7 @@ final class ModuleRegistry {
 
     static GalaxyWidgets openBrand(BrandConfig config, Context context, SharedPreferences prefs,
                                    Handler main, IntConsumer changed) {
+        if (config.external()) return new GalaxyWidgets(context, prefs, main, changed, config);
         for (BrandModule entry : BRANDS) {
             if (entry.config() == config) return entry.host().create(context, prefs, main, changed, config);
         }

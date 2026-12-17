@@ -6,16 +6,24 @@ enum CarAction {
     WINDOW_VENT("window_vent", "车窗微开"),
     TRUNK("trunk", "后备箱"),
     FIND("find", "寻车"),
+    WINDOW_TOGGLE("window_toggle", "切换车窗"),
     WINDOW_OPEN("window_open", "车窗全开"),
     HEAT("heat", "极速升温"),
     COOL("cool", "极速降温"),
     PURIFY("purify", "净化"),
     DEFROST("defrost", "除霜"),
+    LI_REMOTE("li_remote", "授权驾驶"),
+    LI_FRUNK("li_frunk", "前备厢"),
+    LI_LEFT("li_left", "左侧滑门"),
+    LI_RIGHT("li_right", "右侧滑门"),
+    LI_WHEEL("li_wheel", "方向盘加热"),
     SENTRY("sentry", "哨兵模式"),
     LYNK_UNLOCK("lynk_unlock", "车锁槽位（待验证）"),
     LYNK_WINDOW("lynk_window", "车窗槽位（待验证）"),
     LYNK_KJCK("lynk_kjck", "kjck（待验证）"),
-    LYNK_CCQK("lynk_ccqk", "ccqk（待验证）");
+    LYNK_CCQK("lynk_ccqk", "ccqk（待验证）"),
+    UNLOCK("unlock", "解锁"),
+    CLIMATE_TOGGLE("climate_toggle", "空调");
 
     final String id;
     final String label;
@@ -31,7 +39,7 @@ enum CarAction {
 
     boolean isSwitch() {
         return switch (this) {
-            case CLIMATE, HEAT, COOL, PURIFY, DEFROST, SENTRY -> true;
+            case LI_REMOTE, LI_FRUNK, LI_LEFT, LI_RIGHT, LI_WHEEL, CLIMATE, HEAT, COOL, PURIFY, DEFROST, SENTRY -> true;
             default -> false;
         };
     }

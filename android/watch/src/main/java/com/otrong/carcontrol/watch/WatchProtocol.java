@@ -12,6 +12,17 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 final class WatchProtocol {
+    static boolean refreshBeforePrepare(JSONObject reply) {
+        String brand = reply.optString("brand");
+        return reply.optBoolean("refreshBeforePrepare",
+                "LIXIANG".equals(brand) || "CHANGAN".equals(brand));
+    }
+
+    static long requestTimeout(String type, boolean refreshBeforePrepare) {
+        return "refresh".equals(type) || ("prepare".equals(type) && refreshBeforePrepare)
+                ? 13_000 : 8_000;
+    }
+
     static final int PROTOCOL = 1;
     static final String COMPACT_EXECUTE_ACK = "compact_execute_ack";
     static final String CONTROL_ICONS_FEATURE = "control_icons";
@@ -29,11 +40,24 @@ final class WatchProtocol {
         ACTION_LABELS.put("trunk", "后备箱");
         ACTION_LABELS.put("find", "寻车");
         ACTION_LABELS.put("window_open", "窗全开");
+        ACTION_LABELS.put("window_toggle", "切换车窗");
         ACTION_LABELS.put("heat", "快升温");
         ACTION_LABELS.put("cool", "快降温");
         ACTION_LABELS.put("purify", "净化");
         ACTION_LABELS.put("defrost", "除霜");
+        ACTION_LABELS.put("li_remote", "授权驾驶");
+        SWITCH_LABELS.put("li_remote", "授权驾驶");
+        ACTION_LABELS.put("li_frunk", "前备厢");
+        SWITCH_LABELS.put("li_frunk", "前备厢");
+        ACTION_LABELS.put("li_left", "左侧滑门");
+        SWITCH_LABELS.put("li_left", "左侧滑门");
+        ACTION_LABELS.put("li_right", "右侧滑门");
+        SWITCH_LABELS.put("li_right", "右侧滑门");
+        ACTION_LABELS.put("li_wheel", "方向盘加热");
+        SWITCH_LABELS.put("li_wheel", "方向盘加热");
         ACTION_LABELS.put("sentry", "哨兵");
+        ACTION_LABELS.put("unlock", "解锁");
+        ACTION_LABELS.put("climate_toggle", "空调");
 
         ACTION_LABELS.put("lynk_unlock", "功能1");
         ACTION_LABELS.put("lynk_window", "功能2");
@@ -329,7 +353,10 @@ final class WatchProtocol {
     }
 
     static String iconAsset(String action, String direction, String lynkLabel) {
+        if ("window_toggle".equals(action)) return "window_open.png";
         if ("lock".equals(action) && "lock".equals(direction)) return "lock-open.png";
+        if ("unlock".equals(action)) return "lock.png";
+        if ("climate_toggle".equals(action)) return "climate.png";
         if (action.startsWith("lynk_")) return switch (lynkLabel) {
             case "车锁", "解锁" -> "lock.png";
             case "上锁" -> "lock-open.png";
@@ -343,6 +370,12 @@ final class WatchProtocol {
             case "天窗" -> "lynk-sunroof.png";
             case "充电口" -> "lynk-charge-port.png";
             default -> "settings.png";
+        };
+        if (action.startsWith("li_")) return switch (action) {
+            case "li_wheel" -> "heat.png";
+            case "li_remote" -> "lynk-engine.png";
+            case "li_frunk" -> "trunk.png";
+            default -> "window_open.png";
         };
         return action + ".png";
     }

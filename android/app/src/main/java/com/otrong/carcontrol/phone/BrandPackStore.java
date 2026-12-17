@@ -1,0 +1,213 @@
+package com.otrong.carcontrol.phone;
+
+import android.content.Context;
+import android.util.AtomicFile;
+
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InterruptedIOException;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.KeyFactory;
+import java.security.Signature;
+import java.security.spec.X509EncodedKeySpec;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.Comparator;
+import java.util.List;
+import java.util.function.BooleanSupplier;
+
+final class BrandPackStore {
+    static final int MAX_BYTES = 16 * 1024;
+    // Trial signing key. Its private half is kept outside the source tree.
+    private static final String PUBLIC_KEY = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAErz+SnU80ZbpiBH/zlQK2QFXhkGtGBeTzH/RTRcBOhgOuSuiYXx8rb1+SaFgOK/0rhyApJP8iAFd4thBND/gDbQ==";
+
+    interface StoreIo {
+        byte[] read(File file) throws IOException;
+        void write(File file, byte[] bytes) throws IOException;
+        void warn(String message);
+    }
+
+    private static final StoreIo ANDROID_IO = new StoreIo() {
+        @Override public byte[] read(File file) throws IOException {
+            try (var input = new AtomicFile(file).openRead()) {
+                return readBounded(input);
+            }
+        }
+
+        @Override public void write(File file, byte[] bytes) throws IOException {
+            AtomicFile target = new AtomicFile(file);
+            var output = target.startWrite();
+            try {
+                output.write(bytes);
+                target.finishWrite(output);
+            } catch (IOException | RuntimeException failed) {
+                target.failWrite(output);
+                throw failed;
+            }
+        }
+
+        @Override public void warn(String message) {
+            android.util.Log.w("BrandPackStore", message);
+        }
+    };
+
+    private final File directory;
+    private final StoreIo io;
+
+    record VerifiedPayload(byte[] payload, String sha256) {}
+    record Prepared(BrandPack pack, byte[] envelope, boolean alreadyInstalled) {}
+
+    BrandPackStore(Context context) {
+        this(new File(context.getFilesDir(), "brand-packs"), ANDROID_IO);
+    }
+
+    BrandPackStore(File directory, StoreIo io) {
+        this.directory = directory;
+        this.io = io;
+    }
+
+    synchronized List<BrandPack> installed() {
+        File[] files = directory.listFiles((dir, name) -> name.matches("[A-Z][A-Z0-9_]{1,23}\\.json(\\.bak)?"));
+        if (files == null) return List.of();
+        List<String> ids = new ArrayList<>();
+        for (File file : files) {
+            String name = file.getName();
+            if (name.endsWith(".json.bak")) name = name.substring(0, name.length() - 4);
+            String id = name.substring(0, name.length() - 5);
+            if (!ids.contains(id)) ids.add(id);
+        }
+        List<BrandPack> valid = new ArrayList<>();
+        for (String id : ids) {
+            BrandPack pack = installed(id);
+            if (pack != null) valid.add(pack);
+        }
+        valid.sort(Comparator.comparing(BrandPack::id));
+        return valid;
+    }
+
+    synchronized BrandPack installed(String id) {
+        if (id == null || !id.matches("[A-Z][A-Z0-9_]{1,23}")) return null;
+        File file = new File(directory, id + ".json");
+        File backup = new File(directory, id + ".json.bak");
+        if (!file.isFile() && !backup.isFile()) return null;
+        try {
+            BrandPack pack = verified(io.read(file));
+            if (id.equals(pack.id()) && pack.hasVerifiedPayload()) return pack;
+            io.warn("Ignoring mismatched installed brand pack");
+        } catch (IOException invalid) {
+            io.warn("Ignoring invalid installed brand pack");
+        }
+        return null;
+    }
+
+    synchronized Prepared prepare(InputStream input) throws IOException {
+        return prepare(readBounded(input));
+    }
+
+    synchronized Prepared prepare(byte[] envelope) throws IOException {
+        BrandPack pack = verified(envelope);
+        for (BrandPack previous : installed()) {
+            if (pack.id().equals(previous.id())) {
+                if (pack.version() < previous.version()) throw new IOException("已安装更新版本，不能降级");
+                if (pack.equals(previous)) return new Prepared(previous, envelope, true);
+                if (pack.version() == previous.version() || !pack.packageName().equals(previous.packageName())
+                        || !pack.provider().equals(previous.provider()) || !pack.certificate().equals(previous.certificate())) {
+                    throw new IOException("适配包版本或官方组件身份冲突");
+                }
+            } else if (pack.hostId() == previous.hostId()) {
+                throw new IOException("适配包宿主标识冲突");
+            }
+        }
+        return new Prepared(pack, envelope, false);
+    }
+
+    synchronized BrandPack commit(Prepared prepared) throws IOException {
+        if (prepared == null || prepared.pack() == null || !prepared.pack().hasVerifiedPayload()) {
+            throw new IOException("适配包未经签名校验");
+        }
+        BrandPack verifiedEnvelopePack = verified(prepared.envelope());
+        if (!verifiedEnvelopePack.equals(prepared.pack())) {
+            throw new IOException("待提交适配包摘要与预检结果不一致");
+        }
+        BrandPack pack = verifiedEnvelopePack;
+        for (BrandPack previous : installed()) {
+            if (pack.id().equals(previous.id())) {
+                if (pack.version() < previous.version()) throw new IOException("已安装更新版本，不能降级");
+                if (pack.equals(previous)) return previous;
+                if (pack.version() == previous.version() || !pack.packageName().equals(previous.packageName())
+                        || !pack.provider().equals(previous.provider()) || !pack.certificate().equals(previous.certificate())) {
+                    throw new IOException("适配包版本或官方组件身份冲突");
+                }
+            } else if (pack.hostId() == previous.hostId()) {
+                throw new IOException("适配包宿主标识冲突");
+            }
+        }
+        if (!directory.isDirectory() && !directory.mkdirs()) {
+            throw new IOException("无法创建适配包目录");
+        }
+        io.write(new File(directory, pack.id() + ".json"), prepared.envelope());
+        return pack;
+    }
+
+    synchronized BrandPack install(InputStream input) throws IOException {
+        return commit(prepare(input));
+    }
+
+    static VerifiedPayload verifyEnvelope(byte[] bytes) throws IOException {
+        if (bytes == null || bytes.length == 0) throw new IOException("适配包文件为空");
+        if (bytes.length > MAX_BYTES) throw new IOException("适配包超过大小限制");
+        try {
+            var envelope = new JSONObject(new String(bytes, StandardCharsets.UTF_8));
+            var decoder = Base64.getDecoder();
+            byte[] payload = decoder.decode(envelope.getString("payload"));
+            if (payload.length == 0) throw new IOException("适配包内容为空");
+            var key = KeyFactory.getInstance("EC").generatePublic(new X509EncodedKeySpec(decoder.decode(PUBLIC_KEY)));
+            var signature = Signature.getInstance("SHA256withECDSA");
+            signature.initVerify(key);
+            signature.update(payload);
+            if (!signature.verify(decoder.decode(envelope.getString("signature")))) throw new IOException("适配包签名无效");
+            return new VerifiedPayload(payload, BrandIcons.sha256(payload));
+        } catch (JSONException invalid) {
+            throw new IOException("适配包格式或签名无效", invalid);
+        } catch (GeneralSecurityException | IllegalArgumentException invalid) {
+            throw new IOException("适配包格式或签名无效", invalid);
+        }
+    }
+
+    static BrandPack verified(byte[] bytes) throws IOException {
+        VerifiedPayload verified = verifyEnvelope(bytes);
+        try {
+            return BrandPack.parse(new JSONObject(new String(verified.payload(), StandardCharsets.UTF_8)), verified.sha256());
+        } catch (JSONException invalid) {
+            String detail = invalid.getMessage();
+            throw new IOException(detail == null || detail.isBlank() ? "适配包格式无效" : detail, invalid);
+        }
+    }
+
+    static byte[] readBounded(InputStream input) throws IOException {
+        return readBounded(input, () -> false);
+    }
+
+    static byte[] readBounded(InputStream input, BooleanSupplier cancelled) throws IOException {
+        if (input == null) throw new IOException("无法打开适配包");
+        var content = new ByteArrayOutputStream();
+        byte[] buffer = new byte[4096];
+        int size;
+        while (true) {
+            if (cancelled != null && cancelled.getAsBoolean()) throw new InterruptedIOException("已取消读取适配包");
+            size = input.read(buffer);
+            if (size == -1) break;
+            if (cancelled != null && cancelled.getAsBoolean()) throw new InterruptedIOException("已取消读取适配包");
+            if (content.size() + size > MAX_BYTES) throw new IOException("适配包超过大小限制");
+            content.write(buffer, 0, size);
+        }
+        if (content.size() == 0) throw new IOException("适配包文件为空");
+        return content.toByteArray();
+    }
+}

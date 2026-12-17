@@ -2,6 +2,7 @@ package com.otrong.carcontrol.watch;
 
 import android.app.Activity;
 import android.app.Instrumentation;
+import android.content.Intent;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.widget.ImageView;
@@ -17,17 +18,28 @@ import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.concurrent.FutureTask;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.List;
 
 /** Replays the installed phone's real reply frames through the installed Watch client. */
 public final class WatchThemeInstrumentation extends Instrumentation {
+    private String brandPackWire;
+
     @Override public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
+        brandPackWire = arguments == null ? null : arguments.getString("brandPackWire");
         start();
     }
 
     @Override public void onStart() {
         Bundle result = new Bundle();
         try {
+            if (brandPackWire != null) {
+                result.putString("stream", "\n" + replayBrandPack() + "\n");
+                finish(Activity.RESULT_OK, result);
+                return;
+            }
             var context = getTargetContext();
             var input = new File(context.getFilesDir(), "theme-qa-wire.json");
             var fixture = new JSONObject(new String(Files.readAllBytes(input.toPath()), StandardCharsets.UTF_8));
@@ -83,5 +95,69 @@ public final class WatchThemeInstrumentation extends Instrumentation {
             result.putString("stream", "\nFAIL " + failure + "\n");
             finish(Activity.RESULT_CANCELED, result);
         }
+    }
+
+    private String replayBrandPack() throws Exception {
+        var reply = new JSONObject(new String(Base64.getDecoder().decode(brandPackWire), StandardCharsets.UTF_8));
+        var activity = startActivitySync(new Intent(getTargetContext(), WatchActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        var check = new FutureTask<String>(() -> {
+            try {
+                Class<?> type = WatchActivity.class;
+                Class<?> requestType = Class.forName(type.getName() + "$PendingRequest");
+                var constructor = requestType.getDeclaredConstructor(String.class, String.class, String.class, String.class, String.class);
+                constructor.setAccessible(true);
+                var request = constructor.newInstance(reply.getString("id"), "status", null, null, null);
+                var handler = type.getDeclaredMethod("handleReply", requestType, JSONObject.class);
+                handler.setAccessible(true);
+                handler.invoke(activity, request, reply);
+                var snapshot = new JSONObject((String) readField(activity, "storedSnapshot"));
+String brand = reply.optString("brand");
+                if (!snapshot.getString("brand").equals(brand) || !snapshot.getString("brandName").equals(reply.optString("brandName"))
+                        || snapshot.getInt("electricKm") != reply.getJSONObject("vehicle").optInt("electricKm")
+                        || snapshot.getInt("fuelKm") != reply.getJSONObject("vehicle").optInt("fuelKm")
+                        || snapshot.getInt("electricPercent") != reply.getJSONObject("vehicle").optInt("electricPercent")) {
+                    throw new AssertionError(snapshot);
+                }
+                List<String> mapped = WatchProtocol.knownActions(reply.optJSONArray("mapped"));
+                List<String> available = WatchProtocol.knownActions(reply.optJSONArray("available"));
+                available.removeIf(action -> !mapped.contains(action));
+                List<String> reportedMapped = stringList(readField(activity, "mapped"));
+                List<String> reportedAvailable = stringList(readField(activity, "available"));
+                if (!reportedMapped.equals(mapped) || !reportedAvailable.equals(available)) {
+                    throw new AssertionError("brand=" + brand + " mapped=" + reportedMapped
+                            + " available=" + reportedAvailable + " replyMapped=" + mapped + " replyAvailable=" + available);
+                }
+                if ("LIXIANG".equals(brand)) {
+                    if (!mapped.contains("li_remote")) throw new AssertionError("LIXIANG reply lacks li_remote: " + reply);
+                } else if ("DEEPAL".equals(brand)) {
+                    List<String> expected = List.of("lock", "climate", "find", "window_toggle");
+                    if (!mapped.containsAll(expected) || !available.containsAll(expected)) {
+                        throw new AssertionError("DEEPAL reply lacks four controls: " + reply);
+                    }
+                } else if ("CHANGAN".equals(brand)) {
+                    List<String> expected = List.of("lock", "unlock", "climate_toggle", "find");
+                    if (!mapped.containsAll(expected) || !available.containsAll(expected)) {
+                        throw new AssertionError("CHANGAN reply lacks four controls: " + reply);
+                    }
+                } else {
+                    throw new AssertionError("Unexpected brand " + brand);
+                }
+                return "PASS installed Watch Activity received " + brand + " vehicle status and its mapped controls from the phone reply";
+            } finally {
+                activity.finish();
+            }
+        });
+        runOnMainSync(check);
+        return check.get();
+    }
+
+    private static Object readField(Activity activity, String name) throws ReflectiveOperationException {
+        var field = WatchActivity.class.getDeclaredField(name);
+        field.setAccessible(true);
+        return field.get(activity);
+    }
+
+    private static List<String> stringList(Object value) {
+        return ((List<?>) value).stream().map(String::valueOf).collect(java.util.stream.Collectors.toList());
     }
 }

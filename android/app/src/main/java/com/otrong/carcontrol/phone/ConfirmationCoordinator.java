@@ -23,9 +23,9 @@ final class ConfirmationCoordinator {
 
     record Settings(boolean wearable, boolean voice) {}
     record Change(CarAction action, BrandAdapter.Target target, Settings settings) {}
-    record VoiceConfirmation(String id, BrandConfig.Brand brand, CarAction action, String targetKey,
+    record VoiceConfirmation(String id, BrandConfig brand, CarAction action, String targetKey,
                              String title, LynkConfirmation toggle, long expiresAt) {}
-    record OppoPage(String id, BrandConfig.Brand brand, long expiresAt) {}
+    record OppoPage(String id, BrandConfig brand, long expiresAt) {}
 
     private final GarageApp app;
     private final SharedPreferences prefs;
@@ -59,6 +59,18 @@ final class ConfirmationCoordinator {
     }
 
     void clearWearable() { wearable.clear(); }
+
+    String currentWearableToken(WearTransport.Session session) {
+        return wearable.currentToken(session.confirmationKey());
+    }
+
+    CarAction currentWearableAction(WearTransport.Session session) {
+        return wearable.currentAction(session.confirmationKey());
+    }
+
+    String currentWearableTarget(WearTransport.Session session) {
+        return wearable.currentTarget(session.confirmationKey());
+    }
 
     private String confirmationKey(CarAction action, BrandAdapter.Target target) {
         String key = "confirm." + app.brand.brand.name() + "." + action.id;
@@ -105,14 +117,15 @@ final class ConfirmationCoordinator {
     }
 
     VoiceConfirmation pendingMiHome() {
-        return miHome != null && SystemClock.elapsedRealtime() < miHome.expiresAt() ? miHome : null;
+        return miHome != null && miHome.brand() == app.brand
+                && SystemClock.elapsedRealtime() < miHome.expiresAt() ? miHome : null;
     }
 
     VoiceConfirmation currentMiHome() { return miHome; }
 
     void requestMiHome(String id, CarAction action, BrandAdapter.Target target, String title,
                        LynkConfirmation toggle) {
-        miHome = new VoiceConfirmation(id, app.brand.brand, action, target.key(), title, toggle,
+        miHome = new VoiceConfirmation(id, app.brand, action, target.key(), title, toggle,
                 SystemClock.elapsedRealtime() + MI_HOME_TIMEOUT_MS);
         main.postDelayed(miHomeTimeout, MI_HOME_TIMEOUT_MS);
         NotificationManager manager = app.getSystemService(NotificationManager.class);
@@ -146,7 +159,7 @@ final class ConfirmationCoordinator {
     }
 
     OppoPage pendingOppoPage() {
-        return oppoPage != null && oppoPage.brand() == app.brand.brand && SystemClock.elapsedRealtime() < oppoPage.expiresAt()
+        return oppoPage != null && oppoPage.brand() == app.brand && SystemClock.elapsedRealtime() < oppoPage.expiresAt()
                 ? oppoPage : null;
     }
 
@@ -154,7 +167,7 @@ final class ConfirmationCoordinator {
         long remaining = VoiceIngress.MAX_AGE_MS - (System.currentTimeMillis() - postedAt);
         if (remaining <= 0) return;
         clearOppoPage();
-        oppoPage = new OppoPage(id, app.brand.brand, SystemClock.elapsedRealtime() + remaining);
+        oppoPage = new OppoPage(id, app.brand, SystemClock.elapsedRealtime() + remaining);
         main.postDelayed(oppoTimeout, remaining);
         NotificationManager manager = app.getSystemService(NotificationManager.class);
         if (!manager.areNotificationsEnabled()) return;

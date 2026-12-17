@@ -1,10 +1,47 @@
 package com.otrong.carcontrol.phone;
 
+import android.appwidget.AppWidgetManager;
+
 /**
  * Pure-Java policy rules decoupling vehicle control authorization and voice dispatch from wearable links.
  */
 final class ControlPolicy {
     private ControlPolicy() {}
+
+    /**
+     * Saved control authorization record. External brands bind authorization to the exact verified
+     * signed rule payload SHA-256 and pack version in addition to brand ID and widget card ID.
+     */
+    record AuthorizationRecord(String brandId, int cardId, int packVersion, String packSha256) {
+        static final int NO_PACK_VERSION = -1;
+
+        static AuthorizationRecord forBrand(String brandId, int cardId, boolean external, BrandPack pack) {
+            if (!external) {
+                return new AuthorizationRecord(brandId, cardId, NO_PACK_VERSION, "");
+            }
+            if (pack == null || !pack.hasVerifiedPayload()) {
+                throw new IllegalArgumentException("External authorization requires a verified brand pack");
+            }
+            return new AuthorizationRecord(brandId, cardId, pack.version(), pack.payloadSha256());
+        }
+
+        boolean matches(String currentBrandId, boolean external, BrandPack currentPack,
+                        int candidateCardId, boolean officialMatched, boolean updatingPack) {
+            if (updatingPack
+                    || candidateCardId == AppWidgetManager.INVALID_APPWIDGET_ID
+                    || cardId != candidateCardId) {
+                return false;
+            }
+            if (currentBrandId == null || currentBrandId.isEmpty() || !currentBrandId.equals(brandId)) {
+                return false;
+            }
+            if (!external) return true;
+            if (!officialMatched || currentPack == null || !currentPack.hasVerifiedPayload()) return false;
+            if (!currentBrandId.equals(currentPack.id())) return false;
+            if (packVersion < 1 || packVersion != currentPack.version()) return false;
+            return packSha256 != null && packSha256.equals(currentPack.payloadSha256());
+        }
+    }
 
     static boolean canArm(boolean hasCard, boolean hasReadyControl) {
         return hasCard && hasReadyControl;
