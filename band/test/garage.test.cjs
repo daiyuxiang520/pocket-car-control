@@ -2559,7 +2559,6 @@ test('full app syncs duration without overriding its local auto-exit switch', ()
   assert.equal(link.page.autoExitSeconds, 30)
 })
 
-
 test('external brand receives read-only vehicle status', () => {
   const link = start()
   link.hello({ brand: 'LIXIANG', brandName: '理想汽车' })
@@ -2600,4 +2599,32 @@ test('control-enabled Li Auto pack shows authorized driving with explicit direct
   link.page.execute()
   assert.equal(link.sent.at(-1).data.type, 'execute')
   assert.equal(link.sent.at(-1).data.token, token)
+})
+
+test('Redmi square home isolates fallback errors and restores the synced photo without changing theme', () => {
+  const values = new Map([['circle-two-page', 'off']])
+  function open() {
+    const fixture = hapticsFixture(values)
+    fixture.native['@app-module/system.device'] = {
+      getInfo({ success }) { success({ screenWidth: 400, screenHeight: 400, screenShape: 'rect' }) }
+    }
+    fixture.native['@app-module/system.file'] = { writeArrayBuffer({ success }) { success() } }
+    return start(fixture)
+  }
+  function car(link) {
+    const cars = shellElements(link, 'flatSingleShell').filter(node => node.classes.includes('square-car'))
+    assert.equal(cars.length, 1)
+    return cars[0]
+  }
+  const link = open()
+  link.hello({ features: ['confirm', 'car_image'] })
+  link.reply({ vehicle: { totalKm: 310, updatedAt: Date.now() }, carImageHash: 'redmi888', carImageChunks: 1 })
+  assert.equal(car(link).src, DEFAULT_CAR)
+  assert.ok(!car(link).events?.error)
+  link.receive({ v: 1, id: link.sent.at(-1).data.id, type: 'car_image_reply',
+    hash: 'redmi888', index: 0, total: 1, data: 'YWJj' })
+  assert.equal(car(link).src, 'internal://files/car_redmi888.png')
+  assert.ok(car(link).events?.error)
+  link.page.onDestroy()
+  assert.equal(car(open()).src, 'internal://files/car_redmi888.png')
 })

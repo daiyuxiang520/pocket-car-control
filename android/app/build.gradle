@@ -23,7 +23,7 @@ android {
         applicationId 'com.otrong.carcontrol.phone'
         minSdk 28
         targetSdk 35
-        versionCode 174
+versionCode 174
         versionName '0.6.6'
         buildConfigField 'String', 'THEME_CATALOG_URL', '"https://otrong.com/themes/catalog.json"'
         testInstrumentationRunner 'com.otrong.carcontrol.phone.LynkCardInstrumentation'
