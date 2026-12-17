@@ -640,8 +640,15 @@ class GalaxyWidgets implements BrandAdapter {
 
     @Override public Map<CarAction, Control> resolve() {
         Card card = primary();
+        if (config.ownerButtons != null) {
+            long age = System.currentTimeMillis() - card.latest.updatedAt();
+            boolean guest = tree.showsGuest(card.view);
+            if (age < 0L || age > 120_000L || guest) return Collections.emptyMap();
+        }
         if (config.readOnly() || card == null || !hasNormalLayout(card)
-                || config.external() && !card.validReading) return Collections.emptyMap();
+                || config.external() && !card.validReading) {
+            return Collections.emptyMap();
+        }
         if (config.slotMode == BrandConfig.SlotMode.CONFIGURABLE) {
             layoutForScan(card);
             return lynkControls(card, tree.lynkSlots(card.view, providerVersion()), true);
@@ -657,9 +664,14 @@ class GalaxyWidgets implements BrandAdapter {
         Map<CarAction, Control> live = new LinkedHashMap<>();
         Map<String, CarAction> liveSlots = new LinkedHashMap<>();
         List<WidgetTree.Button> buttons = buttons(card);
+        Set<CarAction> seenOwnerActions = new HashSet<>();
+        Set<CarAction> duplicateOwnerActions = new HashSet<>();
         for (WidgetTree.Button button : buttons) {
             if (!button.role().isEmpty()) continue;
-            if (config.controls != null && button.match() == null) continue;
+            if (config.externalControl() && button.match() == null) continue;
+            if (config.ownerButtons != null && !seenOwnerActions.add(button.match().action())) {
+                duplicateOwnerActions.add(button.match().action());
+            }
             Binding binding = card.binding(button);
             CarAction action = binding == null ? null : CarAction.fromId(binding.action());
             if (action == null || live.containsKey(action)) continue;
@@ -678,23 +690,34 @@ class GalaxyWidgets implements BrandAdapter {
                 if (direction == null) blockedReason = "请核对尾门状态";
                 else title = direction == ControlDirection.OPEN ? "开启尾门" : "关闭尾门";
                 direction = null; // Existing wear protocol carries trunk intent through the confirmation title.
-            } else if (action.isWindow()) {
-                WindowControl.Decision decision = WindowControl.resolve(direction);
+            } else if (action.isWindow() || action == CarAction.WINDOW_TOGGLE) {
+                WindowControl.Decision decision = action == CarAction.WINDOW_TOGGLE
+                        ? new WindowControl.Decision(null, "") : WindowControl.resolve(direction);
                 direction = decision.direction();
                 blockedReason = decision.blockedReason();
-                if (direction == ControlDirection.CLOSE) title = "关闭车窗";
-                else if (config.controls != null) title = "开启车窗";
+                if (action == CarAction.WINDOW_TOGGLE) {
+                    title = "切换车窗";
+                } else {
+                    if (direction == ControlDirection.CLOSE) title = "关闭车窗";
+                    else if (config.controls != null) title = "开启车窗";
+                }
             } else if (action.isSwitch()) {
                 if (direction == null) blockedReason = "请在手机核对" + title + "开关状态";
                 else title = (direction == ControlDirection.OPEN ? "开启" : "关闭") + title;
             }
-            Target target = target(card, button, title, lockState, direction, 0);
+            // Without a vehicle name, any new owner-card revision requires a new confirmation.
+            long generation = config.ownerButtons == null ? 0 : card.view.revision;
+            Target target = target(card, button, title, lockState, direction, generation);
             boolean unknown = !blockedReason.isEmpty()
                     && (action == CarAction.LOCK || action.isWindow() || action.isSwitch()
                     || config.controls != null && action == CarAction.TRUNK)
                     && direction == null;
             live.put(action, new Control(target, blockedReason, unknown ? "unknown" : "", ""));
             liveSlots.put(button.slot(), action);
+        }
+        if (!duplicateOwnerActions.isEmpty()) {
+            card.lastMapped = Map.of();
+            return Collections.emptyMap();
         }
 
         Map<String, CarAction> mapped = new LinkedHashMap<>();
@@ -704,13 +727,14 @@ class GalaxyWidgets implements BrandAdapter {
             if (action != null) {
                 control = live.get(action);
             } else {
-                if (config.controls != null) continue;
+                if (config.externalControl()) continue;
                 action = card.lastMapped.get(slot);
                 if (action == null || live.containsKey(action) || !tree.slotVisible(card.view, slot)) continue;
                 control = tree.slotLoading(card.view, slot)
                         ? new Control(null, "加载中", "loading", "")
                         : new Control(null, "状态未知，请在官方 App 核对", "unknown", "");
             }
+            if (duplicateOwnerActions.contains(action)) continue;
             mapped.put(slot, action);
             result.put(action, control);
         }
@@ -978,6 +1002,10 @@ class GalaxyWidgets implements BrandAdapter {
     boolean clickAuthorizedControl(CarAction action, Target authorized, boolean allowLoadingFallback) {
         Card card = primary();
         if (card == null || card.id != authorized.cardId()) return false;
+        // wireState() embeds control state in replies, so listeners can call resolve() while execute()
+        // is on the stack. Keep the authorized revision for dispatch and inspect the fresh tree only.
+        if (config.ownerButtons != null && card.view.revision > authorized.revision()
+                && !hasNormalLayout(card)) return false;
         Control current = resolve().get(action);
         if (current != null && current.ready() && authorized.equals(current.target())
                 && card.view.revision == authorized.revision()) {

@@ -127,6 +127,7 @@ final class WidgetTree {
     }
 
     boolean refreshLoading(View root) {
+        if (config.ownerButtons != null) return loading(root);
         if (config == BrandConfig.LYNKCO) {
             return named(root, "fr_sx") != null && named(root, "ll_loading_auth") == null;
         }
@@ -273,7 +274,11 @@ final class WidgetTree {
                     if (window != null) match = window;
                 }
                 String identity = providerVersion + "|" + slotName + "|" + resource(click) + "|" + label;
-                buttons.add(new Button(click, slotName, fingerprint(icon, identity), bounds(root, click), label, "",
+                String signature = config.ownerButtons != null && match != null
+                        ? textFingerprint(identity + "|" + match.action().id + "|" + match.lockState()
+                                + "|" + match.direction())
+                        : fingerprint(icon, identity);
+                buttons.add(new Button(click, slotName, signature, bounds(root, click), label, "",
                         match, null, icon));
             } catch (RuntimeException unsupportedDrawable) {
                 // A failed icon render leaves this slot unavailable until its identity can be checked.
@@ -437,6 +442,8 @@ final class WidgetTree {
     }
 
     boolean showsGuest(View root) {
+        if (config.ownerButtons != null)
+            return named(root, config.pack.login()) != null || named(root, config.pack.owner().panel()) == null;
         if (config.controls != null)
             return !LiAuto.available(named(root, config.pack.login()) != null, named(root, config.mileage) != null,
                     text(named(root, config.mileageValue)), text(named(root, config.motion)));
@@ -562,6 +569,12 @@ final class WidgetTree {
 
     private String fingerprint(View view, String descriptor) {
         return fingerprint(renderPixels(view), descriptor);
+    }
+
+    // Owner buttons are vector drawables whose raster cache can change between resolves.
+    // Use their verified semantic identity so an unchanged card keeps the same target.
+    private String textFingerprint(String identity) {
+        return fingerprint(identity.getBytes(StandardCharsets.UTF_8), "");
     }
 
     private byte[] renderPixels(View view) {

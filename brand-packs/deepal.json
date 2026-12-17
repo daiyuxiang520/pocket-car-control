@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "DEEPAL",
   "name": "深蓝汽车",
-  "version": 1,
+  "version": 2,
   "packageName": "deepal.com.cn.app",
   "provider": "deepal.com.cn.carwidget.CarAppWidgetMedium",
   "officialVersion": 1918,
@@ -28,5 +28,72 @@
       "pbWidgetBatteryLow",
       "pbWidgetBatteryV2G"
     ]
+  },
+  "ownerButtons": {
+    "slots": [
+      {
+        "container": "llCarFirstBtn",
+        "icon": "ivCarFirstBtn",
+        "progress": "pbCarFirstBtn"
+      },
+      {
+        "container": "llCarSecondBtn",
+        "icon": "ivCarSecondBtn",
+        "progress": "pbCarSecondBtn"
+      },
+      {
+        "container": "llCarThirdBtn",
+        "icon": "ivCarThirdBtn",
+        "progress": "pbCarThirdBtn"
+      },
+      {
+        "container": "llCarFourthBtn",
+        "icon": "ivCarFourthBtn",
+        "progress": "pbCarFourthBtn"
+      }
+    ],
+    "refresh": [
+      "llWidgetTime",
+      "tvWidgetTime",
+      "imgDefaultRefresh"
+    ],
+    "icons": {
+      "locked": [
+        "icon_widget_car_lock",
+        "night_icon_widget_car_lock",
+        "follow_system_icon_widget_car_lock"
+      ],
+      "unlocked": [
+        "icon_widget_car_lock_open",
+        "night_icon_widget_car_lock_open",
+        "follow_system_icon_widget_car_lock_open"
+      ],
+      "climateOff": [
+        "icon_widget_car_air_conditioning",
+        "night_icon_widget_car_air_conditioning",
+        "follow_system_icon_widget_car_air_conditioning"
+      ],
+      "climateOn": [
+        "icon_widget_car_air_conditioning_open",
+        "night_icon_widget_car_air_conditioning_open",
+        "follow_system_icon_widget_car_air_conditioning_open"
+      ],
+      "find": [
+        "icon_widget_car_light_honking",
+        "icon_widget_car_light_honking_open",
+        "night_icon_widget_car_light_honking",
+        "night_icon_widget_car_light_honking_open",
+        "follow_system_icon_widget_car_light_honking",
+        "follow_system_icon_widget_car_light_honking_open"
+      ],
+      "windowToggle": [
+        "icon_widget_car_window",
+        "icon_widget_car_window_open",
+        "night_icon_widget_car_window",
+        "night_icon_widget_car_window_open",
+        "follow_system_icon_widget_car_window",
+        "follow_system_icon_widget_car_window_open"
+      ]
+    }
   }
 }

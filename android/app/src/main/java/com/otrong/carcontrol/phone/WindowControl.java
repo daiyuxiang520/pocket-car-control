@@ -17,6 +17,7 @@ final class WindowControl {
     private WindowControl() {}
 
     static Decision resolve(ControlDirection iconDirection) {
+        if (iconDirection == null) return UNKNOWN;
         if (iconDirection == CLOSE) return CLOSE_WINDOW;
         return iconDirection == OPEN ? OPEN_WINDOW : UNKNOWN;
     }

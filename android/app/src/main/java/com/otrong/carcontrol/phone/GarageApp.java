@@ -249,7 +249,7 @@ public final class GarageApp extends Application {
     long phoneForegroundRevision() { return phoneForegroundRevision; }
     String lastResult() { return lastResult; }
     boolean voiceEnabled() { return voiceEnabled(ModuleRegistry.Voice.MI_HOME); }
-    boolean voiceEnabled(ModuleRegistry.Voice source) { return !brand.readOnly() && modules.voiceEnabled(source, brand); }
+    boolean voiceEnabled(ModuleRegistry.Voice source) { return !brand.readOnly() && brand.ownerButtons == null && modules.voiceEnabled(source, brand); }
     boolean voiceListenerConnected() { return voiceListenerConnected; }
     String oppoTestResult() { return oppoTestResult; }
     String vehicleName() { return vehicleName; }
@@ -657,6 +657,11 @@ public final class GarageApp extends Application {
         changed();
     }
 
+    void setServiceRunning(boolean running) {
+        if (serviceRunning == running) return;
+        serviceRunning = running;
+    }
+
     void updateWidgetListening() {
         if (widgets == null) return;
         boolean armed = isArmed() || hasDeferredControlAuthorization();
@@ -917,7 +922,7 @@ public final class GarageApp extends Application {
     void send(WearTransport.Session session, String id, BandMessage.ReplyBuilder builder) {
         Boolean themeDay = nodeThemeDay.get(session);
         sendReply(session, id, () -> {
-            JSONObject response = withState(builder.build(), themeDay);
+            JSONObject response = wireState(builder.build(), themeDay);
             if (session.transport() == ModuleRegistry.Wear.VELA) {
                 response.put("bandDisplay", bandDisplay.json()).put("autoExitSeconds", wearableAutoExitSeconds);
             }
@@ -935,7 +940,7 @@ public final class GarageApp extends Application {
                 });
     }
 
-    private JSONObject withState(JSONObject response, Boolean themeDay) throws JSONException {
+    JSONObject wireState(JSONObject response, Boolean themeDay) throws JSONException {
         JSONArray available = new JSONArray();
         response.put("mode", "live")
                 .put("vehicleName", vehicleName)

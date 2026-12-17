@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
 record BrandPack(String id, String name, int version, String packageName, String provider,
                  long officialVersion, String certificate, String layout, String vehicleName,
                  String login, String electric, String battery, String fuel, String charge,
-                 String motion, String time, OwnerLayout owner, LiAuto.Profile controls) {
+                 String motion, String time, OwnerLayout owner, LiAuto.Profile controls, OwnerButtons ownerButtons) {
     private static final String RESOURCE_NAME = "[a-zA-Z_][a-zA-Z_0-9]{0,79}";
     private static final Pattern CLOCK = Pattern.compile("([0-9]{1,2}):([0-5][0-9])(?::([0-5][0-9]))?");
     private static final Pattern DATED_SECONDS = Pattern.compile("(.* [0-9]{1,2}:[0-5][0-9]):([0-5][0-9])");
@@ -38,16 +38,19 @@ record BrandPack(String id, String name, int version, String packageName, String
                 resource(panel, "loading"), resource(panel, "electricUnit"), resource(panel, "fuelUnit"),
                 resource(panel, "batteryUnit"), resources(panel, "batteryBars"));
         if (owner != null && value.has("controls")) throw new JSONException("车控配置需要车辆名称字段");
+        if (value.has("ownerButtons") && (owner == null || value.getInt("version") < 2))
+            throw new JSONException("车控按钮需要支持的车主卡片配置");
         return new BrandPack(id, field(value, "name", "[^\\p{C}]{1,24}"), value.getInt("version"), packageName,
                 field(value, "provider", "[A-Za-z_$][A-Za-z0-9_$]*(\\.[A-Za-z_$][A-Za-z0-9_$]*)+"),
                 value.getLong("officialVersion"), field(value, "certificate", "[a-f0-9]{64}"), resource(value, "layout"),
                 owner == null ? resource(fields, "vehicleName") : "", resource(fields, "login"), resource(fields, "electric"),
                 optionalResource(fields, "battery", owner), resource(fields, "fuel"), optionalResource(fields, "charge", owner),
                 resource(fields, "motion"), resource(fields, "time"), owner,
-                value.has("controls") ? LiAuto.Profile.parse(value.getJSONObject("controls"), value.getInt("version")) : null);
+                value.has("controls") ? LiAuto.Profile.parse(value.getJSONObject("controls"), value.getInt("version")) : null,
+                value.has("ownerButtons") ? OwnerButtons.parse(value.getJSONObject("ownerButtons")) : null);
     }
 
-    private static List<String> resources(JSONObject value, String key) throws JSONException {
+    static List<String> resources(JSONObject value, String key) throws JSONException {
         var array = value.getJSONArray(key);
         if (array.length() > 8) throw new JSONException("无效字段 " + key);
         var names = new ArrayList<String>();

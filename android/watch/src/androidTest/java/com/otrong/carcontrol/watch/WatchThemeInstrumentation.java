@@ -110,12 +110,33 @@ public final class WatchThemeInstrumentation extends Instrumentation {
                 handler.setAccessible(true);
                 handler.invoke(activity, request, reply);
                 var snapshot = new JSONObject((String) readField(activity, "storedSnapshot"));
-                var expected = reply.optBoolean("brandControls") ? List.of("li_remote") : List.of();
-                if (!snapshot.getString("brand").equals("LIXIANG") || !snapshot.getString("brandName").equals("理想汽车")
-                        || snapshot.getInt("electricKm") != 123 || snapshot.getInt("fuelKm") != 456
-                        || snapshot.getInt("electricPercent") != 71 || !expected.equals(readField(activity, "available"))
-                        || !expected.equals(readField(activity, "mapped"))) throw new AssertionError(snapshot);
-                return "PASS installed Watch Activity received vehicle status and expected controls from the phone reply";
+                String brand = reply.optString("brand");
+                if (!snapshot.getString("brand").equals(brand) || !snapshot.getString("brandName").equals(reply.optString("brandName"))
+                        || snapshot.getInt("electricKm") != reply.getJSONObject("vehicle").optInt("electricKm")
+                        || snapshot.getInt("fuelKm") != reply.getJSONObject("vehicle").optInt("fuelKm")
+                        || snapshot.getInt("electricPercent") != reply.getJSONObject("vehicle").optInt("electricPercent")) {
+                    throw new AssertionError(snapshot);
+                }
+                List<String> mapped = WatchProtocol.knownActions(reply.optJSONArray("mapped"));
+                List<String> available = WatchProtocol.knownActions(reply.optJSONArray("available"));
+                available.removeIf(action -> !mapped.contains(action));
+                List<String> reportedMapped = stringList(readField(activity, "mapped"));
+                List<String> reportedAvailable = stringList(readField(activity, "available"));
+                if (!reportedMapped.equals(mapped) || !reportedAvailable.equals(available)) {
+                    throw new AssertionError("brand=" + brand + " mapped=" + reportedMapped
+                            + " available=" + reportedAvailable + " replyMapped=" + mapped + " replyAvailable=" + available);
+                }
+                if ("LIXIANG".equals(brand)) {
+                    if (!mapped.contains("li_remote")) throw new AssertionError("LIXIANG reply lacks li_remote: " + reply);
+                } else if ("DEEPAL".equals(brand)) {
+                    List<String> expected = List.of("lock", "climate", "find", "window_toggle");
+                    if (!mapped.containsAll(expected) || !available.containsAll(expected)) {
+                        throw new AssertionError("DEEPAL reply lacks four controls: " + reply);
+                    }
+                } else {
+                    throw new AssertionError("Unexpected brand " + brand);
+                }
+                return "PASS installed Watch Activity received " + brand + " vehicle status and its mapped controls from the phone reply";
             } finally {
                 activity.finish();
             }
@@ -128,5 +149,9 @@ public final class WatchThemeInstrumentation extends Instrumentation {
         var field = WatchActivity.class.getDeclaredField(name);
         field.setAccessible(true);
         return field.get(activity);
+    }
+
+    private static List<String> stringList(Object value) {
+        return ((List<?>) value).stream().map(String::valueOf).collect(java.util.stream.Collectors.toList());
     }
 }

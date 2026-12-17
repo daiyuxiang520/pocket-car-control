@@ -1707,7 +1707,7 @@ public final class MainActivity extends Activity {
         lynkIconStatus.setVisibility(recognized.isEmpty() ? View.GONE : View.VISIBLE);
         if (!recognized.isEmpty()) lynkIconStatus.setText("自动识别 · " + String.join("、", recognized));
         String setupHint = "请刷新车况或在" + app.brand.appName + " App 核对小组件按钮";
-        String armedHint = app.brand.controls == null ? "车控已授权 · 可用米家语音或穿戴端控车"
+        String armedHint = !app.brand.externalControl() ? "车控已授权 · 可用米家语音或穿戴端控车"
                 : "车控已授权 · 每次操作需在手机或穿戴端确认";
         boolean compactControl = armed
                 && app.actions.confirmations.pendingMiHome() == null
@@ -1715,9 +1715,9 @@ public final class MainActivity extends Activity {
         controlStatus.setVisibility(compactControl ? View.GONE : View.VISIBLE);
         controlStatus.setText(armed ? armedHint
                 : hasReady ? "车控未授权 · 点击下方允许后即可控车" : setupHint);
-        externalRefresh.setVisibility(app.brand.controls != null ? View.VISIBLE : View.GONE);
+        externalRefresh.setVisibility(app.brand.externalControl() ? View.VISIBLE : View.GONE);
         externalRefresh.setEnabled(!externalControlBusy && app.actions.controlPause() == ActionRouter.ControlPause.NONE);
-        externalControl.setVisibility(app.brand.controls != null && armed ? View.VISIBLE : View.GONE);
+        externalControl.setVisibility(app.brand.externalControl() && armed ? View.VISIBLE : View.GONE);
         externalControl.setEnabled(hasReady && !externalControlBusy && app.actions.controlPause() == ActionRouter.ControlPause.NONE);
         liveControl.setText(armed ? "关闭车控" : "允许车控");
         liveControl.setActivated(!armed);
@@ -1732,7 +1732,7 @@ public final class MainActivity extends Activity {
     }
 
     private void chooseExternalControl(BooleanSupplier sourceReady, String title) {
-        if (app.brand.controls == null || !app.isArmed() || externalControlBusy || !sourceReady.getAsBoolean()) {
+        if (!app.brand.externalControl() || !app.isArmed() || externalControlBusy || !sourceReady.getAsBoolean()) {
             toast("请先核对官方小组件并允许车控");
             return;
         }
@@ -1742,7 +1742,7 @@ public final class MainActivity extends Activity {
             toast("请刷新车况并核对小组件按钮");
             return;
         }
-        String vehicle = app.widgets.liVehicle();
+        String vehicle = brand.ownerButtons == null ? app.widgets.liVehicle() : brand.name + "官方小组件当前绑定车辆";
         var labels = controls.stream().map(entry -> entry.getValue().target().title()).toArray(String[]::new);
         dialogs.builder().setTitle(title).setItems(labels, (dialog, which) -> {
             var selected = controls.get(which);
@@ -1752,8 +1752,9 @@ public final class MainActivity extends Activity {
                     .setPositiveButton("确认", (confirm, button) -> {
                         externalControlBusy = true;
                         updateScreen();
-                        app.actions.confirmLiOnPhone(brand, selected.getKey(), selected.getValue(),
-                                () -> controlScreenReady() && sourceReady.getAsBoolean() && vehicle.equals(app.widgets.liVehicle()),
+                        app.actions.confirmExternalOnPhone(brand, selected.getKey(), selected.getValue(),
+                                () -> controlScreenReady() && sourceReady.getAsBoolean()
+                                        && (brand.ownerButtons != null || vehicle.equals(app.widgets.liVehicle())),
                                 (state, note) -> {
                                     externalControlBusy = false;
                                     toast(note);
@@ -1764,6 +1765,12 @@ public final class MainActivity extends Activity {
     }
 
     private void showControlConfirmationSettings() {
+        if (app.brand.ownerButtons != null) {
+            dialogs.builder().setTitle(app.brand.name + "车控确认")
+                    .setMessage("每次操作都需确认。请核对官方小组件当前绑定车辆和按钮动作，车窗按钮执行切换。")
+                    .setPositiveButton("知道了", null).show();
+            return;
+        }
         if (app.brand.controls != null) {
             dialogs.builder().setTitle("理想汽车二次确认")
                     .setMessage("每次操作都需确认，并刷新车况核对按钮和方向。车锁、车窗、尾门和授权驾驶还需官方卡片显示“再次点击”。")
@@ -2768,7 +2775,8 @@ public final class MainActivity extends Activity {
         }
         dialogs.builder()
                 .setTitle("允许车控")
-                .setMessage(app.brand.controls != null ? "请确认官方小组件选中目标车辆。手机和穿戴端每次操作都需要确认，授权驾驶可能启动车辆。"
+                .setMessage(app.brand.ownerButtons != null ? "请确认官方小组件当前绑定车辆。手机和穿戴端每次操作都需要确认。"
+                        : app.brand.controls != null ? "请确认官方小组件选中目标车辆。手机和穿戴端每次操作都需要确认，授权驾驶可能启动车辆。"
                         : "请确认当前卡片选中目标车辆，且映射按钮与" + app.brand.name + "小组件配置一致。穿戴和米家语音会按各动作的二次确认选项触发对应的官方按钮。"
                         + (app.brand == BrandConfig.LYNKCO ? "领克语音无需穿戴设备。切换车锁、车窗或后备箱会点击对应的官方按钮，由车主判断当前状态。与本次动作匹配的官方弹窗可由伴侣提交。" : "")
                         + "\n\n安全与免责提示：本工具为独立开源项目，与吉利汽车及小米无官方关联。远程控车存在通信与刷新延迟，车辆实际状态以" + app.brand.appName + " App 为准；"

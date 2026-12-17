@@ -17,6 +17,21 @@ final class Confirmation {
         return token;
     }
 
+    String currentToken(String node) {
+        Ticket ticket = pending.get(node);
+        return ticket == null ? null : ticket.token;
+    }
+
+    CarAction currentAction(String node) {
+        Ticket ticket = pending.get(node);
+        return ticket == null ? null : ticket.action;
+    }
+
+    String currentTarget(String node) {
+        Ticket ticket = pending.get(node);
+        return ticket == null ? null : ticket.target;
+    }
+
     boolean consume(String node, CarAction action, String token, String target, long now) {
         Ticket ticket = pending.get(node);
         if (ticket == null || !ticket.token.equals(token)) return false;

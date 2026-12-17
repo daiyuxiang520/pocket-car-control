@@ -60,6 +60,18 @@ final class ConfirmationCoordinator {
 
     void clearWearable() { wearable.clear(); }
 
+    String currentWearableToken(WearTransport.Session session) {
+        return wearable.currentToken(session.confirmationKey());
+    }
+
+    CarAction currentWearableAction(WearTransport.Session session) {
+        return wearable.currentAction(session.confirmationKey());
+    }
+
+    String currentWearableTarget(WearTransport.Session session) {
+        return wearable.currentTarget(session.confirmationKey());
+    }
+
     private String confirmationKey(CarAction action, BrandAdapter.Target target) {
         String key = "confirm." + app.brand.brand.name() + "." + action.id;
         if (app.brand != BrandConfig.LYNKCO) return key;

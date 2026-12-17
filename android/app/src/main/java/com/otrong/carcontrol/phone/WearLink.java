@@ -101,6 +101,11 @@ final class WearLink {
         if (isCurrent(session) && confirmedSessions.add(session)) queueDiscoveryUpdate();
     }
 
+    void attachSession(WearTransport.Session session, WearTransport transport) {
+        if (transport != null) active.put(session.transport(), transport);
+        sessions.put(new Device(session.transport(), session.node()), session);
+    }
+
     private void startDiscoveryWindow() {
         discoveringVela = true;
         main.removeCallbacks(finishDiscovery);

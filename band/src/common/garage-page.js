@@ -17,6 +17,7 @@ const ACTIONS = [
   ['trunk', '后备箱'],
   ['find', '寻车'],
   ['window_open', '窗全开'],
+  ['window_toggle', '切换车窗'],
   ['heat', '快升温'],
   ['cool', '快降温'],
   ['purify', '净化'],
