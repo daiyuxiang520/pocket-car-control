@@ -266,29 +266,38 @@ final class BrandPackSmoke {
         boolean isGwm = "GWM".equals(pack.id());
         boolean isNio = "NIO".equals(pack.id()) || "ONVO".equals(pack.id());
         boolean isLeapmotor = "LEAPMOTOR".equals(pack.id());
-        CarAction firstAction = isLeapmotor ? CarAction.UNLOCK : CarAction.LOCK;
-        CarAction secondAction = isNio ? CarAction.TRUNK : isLeapmotor ? CarAction.LOCK : CarAction.UNLOCK;
-        CarAction climateAction = (isGwm || isNio || isLeapmotor) ? CarAction.CLIMATE : CarAction.CLIMATE_TOGGLE;
-        ControlDirection climateDir = (isGwm || isNio || isLeapmotor) ? ControlDirection.OPEN : null;
+        boolean isVoyah = "VOYAH".equals(pack.id());
+        boolean isByd = "BYD".equals(pack.id());
+        boolean directionalClimate = isGwm || isNio || isLeapmotor || isVoyah || isByd;
+        CarAction firstAction = (isLeapmotor || isByd) ? CarAction.UNLOCK : CarAction.LOCK;
+        CarAction secondAction = isNio ? CarAction.TRUNK : isVoyah ? CarAction.WINDOW_OPEN : (isLeapmotor || isByd) ? CarAction.LOCK : CarAction.UNLOCK;
+        CarAction climateAction = directionalClimate ? CarAction.CLIMATE : CarAction.CLIMATE_TOGGLE;
+        ControlDirection climateDir = directionalClimate ? ControlDirection.OPEN : null;
         CarAction fourthAction = isLeapmotor ? CarAction.TRUNK : CarAction.FIND;
         var actionIds = List.of(firstAction.id, secondAction.id, climateAction.id, fourthAction.id);
         var actionValues = List.of(firstAction, secondAction, climateAction, fourthAction);
         var titles = isNio ? List.of("上锁车门", "开启尾门", "开启空调", "寻车")
+                : isVoyah ? List.of("上锁车门", "开启车窗", "开启空调", "寻车")
                 : isLeapmotor ? List.of("解锁", "闭锁", "开启空调", "开启尾门")
+                : isByd ? List.of("解锁", "闭锁", "开启空调", "寻车")
                 : isGwm ? List.of("闭锁", "解锁", "开启空调", "寻车")
                 : List.of("闭锁", "解锁", "空调", "寻车/鸣笛");
         var iconNames = isNio
                 ? List.of("rb_aw_icon_lock_open_36", "rb_aw_icon_trunk_close_36", "rb_aw_icon_air_conditioner_close_36", "rb_aw_icon_find_car_close_36")
+                : isVoyah
+                ? List.of("car_clock_s", "car_windos_n", "icon_widget_air_conditioner_new", "car_search_n")
                 : isLeapmotor
                 ? List.of("lpcar_widgets_unlock_gray", "lpcar_widgets_lock_gray", "lpcar_widgets_aircondition_gray", "lpcar_widgets_trunk_gray")
+                : isByd
+                ? List.of("widget_open_door", "widget_close_door", "widget_open_air", "widget_bb")
                 : isGwm
                 ? List.of("widget_ic_control_lock", "widget_ic_control_unlock", "widget_ic_control_air", "widget_ic_control_search_car")
                 : List.of("widget_icon_lock", "widget_icon_unlock", "widget_icon_air", "widget_icon_find_car");
-        String refreshLoadingView = isNio ? "loading_bar" : isLeapmotor ? "tvWidgetBigTime" : isGwm ? "appwidget_loading" : "widget_anim_refresh";
+        String refreshLoadingView = isNio ? "loading_bar" : isVoyah ? "car_lock_progress_bar" : isLeapmotor ? "tvWidgetBigTime" : isByd ? "img_refresh" : isGwm ? "appwidget_loading" : "widget_anim_refresh";
         if (slots.size() != 4 || controls.actionLabels().size() < 4)
             throw new AssertionError("Unexpected icon button pack " + controls.slots().size());
         views.setViewVisibility(node.applyAsInt(pack.login()), View.GONE);
-        if (!pack.noCar().isEmpty()) views.setViewVisibility(node.applyAsInt(pack.noCar()), View.GONE);
+        for (String noCarView : pack.noCars()) views.setViewVisibility(node.applyAsInt(noCarView), View.GONE);
         if (res.getIdentifier("layout_distance2", "id", pack.packageName()) != 0)
             views.setViewVisibility(node.applyAsInt("layout_distance2"), View.VISIBLE);
         if (res.getIdentifier("layout_no_car", "id", pack.packageName()) != 0)
@@ -304,8 +313,8 @@ final class BrandPackSmoke {
         if (!pack.total().isEmpty()) views.setTextViewText(node.applyAsInt(pack.total()), "575");
         if (!pack.totalUnit().isEmpty()) views.setTextViewText(node.applyAsInt(pack.totalUnit()), "km");
         if (!pack.totalLabel().isEmpty()) views.setTextViewText(node.applyAsInt(pack.totalLabel()), "可续航");
-        views.setTextViewText(node.applyAsInt(pack.electric()), "119");
-        if (!pack.fuel().isEmpty()) views.setTextViewText(node.applyAsInt(pack.fuel()), "456 km");
+        if (!pack.electric().isEmpty()) views.setTextViewText(node.applyAsInt(pack.electric()), "119");
+        if (!pack.fuel().isEmpty()) views.setTextViewText(node.applyAsInt(pack.fuel()), isByd ? "80%" : "456 km");
         if (!pack.battery().isEmpty()) {
             views.setViewVisibility(node.applyAsInt(pack.battery()), View.VISIBLE);
             views.setTextViewText(node.applyAsInt(pack.battery()), "71%");
@@ -365,7 +374,9 @@ final class BrandPackSmoke {
         };
         bindClicks.run();
         var reading = app.widgets.read();
-        if (!Integer.valueOf(119).equals(reading.electricKm()) || (!pack.fuel().isEmpty() && !Integer.valueOf(456).equals(reading.fuelKm()))
+        boolean validMileage = pack.electric().isEmpty() ? Integer.valueOf(575).equals(reading.totalKm()) : Integer.valueOf(119).equals(reading.electricKm());
+        boolean validFuel = pack.fuel().isEmpty() || (isByd ? Integer.valueOf(80).equals(reading.fuelPercent()) : Integer.valueOf(456).equals(reading.fuelKm()));
+        if (!validMileage || !validFuel
                 || !Integer.valueOf(71).equals(reading.electricPercent()) || reading.updatedAt() == 0
                 || (!pack.vehicleName().isEmpty() && !"试验车辆".equals(app.widgets.liVehicle())))
             throw new AssertionError("Unexpected phone status " + reading);
@@ -378,8 +389,9 @@ final class BrandPackSmoke {
         if (resolved.size() != 4) throw new AssertionError("Expected four buttons " + resolved);
         for (int i = 0; i < actionValues.size(); i++) {
             var control = resolved.get(actionValues.get(i));
-            var expectedDirection = (actionValues.get(i) == CarAction.LOCK) ? ControlDirection.LOCK : (i == 2 ? climateDir : null);
-            String expectedLockState = (isNio && i == 0) ? WidgetTree.UNLOCKED : "";
+            var expectedDirection = (actionValues.get(i) == CarAction.LOCK) ? ControlDirection.LOCK
+                    : (actionValues.get(i) == CarAction.WINDOW_OPEN) ? ControlDirection.OPEN : (i == 2 ? climateDir : null);
+            String expectedLockState = ((isNio || isVoyah) && i == 0) ? WidgetTree.UNLOCKED : "";
             if (control == null || !control.ready() || control.target() == null
                     || !titles.get(i).equals(control.target().title())
                     || control.target().direction() != expectedDirection
@@ -522,8 +534,10 @@ final class BrandPackSmoke {
                 || !reply.getBoolean("refreshBeforePrepare")
                 || reply.getJSONArray("mapped").length() != 4 || reply.getJSONArray("available").length() != 4
                 || reply.getJSONObject("vehicle").getInt("electricPercent") != 71
-                || reply.getJSONObject("vehicle").getInt("electricKm") != 119
-                || reply.getJSONObject("controlDirections").length() != ((isGwm || isNio || isLeapmotor) ? 2 : 1)
+                || (pack.electric().isEmpty()
+                        ? reply.getJSONObject("vehicle").getInt("totalKm") != 575
+                        : reply.getJSONObject("vehicle").getInt("electricKm") != 119)
+                || reply.getJSONObject("controlDirections").length() != (isVoyah ? 3 : directionalClimate ? 2 : 1)
                 || !"lock".equals(reply.getJSONObject("controlDirections").getString("lock")))
             throw new AssertionError(reply);
         views.setViewVisibility(node.applyAsInt(pack.login()), View.VISIBLE);

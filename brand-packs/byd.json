@@ -1,0 +1,140 @@
+{
+  "schema": 2,
+  "id": "BYD",
+  "name": "比亚迪",
+  "version": 1,
+  "minPhoneVersionCode": 179,
+  "officialVersionName": "9.18.1",
+  "packageName": "com.byd.aeri.caranywhere",
+  "provider": "com.byd.aeri.module_widget.WidgetProvider",
+  "officialVersion": 581,
+  "certificate": "635f87782e9eee0cae4e7c8806237ce7a0829c5a5a13e47f01f0af8263293b48",
+  "layout": "layout_widget",
+  "icon": {
+    "path": "byd/v1/icon.webp",
+    "sha256": "b10af035687a2d8588ee53cd27f9877a5a4d358479ae4a3a37077fd676b19680"
+  },
+  "changeNotes": "新增比亚迪 4x2 车控小组件试装适配：支持纯电与 DM 混动综合续航、电量与油量同步，解锁、闭锁、空调、后备箱、关窗、寻车车控，以及米家/小布语音与快捷磁贴。",
+  "fields": {
+    "vehicleName": "tv_car_name",
+    "login": "tv_no_login",
+    "noCar": [
+      "tv_no_card",
+      "widget_ll_modify_mode"
+    ],
+    "total": "tv_km",
+    "totalUnit": "tv_km_d",
+    "totalLabel": "tv_xh_d",
+    "battery": "tv_elc_unit",
+    "electricBars": [
+      "pb_ev_per",
+      "pb_ev_per_low"
+    ],
+    "fuel": "tv_oil_unit",
+    "fuelBars": [
+      "pb_oil_per",
+      "pb_oil_per_low"
+    ],
+    "motion": "tv_charge_tip",
+    "time": "tv_refresh_time"
+  },
+  "controls": {
+    "profile": "icon_buttons",
+    "vehicleContainer": "ly_lookup",
+    "settings": "iv_edit_bg",
+    "refresh": [
+      "iv_refresh",
+      "btn_refresh",
+      "tv_refresh_time"
+    ],
+    "iconPrefix": "widget_",
+    "timePrecision": "minute",
+    "loading": [
+      "img_refresh",
+      "img_refresh_white"
+    ],
+    "slots": [
+      {
+        "container": "item_widget1",
+        "icon": "item_image1",
+        "progress": "item_pb1"
+      },
+      {
+        "container": "item_widget2",
+        "icon": "item_image2",
+        "progress": "item_pb2"
+      },
+      {
+        "container": "item_widget3",
+        "icon": "item_image3",
+        "progress": "item_pb3"
+      },
+      {
+        "container": "item_widget4",
+        "icon": "item_image4",
+        "progress": "item_pb4"
+      }
+    ],
+    "actions": [
+      {
+        "id": "unlock",
+        "label": "解锁",
+        "tap": [
+          "open_door",
+          "open_door_white"
+        ]
+      },
+      {
+        "id": "lock",
+        "label": "闭锁",
+        "direction": "lock",
+        "tap": [
+          "close_door",
+          "close_door_white"
+        ]
+      },
+      {
+        "id": "climate",
+        "label": "空调",
+        "open": [
+          "open_air",
+          "open_air_white"
+        ],
+        "close": [
+          "sutdown_air",
+          "sutdown_air_white"
+        ]
+      },
+      {
+        "id": "trunk",
+        "label": "后备箱",
+        "open": [
+          "open_backdoor",
+          "open_backdoor_white"
+        ],
+        "close": [
+          "close_backdoor",
+          "close_backdoor_white"
+        ]
+      },
+      {
+        "id": "window_open",
+        "label": "关窗",
+        "close": [
+          "close_window",
+          "close_window_white"
+        ]
+      },
+      {
+        "id": "find",
+        "label": "寻车",
+        "tap": [
+          "bb",
+          "bb_white",
+          "open_light",
+          "open_light_white"
+        ]
+      }
+    ]
+  }
+}

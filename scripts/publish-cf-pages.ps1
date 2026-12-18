@@ -72,6 +72,7 @@ $packLabels = [ordered]@{
     'onvo-v1.brandpack' = '乐道 v1'
     'leapmotor-v1.brandpack' = '零跑 v1'
     'voyah-v1.brandpack' = '岚图 v1'
+    'byd-v1.brandpack' = '比亚迪 v1'
 }
 $packsByTag = @{}
 $assets = @(Copy-VerifiedRelease $tag $companionNames)

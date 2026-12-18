@@ -18,6 +18,9 @@
 - 新增岚图（`com.voyah.fassistant`）v1 在线品牌适配包与多候选字段扩展：
   - 适配岚图汽车官方新版 4×2 小组件（`BigCarWidgetProviderNewStyle` / `layout_widget_car_newstyle`），支持 `fields.time` 与 `fields.charge` 多候选视图回退以同时兼容纯电与增程/插混车型布局。
   - 支持车锁、车窗、寻车及可选空调车控（自动跳过「扫一扫」跳转入口），以及 `VOYAH_EXTERNAL` 米家语音、OPPO 小布确认页与快捷磁贴。
+- 新增比亚迪（`com.byd.aeri.caranywhere`）v1 在线品牌适配包：
+  - 适配比亚迪官方标准 4×2 车控小组件（`WidgetProvider` / `layout_widget`），支持纯电与 DM 混动综合续航、电量/油量百分比与充电剩余提示同步，扩展 `fields.noCar` 多视图拦截无车与维修模式并过滤默认 `--%` 占位进度条。
+  - 兼容浅色/深色组件背景下的解锁、闭锁、空调（开/关）、后备箱（开/关）、关窗与寻车/闪灯鸣笛图标，支持 `BYD_EXTERNAL` 米家语音、OPPO 小布确认页与快捷磁贴。
 - 仅更新手机端，构建号 179；Watch、Vela 和安装助手版本不变。
 
 ## 手机 0.6.10

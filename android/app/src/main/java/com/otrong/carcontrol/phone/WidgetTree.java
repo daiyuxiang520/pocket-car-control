@@ -511,7 +511,7 @@ final class WidgetTree {
             return named(root, config.pack.login()) != null || named(root, config.pack.owner().panel()) == null;
         if (config.controls != null) {
             boolean loginVisible = named(root, config.pack.login()) != null
-                    || (!config.pack.noCar().isEmpty() && named(root, config.pack.noCar()) != null);
+                    || config.pack.noCars().stream().anyMatch(name -> named(root, name) != null);
             if (!loginVisible && loading(root) && named(root, config.mileage) == null) return false;
             String vehicle = config.mileageValue.isEmpty() ? "owner" : text(named(root, config.mileageValue));
             return !LiAuto.available(loginVisible, named(root, config.mileage) != null,

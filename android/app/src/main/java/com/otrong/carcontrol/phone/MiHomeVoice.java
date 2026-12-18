@@ -89,6 +89,10 @@ final class MiHomeVoice implements VoiceAdapter {
             case TEST, LOCK_TOGGLE, LOCK, UNLOCK, WINDOW_TOGGLE, WINDOW_OPEN, WINDOW_CLOSE, FIND, CLIMATE -> true;
             default -> false;
         };
+        if (BrandConfig.BYD_NAMESPACE.equals(namespace)) return switch (command) {
+            case TEST, LOCK, UNLOCK, CLIMATE, TRUNK, WINDOW_TOGGLE, WINDOW_CLOSE, FIND -> true;
+            default -> false;
+        };
         if (command.name().startsWith("LI_")) return false;
         if ("ZEEKR_V1".equals(namespace) || "GEELY_V1".equals(namespace)) return switch (command) {
             case TEST, LOCK_TOGGLE, LOCK, UNLOCK, CLIMATE, FIND -> true;
@@ -118,7 +122,8 @@ final class MiHomeVoice implements VoiceAdapter {
     private static boolean usesDedicatedUnlockButton(String namespace) {
         return BrandConfig.CHANGAN_NAMESPACE.equals(namespace)
                 || BrandConfig.GWM_NAMESPACE.equals(namespace)
-                || BrandConfig.LEAPMOTOR_NAMESPACE.equals(namespace);
+                || BrandConfig.LEAPMOTOR_NAMESPACE.equals(namespace)
+                || BrandConfig.BYD_NAMESPACE.equals(namespace);
     }
 
     static CarAction action(String namespace, Command command) {

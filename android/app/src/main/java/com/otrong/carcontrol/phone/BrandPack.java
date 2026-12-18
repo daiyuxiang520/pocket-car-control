@@ -17,7 +17,7 @@ import java.util.regex.Pattern;
 
 record BrandPack(String id, String name, int version, String packageName, String provider,
                  long officialVersion, String certificate, String layout, String vehicleName,
-                 String login, String noCar, String total, String totalUnit, String totalLabel,
+                 String login, String noCar, List<String> noCars, String total, String totalUnit, String totalLabel,
                  String electric, String battery, List<String> electricBars,
                  String fuel, String deputyFuel, List<String> fuelBars, String charge, List<String> charges,
                  String motion, String time, List<String> times, OwnerLayout owner, LiAuto.Profile controls, OwnerButtons ownerButtons,
@@ -35,10 +35,10 @@ record BrandPack(String id, String name, int version, String packageName, String
     private static final Pattern DAYS_AGO = Pattern.compile(
             "([0-9]{1,3})\\s*(?:天前|天之前|days?(?:\\s+ago)?)", Pattern.CASE_INSENSITIVE);
     private static final Pattern TIME_PREFIX = Pattern.compile(
-            "^(?:更新于|更新时间[:：]?|更新[:：]|今天|updated\\s+(?:on|at)\\s*) *", Pattern.CASE_INSENSITIVE);
+            "^(?:更新于[:：]?|更新时间[:：]?|更新[:：]|今天|updated\\s+(?:on|at)\\s*) *", Pattern.CASE_INSENSITIVE);
     private static final Pattern DATED_SECONDS = Pattern.compile("(.* [0-9]{1,2}:[0-5][0-9]):([0-5][0-9])");
     private static final Pattern UNAVAILABLE = Pattern.compile(
-            "未登录|登录已?失效|未选择车辆|无可用车辆|暂无车辆|无车辆|未绑定|离线|升级中|OTA|不可用|当前车辆不支持|车端已关闭数据分享|开启你的蔚来之旅|开启乐道之旅");
+            "未登录|登录已?失效|未选择车辆|无可用车辆|暂无车辆|无车辆|未绑定|离线|升级中|OTA|不可用|当前车辆不支持|车端已关闭数据分享|开启你的蔚来之旅|开启乐道之旅|开启您的爱车之旅|维修中");
 
     record OwnerLayout(String panel, String loading, String electricUnit, String fuelUnit,
                        String batteryUnit, List<String> batteryBars) {}
@@ -124,7 +124,8 @@ record BrandPack(String id, String name, int version, String packageName, String
         String vehicleName = owner != null ? ""
                 : (controls != null && controls.isIconButtons() && !fields.has("vehicleName")
                         ? "" : resource(fields, "vehicleName"));
-        String noCar = optionalField(fields, "noCar");
+        List<String> noCars = resourceOrList(fields, "noCar", true);
+        String noCar = noCars.isEmpty() ? "" : noCars.get(0);
         String total = optionalField(fields, "total");
         String totalUnit = optionalField(fields, "totalUnit");
         String totalLabel = optionalField(fields, "totalLabel");
@@ -142,7 +143,7 @@ record BrandPack(String id, String name, int version, String packageName, String
         return new BrandPack(id, field(value, "name", "[^\\p{C}]{1,24}"), version, packageName,
                 field(value, "provider", "[A-Za-z_$][A-Za-z0-9_$]*(\\.[A-Za-z_$][A-Za-z0-9_$]*)+"),
                 value.getLong("officialVersion"), field(value, "certificate", "[a-f0-9]{64}"), resource(value, "layout"),
-                vehicleName, resource(fields, "login"), noCar, total, totalUnit, totalLabel,
+                vehicleName, resource(fields, "login"), noCar, noCars, total, totalUnit, totalLabel,
                 electric, optionalResource(fields, "battery", optionalEnergyMeta), electricBars,
                 fuel, deputyFuel, fuelBars, charges.isEmpty() ? "" : charges.get(0), charges,
                 resource(fields, "motion"), times.get(0), times, owner, controls, ownerButtons,
@@ -255,7 +256,7 @@ record BrandPack(String id, String name, int version, String packageName, String
         boolean validOwner = owner != null ? visible.test(owner.panel()) && !visible.test(owner.loading())
                 : !vehicleName.isEmpty() ? !vehicle.isEmpty() && !vehicle.matches("--|—|无车辆|选择我的车辆")
                 : controls != null && visible.test(controls.vehicleContainer());
-        if (!validOwner || visible.test(login) || (!noCar.isEmpty() && visible.test(noCar))
+        if (!validOwner || visible.test(login) || noCars.stream().anyMatch(visible)
                 || UNAVAILABLE.matcher(status).find()) return VehicleStatus.EMPTY;
         String distance = electric.isEmpty() ? "" : text.apply(electric);
         String percent = battery.isEmpty() ? "" : text.apply(battery);
@@ -346,11 +347,17 @@ record BrandPack(String id, String name, int version, String packageName, String
             electricPercent = progressPercent.apply(owner.batteryBars());
         }
         if (electricPercent == null && !electricBars.isEmpty()) {
-            electricPercent = progressPercent.apply(electricBars);
+            Integer bar = progressPercent.apply(electricBars);
+            if (bar != null && (!percent.contains("--") || bar > 0)) {
+                electricPercent = bar;
+            }
         }
         Integer fuelPercent = fuelDistance.percent();
         if (fuelPercent == null && !fuelBars.isEmpty()) {
-            fuelPercent = progressPercent.apply(fuelBars);
+            Integer bar = progressPercent.apply(fuelBars);
+            if (bar != null && (!rawFuel.contains("--") || bar > 0)) {
+                fuelPercent = bar;
+            }
         }
         var reading = WidgetReadings.parse(totalDistance,
                 new WidgetReadings.Energy(electricDistance, electricPercent),

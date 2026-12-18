@@ -1,6 +1,6 @@
 # 汽车品牌外置适配包试装
 
-当前推荐目录使用 schema 2 签名包（理想、深蓝、长安最低手机版本为 0.6.7 / 175，长城汽车、蔚来、乐道、零跑与岚图 v1 最低手机版本为 0.6.11 / 179）。构建脚本会将下列签名文件与安装包一起写入产物目录和 SHA256SUMS.txt；官网品牌资源中心从同一批规则和图标生成：
+当前推荐目录使用 schema 2 签名包（理想、深蓝、长安最低手机版本为 0.6.7 / 175，长城汽车、蔚来、乐道、零跑、岚图与比亚迪 v1 最低手机版本为 0.6.11 / 179）。构建脚本会将下列签名文件与安装包一起写入产物目录和 SHA256SUMS.txt；官网品牌资源中心从同一批规则和图标生成：
 
 - [理想汽车 v3](lixiang-v3.brandpack)
 - [深蓝汽车 v3](deepal-v3.brandpack)
@@ -10,6 +10,7 @@
 - [乐道 v1](onvo-v1.brandpack)
 - [零跑 v1](leapmotor-v1.brandpack)
 - [岚图 v1](voyah-v1.brandpack)
+- [比亚迪 v1](byd-v1.brandpack)
 
 旧的 `lixiang.brandpack`、`deepal-v2.brandpack`、`changan.brandpack` 仅用于 schema 1 兼容和升级测试，不再进入官网推荐目录。页面和手机品牌资源中心均将上述外置适配包标注为「试用」：模拟卡片验证不能替代登录后的官方回读、实体穿戴通信和车主在安全环境下的实车确认。
 
@@ -72,6 +73,14 @@
 支持综合续航、纯电/插混双续航、电量百分比与进度条、充电时长及双通道更新时间（自动兼容纯电态 `tv_widget_refresh_time` 与增程/插混态 `tv_widget_range_refresh_time`）回读，并在未登录覆盖层（`ll_default_view`）可见时拦截车况。四槽 `icon_buttons` 识别车锁（`car_clock_n` 闭锁 / `car_clock_s` 解锁状态）、车窗（`car_windos_n` / `car_windos_s`）、寻车（`car_search_n` / `car_search_s`）及可选空调图标，每槽均绑定官方槽位加载进度条，默认第四槽「扫一扫」跳转入口自动跳过。支持米家语音（`VOYAH_EXTERNAL`：测试、切换车锁、上锁、解锁、切换车窗、开窗、关窗、寻车、空调）、OPPO 小布确认页与系统快捷磁贴（车锁、车窗、寻车、空调），所有外置品牌车控均需确认并在执行前先触发官方刷新核对。
 
 岚图汽车官方 App 签名证书 SHA-256 为 `b8f9aa9d4185045fd56381376844de6639c4de79a850d84f48ff348b781587ea`。APK 经加固，登录后的官方小组件真实回读、刷新点击与按钮响应、穿戴通信及实车动作仍待车主在安全环境下验证。
+
+## 比亚迪 v1
+
+官方 App 9.18.1（581，`com.byd.aeri.caranywhere`），支持官方标准 4x2 车控小组件 `com.byd.aeri.module_widget.WidgetProvider`（布局 `layout_widget`，对应官方配置页 `WidgetSetActivity`）。请先在比亚迪 App 登录、绑定车辆并按需配置四个快捷车控槽位，再在口袋车控添加标准 4x2 小组件；不要绑定 2x2 仅看状态小组件（`WidgetProviderSmall`）或仅部分车型支持的组合开关组件（`ThirdWidgetProvider`）。
+
+支持纯电与 DM 混动综合续航（`tv_km`）、电量百分比与进度条（`tv_elc_unit` / `pb_ev_per`）、油量百分比与进度条（`tv_oil_unit` / `pb_oil_per`，纯电车型隐藏油量区自动按纯电处理）、充电剩余提示（`tv_charge_tip`）与更新时间（`tv_refresh_time`）回读，自动过滤默认 `--%` 占位进度条，并在未登录（`tv_no_login`）、无车（`tv_no_card`）及维修中（`widget_ll_modify_mode`）覆盖层可见时拦截车况。四槽 `icon_buttons` 同时兼容浅色与深色背景图标（普通与 `_white` 变体），识别解锁（`widget_open_door`）、闭锁（`widget_close_door`）、空调（`widget_open_air` 开启 / `widget_sutdown_air` 关闭）、后备箱（`widget_open_backdoor` 开启 / `widget_close_backdoor` 关闭）、关窗（`widget_close_window`）与寻车/闪灯鸣笛（`widget_bb` / `widget_open_light`），每槽绑定独立进度条（`item_pb1..4`），遥控驾驶、熄火与切换车辆等非远控动作自动跳过。支持米家语音（`BYD_EXTERNAL`：测试、上锁、解锁、空调、后备箱、切换车窗、关窗、寻车）、OPPO 小布确认页与系统快捷磁贴（闭锁、空调、后备箱、车窗、寻车），所有外置品牌车控均需确认并在执行前先触发官方刷新核对。
+
+比亚迪官方 App 签名证书 SHA-256 为 `635f87782e9eee0cae4e7c8806237ce7a0829c5a5a13e47f01f0af8263293b48`。注意该版本 `AndroidManifest.xml` 中 `WidgetProvider` 声明了 `android:exported="false"`（由系统 `AppWidgetService` 托管派发并通过配置页 `WidgetSetActivity` 完成初始化），且 APK 经梆梆加固；真机系统枚举绑定、配置页回执、登录后的官方小组件真实回读、穿戴通信及实车动作仍待车主在安全环境下验证。
 
 ## 签发与资源校验
 
