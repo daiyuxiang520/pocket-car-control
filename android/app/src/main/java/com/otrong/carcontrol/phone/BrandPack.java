@@ -190,9 +190,11 @@ record BrandPack(String id, String name, int version, String packageName, String
                        long now, ZoneId zone, boolean clock24) {
         String vehicle = text.apply(vehicleName);
         String status = text.apply(motion);
+        boolean tradCar = "widget_trad_car_4x2".equals(layout);
         boolean validOwner = owner == null ? !vehicle.isEmpty() && !vehicle.matches("--|—|无车辆|选择我的车辆")
                 : visible.test(owner.panel()) && !visible.test(owner.loading());
-        if (!validOwner || visible.test(login) || UNAVAILABLE.matcher(status).find()) return VehicleStatus.EMPTY;
+        if (!validOwner || visible.test(login) || (tradCar && visible.test("layout_no_car"))
+                || UNAVAILABLE.matcher(status).find()) return VehicleStatus.EMPTY;
         String distance = text.apply(electric);
         String percent = text.apply(battery);
         if (owner == null && percent.isEmpty() && units(distance, "").percent() != null) {
@@ -200,7 +202,7 @@ record BrandPack(String id, String name, int version, String packageName, String
             distance = "";
         }
         String label = text.apply(time);
-        String stamp = label.replaceFirst("^(更新于|更新时间[:：]?|更新[:：]|今天) *", "").replaceFirst(" *更新$", "");
+        String stamp = label.replaceFirst("^(更新于[:：]?|更新时间[:：]?|更新[:：]|今天) *", "").replaceFirst(" *更新$", "");
         var clock = CLOCK.matcher(stamp);
         int seconds = 0;
         if (clock.matches()) {
@@ -223,6 +225,7 @@ record BrandPack(String id, String name, int version, String packageName, String
         String charging = text.apply(charge);
         String detail = status.isEmpty() ? charging : status + (charging.isEmpty() ? "" : " · " + charging);
         if (detail.length() > 80) detail = detail.substring(0, 80);
+        var totalDistance = units("", "");
         var electricDistance = owner == null ? units(distance, "km") : new WidgetReadings.Distance(distance, text.apply(owner.electricUnit()));
         var fuelDistance = owner == null ? units(text.apply(fuel), "km") : new WidgetReadings.Distance(text.apply(fuel), text.apply(owner.fuelUnit()));
         Integer electricPercent = owner == null ? units(percent, "%").percent()
@@ -230,12 +233,34 @@ record BrandPack(String id, String name, int version, String packageName, String
         if (owner != null && electricPercent == null && electricDistance.kilometers() != null) {
             electricPercent = progressPercent.apply(owner.batteryBars());
         }
-        var reading = WidgetReadings.parse(units("", ""),
+        Integer fuelPercent = fuelDistance.percent();
+        if (tradCar) {
+            if (visible.test("layout_distance2")) {
+                var subElectric = units(text.apply("tv_remaining_power"), "km");
+                if (subElectric.kilometers() != null) {
+                    totalDistance = electricDistance;
+                    electricDistance = subElectric;
+                }
+            }
+            if (electricPercent == null && visible.test("pb_power_percent")) {
+                electricPercent = progressPercent.apply(List.of("pb_power_percent"));
+            }
+            if (fuelPercent == null && visible.test("pb_fuel_percent")) {
+                fuelPercent = progressPercent.apply(List.of("pb_fuel_percent"));
+            }
+            if (visible.test("pb_fuel_percent") && fuelDistance.kilometers() == null
+                    && electricPercent == null && !visible.test("pb_power_percent")) {
+                totalDistance = electricDistance;
+                electricDistance = units("", "");
+            }
+        }
+        var reading = WidgetReadings.parse(totalDistance,
                 new WidgetReadings.Energy(electricDistance, electricPercent),
-                new WidgetReadings.Energy(fuelDistance, fuelDistance.percent()), detail, stamp, now, zone);
+                new WidgetReadings.Energy(fuelDistance, fuelPercent), detail, stamp, now, zone);
         long updated = reading.updatedAt() + seconds * 1000L;
-        if (reading.updatedAt() == 0 || updated > now) return VehicleStatus.EMPTY;
-        return new VehicleStatus(null, reading.electricKm(), reading.fuelKm(), reading.electricPercent(),
+        if (reading.updatedAt() == 0 || updated > now + 120_000L) return VehicleStatus.EMPTY;
+        if (updated > now) updated = now;
+        return new VehicleStatus(reading.totalKm(), reading.electricKm(), reading.fuelKm(), reading.electricPercent(),
                 reading.fuelPercent(), reading.motion(), updated, label);
     }
 

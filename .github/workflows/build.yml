@@ -27,9 +27,38 @@ jobs:
       - name: Install Android platform
         shell: pwsh
         run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Restore official signing credentials when available
+        if: github.event_name != 'pull_request'
+        shell: pwsh
+        env:
+          P12_B64: ${{ secrets.COMPANION_P12_BASE64 }}
+          CERT_PEM: ${{ secrets.COMPANION_CERT_PEM }}
+          KEY_PEM: ${{ secrets.COMPANION_KEY_PEM }}
+          KEYSTORE_PASS: ${{ secrets.COMPANION_KEYSTORE_PASSWORD }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:P12_B64) -or
+              [string]::IsNullOrWhiteSpace($env:CERT_PEM) -or
+              [string]::IsNullOrWhiteSpace($env:KEY_PEM) -or
+              [string]::IsNullOrWhiteSpace($env:KEYSTORE_PASS)) {
+            Write-Host 'Official signing secrets not available; falling back to local development certificate.'
+            exit 0
+          }
+          New-Item -ItemType Directory -Force -Path '.local', 'band/sign/debug' | Out-Null
+          [IO.File]::WriteAllBytes((Join-Path $PWD '.local/companion.p12'), [Convert]::FromBase64String($env:P12_B64.Trim()))
+          [IO.File]::WriteAllText((Join-Path $PWD '.local/certificate.pem'), $env:CERT_PEM, (New-Object Text.UTF8Encoding($false)))
+          [IO.File]::WriteAllText((Join-Path $PWD '.local/private.pem'), $env:KEY_PEM, (New-Object Text.UTF8Encoding($false)))
+          [IO.File]::WriteAllText((Join-Path $PWD '.local/signing.properties'), ('password=' + $env:KEYSTORE_PASS.Trim()), [Text.Encoding]::ASCII)
+          Copy-Item -LiteralPath '.local/certificate.pem', '.local/private.pem' -Destination 'band/sign/debug' -Force
       - name: Build companion packages and installer, and run checks
         shell: powershell
         run: ./scripts/build.ps1 -FailOnSizeBudget -IncludeInstaller
       - name: Check brand pack downloads locally
         shell: pwsh
         run: ./scripts/test-brand-pack-downloads.ps1
+      - name: Upload built phone APK artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: pocket-car-control-phone-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 7

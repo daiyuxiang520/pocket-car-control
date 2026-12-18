@@ -138,6 +138,20 @@ public final class WidgetReadingsTest {
         assertNull(distance("120", "%").percent());
     }
 
+    @Test public void parsesDotSeparatedDatesFromChanganWidgets() {
+        long dec18 = Instant.parse("2026-12-18T03:12:00Z").toEpochMilli(); // 2026-12-18 11:12 +08:00
+        VehicleStatus fullDate = WidgetReadings.parse(distance("510", "km"), energy("", "", null),
+                energy("", "", 65), "车锁未关", "更新于 2026.12.18 11:03", dec18, SHANGHAI);
+        assertEquals(Integer.valueOf(510), fullDate.totalKm());
+        assertEquals(Integer.valueOf(65), fullDate.fuelPercent());
+        assertEquals("车锁未关", fullDate.motion());
+        assertEquals(Instant.parse("2026-12-18T03:03:00Z").toEpochMilli(), fullDate.updatedAt());
+
+        VehicleStatus shortDate = WidgetReadings.parse(distance("510", "km"), energy("", "", null),
+                energy("", "", 65), "", "12.18 11:03", dec18, SHANGHAI);
+        assertEquals(Instant.parse("2026-12-18T03:03:00Z").toEpochMilli(), shortDate.updatedAt());
+    }
+
     private static WidgetReadings.Distance distance(String value, String unit) {
         return new WidgetReadings.Distance(value, unit);
     }

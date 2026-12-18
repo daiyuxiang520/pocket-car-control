@@ -231,8 +231,19 @@ final class WidgetTree {
             buttons.add(new Button(settings, config.settings, "", bounds(root, settings), "配置", config.settings,
                     null, null));
         }
-        View refresh = loading(root) ? null : unique(root,
-                view -> config.refreshViews.contains(resource(view)) && clickable(view, root));
+        View refresh = null;
+        if (!loading(root)) {
+            for (String refreshName : config.refreshViews) {
+                View candidate = unique(root, view -> refreshName.equals(resource(view)) && clickable(view, root));
+                if (candidate != null) {
+                    refresh = candidate;
+                    break;
+                }
+            }
+            if (refresh == null && config.controls != null && config.controls.isIconButtons() && config.time != null) {
+                refresh = unique(root, view -> config.time.equals(resource(view)) && clickable(view, root));
+            }
+        }
         if (refresh != null) {
             buttons.add(new Button(refresh, config.refresh, "", bounds(root, refresh), "刷新车况", config.refresh,
                     null, null));
@@ -465,9 +476,12 @@ final class WidgetTree {
     boolean showsGuest(View root) {
         if (config.ownerButtons != null)
             return named(root, config.pack.login()) != null || named(root, config.pack.owner().panel()) == null;
-        if (config.controls != null)
-            return !LiAuto.available(named(root, config.pack.login()) != null, named(root, config.mileage) != null,
+        if (config.controls != null) {
+            boolean loginVisible = named(root, config.pack.login()) != null
+                    || ("widget_trad_car_4x2".equals(config.pack.layout()) && named(root, "layout_no_car") != null);
+            return !LiAuto.available(loginVisible, named(root, config.mileage) != null,
                     text(named(root, config.mileageValue)), text(named(root, config.motion)));
+        }
         return config == BrandConfig.ZEEKR
                 && (named(root, "fl_visitor") != null || named(root, config.mileage) == null);
     }
@@ -507,7 +521,8 @@ final class WidgetTree {
     private void collectVehicleImages(View view, List<ImageView> out) {
         if (view == null || view.getVisibility() != View.VISIBLE) return;
         String entry = resource(view);
-        if (config.slots.contains(entry) || java.util.Arrays.asList(config.electric, config.oil, config.alarm, config.mileage, config.confirm, config.settings, config.refresh).contains(entry)) return;
+        if (config.slots.contains(entry) || java.util.Arrays.asList(config.electric, config.oil, config.alarm,
+                config.external() ? null : config.mileage, config.confirm, config.settings, config.refresh).contains(entry)) return;
         if (view instanceof ImageView image) {
             if (image.getDrawable() != null && image.getWidth() > 0 && image.getHeight() > 0) {
                 out.add(image);
