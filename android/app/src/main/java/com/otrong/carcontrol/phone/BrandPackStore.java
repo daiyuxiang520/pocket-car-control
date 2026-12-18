@@ -24,8 +24,12 @@ import java.util.function.BooleanSupplier;
 
 final class BrandPackStore {
     static final int MAX_BYTES = 16 * 1024;
-    // Trial signing key. Its private half is kept outside the source tree.
-    private static final String PUBLIC_KEY = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAErz+SnU80ZbpiBH/zlQK2QFXhkGtGBeTzH/RTRcBOhgOuSuiYXx8rb1+SaFgOK/0rhyApJP8iAFd4thBND/gDbQ==";
+    // Trial signing keys. Their private halves are kept outside the source tree.
+    private static final List<String> PUBLIC_KEYS = List.of(
+            "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAErz+SnU80ZbpiBH/zlQK2QFXhkGtGBeTzH/RTRcBOhgOuSuiYXx8rb1+SaFgOK/0rhyApJP8iAFd4thBND/gDbQ==",
+            "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEwmL+Qd7zcDR8Dsgrtxpoq7Mvwy9aIS4j7hT35X6x8ARMTSzw6wpNcxnXJpGIfS61fPCzzgdc+jAso4P6Qv4Stw==",
+            "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEL+fSkjVUL34JiAbPTJmbpY1mTXnbPNWtQBsDnpcOrUqSA4Appbsqvo0qFhHeVdDwMKVb5FF7OkybPrfqutcouA=="
+    );
 
     interface StoreIo {
         byte[] read(File file) throws IOException;
@@ -167,11 +171,24 @@ final class BrandPackStore {
             var decoder = Base64.getDecoder();
             byte[] payload = decoder.decode(envelope.getString("payload"));
             if (payload.length == 0) throw new IOException("适配包内容为空");
-            var key = KeyFactory.getInstance("EC").generatePublic(new X509EncodedKeySpec(decoder.decode(PUBLIC_KEY)));
-            var signature = Signature.getInstance("SHA256withECDSA");
-            signature.initVerify(key);
-            signature.update(payload);
-            if (!signature.verify(decoder.decode(envelope.getString("signature")))) throw new IOException("适配包签名无效");
+            byte[] sigBytes = decoder.decode(envelope.getString("signature"));
+            var factory = KeyFactory.getInstance("EC");
+            boolean matched = false;
+            for (String encodedKey : PUBLIC_KEYS) {
+                try {
+                    var key = factory.generatePublic(new X509EncodedKeySpec(decoder.decode(encodedKey)));
+                    var signature = Signature.getInstance("SHA256withECDSA");
+                    signature.initVerify(key);
+                    signature.update(payload);
+                    if (signature.verify(sigBytes)) {
+                        matched = true;
+                        break;
+                    }
+                } catch (GeneralSecurityException ignored) {
+                    // Try the next trusted signing key.
+                }
+            }
+            if (!matched) throw new IOException("适配包签名无效");
             return new VerifiedPayload(payload, BrandIcons.sha256(payload));
         } catch (JSONException invalid) {
             throw new IOException("适配包格式或签名无效", invalid);

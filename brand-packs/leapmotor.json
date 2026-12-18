@@ -1,0 +1,107 @@
+{
+  "schema": 2,
+  "id": "LEAPMOTOR",
+  "name": "零跑",
+  "version": 1,
+  "minPhoneVersionCode": 180,
+  "officialVersionName": "1.23.07",
+  "packageName": "com.dahua.leapmotor",
+  "provider": "com.dahua.leapmotor.widget.AlphaWidgetProvider",
+  "officialVersion": 445,
+  "certificate": "c228b407680fa3071521debb79d1e2ce7027f480c0ef9ace7d4cca3898989829",
+  "layout": "lpcar_widget_big",
+  "icon": {
+    "path": "leapmotor/v1/icon.webp",
+    "sha256": "56cb7101deaee30b0c7bee8bc6590208d27fdbe8cfdeece105529357c7e3173d"
+  },
+  "changeNotes": "新增零跑 4x2 车主大组件试装适配：支持纯电与增程双续航/进度条车况同步，解锁、闭锁、空调、后备箱四项车控，以及米家/小布语音与快捷磁贴。",
+  "fields": {
+    "vehicleName": "tvWidgetBigName",
+    "login": "ll_a",
+    "noCar": "llWidgetBigContent",
+    "electric": "tvWidgetBigElectricMileage",
+    "electricBars": [
+      "pbWidgetBigElectricNormal",
+      "pbWidgetBigElectricLow",
+      "pbWidgetBigElectricAlarm"
+    ],
+    "fuel": "tvWidgetBigOilMileage",
+    "fuelBars": [
+      "pbWidgetBigOilNormal",
+      "pbWidgetBigOilLow",
+      "pbWidgetBigOilAlarm"
+    ],
+    "motion": "tvWidgetBigElectricStatus",
+    "time": "tvWidgetBigTime"
+  },
+  "controls": {
+    "profile": "icon_buttons",
+    "vehicleContainer": "llWidgetBigCar",
+    "refresh": [
+      "tvWidgetBigTime",
+      "llWidgetBigTop",
+      "ivWidgetBigCar",
+      "rlWidgetBigContent"
+    ],
+    "iconPrefix": "lpcar_widgets_",
+    "timePrecision": "minute",
+    "loading": [
+      "tvWidgetBigTime"
+    ],
+    "slots": [
+      {
+        "container": "ivWidgetBigUnlock",
+        "icon": "ivWidgetBigUnlock"
+      },
+      {
+        "container": "ivWidgetBigLock",
+        "icon": "ivWidgetBigLock"
+      },
+      {
+        "container": "ivWidgetBigAir",
+        "icon": "ivWidgetBigAir"
+      },
+      {
+        "container": "ivWidgetBigTrunk",
+        "icon": "ivWidgetBigTrunk"
+      }
+    ],
+    "actions": [
+      {
+        "id": "unlock",
+        "label": "解锁",
+        "tap": [
+          "unlock_gray"
+        ]
+      },
+      {
+        "id": "lock",
+        "label": "闭锁",
+        "direction": "lock",
+        "tap": [
+          "lock_gray"
+        ]
+      },
+      {
+        "id": "climate",
+        "label": "空调",
+        "open": [
+          "aircondition_gray"
+        ],
+        "close": [
+          "aircondition_green"
+        ]
+      },
+      {
+        "id": "trunk",
+        "label": "后备箱",
+        "open": [
+          "trunk_gray"
+        ],
+        "close": [
+          "trunk_green"
+        ]
+      }
+    ]
+  }
+}

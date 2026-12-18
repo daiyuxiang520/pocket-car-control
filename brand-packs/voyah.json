@@ -1,0 +1,119 @@
+{
+  "schema": 2,
+  "id": "VOYAH",
+  "name": "岚图",
+  "version": 1,
+  "minPhoneVersionCode": 180,
+  "officialVersionName": "6.3.0",
+  "packageName": "com.voyah.fassistant",
+  "provider": "com.voyah.fassistant.widget.BigCarWidgetProviderNewStyle",
+  "officialVersion": 20261125,
+  "certificate": "b8f9aa9d4185045fd56381376844de6639c4de79a850d84f48ff348b781587ea",
+  "layout": "layout_widget_car_newstyle",
+  "icon": {
+    "path": "voyah/v1/icon.webp",
+    "sha256": "474b60202b1be97d89314ae22ca9f612ae424eebb80ba00dfa6a4b172413c7bc"
+  },
+  "changeNotes": "新增岚图新版 4x2 小组件试装适配：支持综合/纯电/燃油续航与电量同步，车锁、车窗、寻车、空调车控，以及米家/小布语音与快捷磁贴。",
+  "fields": {
+    "login": "ll_default_view",
+    "total": "tv_car_mileage",
+    "electric": "tv_widget_power",
+    "battery": "tv_widget_battery",
+    "electricBars": [
+      "progressbar_widget_battery"
+    ],
+    "fuel": "tv_widget_gas",
+    "charge": [
+      "tv_widget_change_time",
+      "tv_widget_range_change_time"
+    ],
+    "motion": "tv_cltc",
+    "time": [
+      "tv_widget_refresh_time",
+      "tv_widget_range_refresh_time"
+    ]
+  },
+  "controls": {
+    "profile": "icon_buttons",
+    "vehicleContainer": "rl_car_info",
+    "refresh": [
+      "iv_wcn_refresh_bg",
+      "iv_refresh_icon",
+      "tv_widget_refresh_time",
+      "wcn_iv_refresh_ev_bg",
+      "iv_refresh_ev_icon",
+      "tv_widget_range_refresh_time"
+    ],
+    "iconPrefix": "car_",
+    "timePrecision": "minute",
+    "loading": [
+      "car_lock_progress_bar",
+      "car_windows_progress_bar",
+      "car_looking_progress_bar"
+    ],
+    "slots": [
+      {
+        "container": "rl_car_lock",
+        "icon": "iv_car_lock",
+        "progress": "car_lock_progress_bar"
+      },
+      {
+        "container": "rl_car_windows",
+        "icon": "iv_car_windows",
+        "progress": "car_windows_progress_bar"
+      },
+      {
+        "container": "rl_car_looking",
+        "icon": "iv_car_looking",
+        "progress": "car_looking_progress_bar"
+      },
+      {
+        "container": "rl_car_scan_qr",
+        "icon": "iv_car_scan_qr"
+      }
+    ],
+    "actions": [
+      {
+        "id": "lock",
+        "label": "车锁",
+        "unlock": [
+          "clock_n"
+        ],
+        "lock": [
+          "clock_s"
+        ]
+      },
+      {
+        "id": "window_open",
+        "label": "车窗",
+        "open": [
+          "windos_n"
+        ],
+        "close": [
+          "windos_s"
+        ]
+      },
+      {
+        "id": "find",
+        "label": "寻车",
+        "tap": [
+          "search_n",
+          "search_s"
+        ]
+      },
+      {
+        "id": "climate",
+        "label": "空调",
+        "open": [
+          "icon_widget_air_conditioner_new",
+          "icon_widget_air_conditioner"
+        ],
+        "close": [
+          "icon_widget_air_conditioner_new_s",
+          "icon_widget_air_conditioner_s"
+        ]
+      }
+    ]
+  }
+}

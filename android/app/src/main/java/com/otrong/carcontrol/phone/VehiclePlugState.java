@@ -14,7 +14,8 @@ final class VehiclePlugState {
         if (status.startsWith("充电中断") || status.contains("已拔枪") || status.contains("未插枪")) return false;
         return status.startsWith("已插枪") || status.startsWith("充电枪已插入")
                 || status.startsWith("充电枪已连接") || status.startsWith("充电中")
-                || status.startsWith("正在充电") || status.startsWith("快充中") || status.startsWith("慢充中");
+                || status.startsWith("正在充电") || status.startsWith("快充中") || status.startsWith("慢充中")
+                || status.startsWith("充电剩余") || status.endsWith("后充满");
     }
 
     boolean observe(String motion, long now) {

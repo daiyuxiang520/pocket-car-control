@@ -30,7 +30,11 @@ final class BrandConfig {
     final SlotMode slotMode;
     final int heightDp, hostId;
     final String cardsKey;
-    record Slot(String container, String icon, String progress) {}
+    record Slot(String container, String icon, String progress, String activeIcon) {
+        Slot(String container, String icon, String progress) {
+            this(container, icon, progress, "");
+        }
+    }
     final List<Slot> slotModels;
     final List<String> slots, energyBars, loading;
     final String packageName;
@@ -39,6 +43,7 @@ final class BrandConfig {
     final String setupLayout;
     final String unavailableLayout;
     final String settings;
+    final List<String> settingsViews;
     final String refresh;
     final List<String> refreshViews;
     final String confirm;
@@ -78,12 +83,14 @@ final class BrandConfig {
         slotModels = ownerButtons != null ? ownerButtons.slots() : controls == null ? List.of() : controls.slots();
         slots = Collections.unmodifiableList(slotModels.stream().map(Slot::container).collect(Collectors.toList()));
         energyBars = List.of();
-loading = ownerButtons != null ? List.of(pack.owner().loading())
+        loading = ownerButtons != null ? List.of(pack.owner().loading())
                 : controls == null ? List.of() : controls.loading();
         refreshViews = ownerButtons != null ? ownerButtons.refreshViews()
-                : controls == null ? List.of() : List.of(controls.refresh());
+                : controls == null ? List.of() : controls.refreshViews();
         refresh = refreshViews.isEmpty() ? null : refreshViews.get(0);
-        setupLayout = unavailableLayout = settings = confirm = accept = cancel = confirmTitle = null;
+        setupLayout = unavailableLayout = confirm = accept = cancel = confirmTitle = null;
+        settingsViews = controls == null ? List.of() : controls.settingsViews();
+        settings = settingsViews.isEmpty() ? null : settingsViews.get(0);
         mileage = controls == null ? null : controls.vehicleContainer();
         mileageValue = pack.vehicleName();
         motion = pack.motion();
@@ -120,6 +127,7 @@ loading = ownerButtons != null ? List.of(pack.owner().loading())
             setupLayout = null; // Guest and owner states share the normal layout.
             unavailableLayout = null;
             settings = "ll_widget_setting";
+            settingsViews = List.of(settings, "iv_widget_setting");
             refresh = "ll_refresh";
             refreshViews = List.of(refresh, "iv_refresh", "tv_update_time");
             confirm = null;
@@ -173,6 +181,7 @@ loading = ownerButtons != null ? List.of(pack.owner().loading())
         setupLayout = lynk ? null : geely ? "wg_middle_unbound" : "wg_middle_init";
         unavailableLayout = geely ? "wg_middle_unable" : null;
         settings = lynk ? "ic_bj_a" : "wg_btn_setting";
+        settingsViews = List.of(settings);
         refresh = lynk ? "ic_widget_sx" : geely ? "wg_view_ll_update_time" : "wg_btn_update_time";
         refreshViews = geely ? List.of(refresh, "wg_iv_update_time", "wg_iv_update_time_shadow", "wg_tv_update_time")
                 : List.of(refresh);
@@ -205,6 +214,12 @@ loading = ownerButtons != null ? List.of(pack.owner().loading())
     static final String LI_AUTO_NAMESPACE = "LIXIANG_EXTERNAL";
     static final String DEEPAL_NAMESPACE = "DEEPAL_EXTERNAL";
     static final String CHANGAN_NAMESPACE = "CHANGAN_EXTERNAL";
+    static final String GWM_NAMESPACE = "GWM_EXTERNAL";
+    static final String NIO_NAMESPACE = "NIO_EXTERNAL";
+    static final String ONVO_NAMESPACE = "ONVO_EXTERNAL";
+    static final String LEAPMOTOR_NAMESPACE = "LEAPMOTOR_EXTERNAL";
+    static final String VOYAH_NAMESPACE = "VOYAH_EXTERNAL";
+    static final String BYD_NAMESPACE = "BYD_EXTERNAL";
 
     static boolean knownVoiceNamespace(String namespace) {
         return namespace != null

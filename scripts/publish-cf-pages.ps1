@@ -67,6 +67,12 @@ $packLabels = [ordered]@{
     'lixiang-v3.brandpack' = '理想汽车 v3'
     'deepal-v3.brandpack' = '深蓝汽车 v3'
     'changan-v2.brandpack' = '长安引力域 v2'
+    'gwm-v1.brandpack' = '长城汽车 v1'
+    'nio-v1.brandpack' = '蔚来 v1'
+    'onvo-v1.brandpack' = '乐道 v1'
+    'leapmotor-v1.brandpack' = '零跑 v1'
+    'voyah-v1.brandpack' = '岚图 v1'
+    'byd-v1.brandpack' = '比亚迪 v1'
 }
 $packsByTag = @{}
 $assets = @(Copy-VerifiedRelease $tag $companionNames)

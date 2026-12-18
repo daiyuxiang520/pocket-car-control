@@ -67,6 +67,32 @@ final class MiHomeVoice implements VoiceAdapter {
             case TEST, LOCK, UNLOCK, CLIMATE_TOGGLE, FIND -> true;
             default -> false;
         };
+        if (BrandConfig.GWM_NAMESPACE.equals(namespace)) return switch (command) {
+            case TEST, LOCK, UNLOCK, CLIMATE, WINDOW_TOGGLE, TRUNK, FIND -> true;
+            default -> false;
+        };
+        if (BrandConfig.NIO_NAMESPACE.equals(namespace)) return switch (command) {
+            case TEST, LOCK_TOGGLE, LOCK, UNLOCK, CLIMATE, TRUNK,
+                    WINDOW_TOGGLE, WINDOW_OPEN, WINDOW_CLOSE, FIND, DEFROST -> true;
+            default -> false;
+        };
+        if (BrandConfig.ONVO_NAMESPACE.equals(namespace)) return switch (command) {
+            case TEST, LOCK_TOGGLE, LOCK, UNLOCK, CLIMATE, TRUNK,
+                    WINDOW_TOGGLE, WINDOW_OPEN, WINDOW_CLOSE, FIND, SENTRY -> true;
+            default -> false;
+        };
+        if (BrandConfig.LEAPMOTOR_NAMESPACE.equals(namespace)) return switch (command) {
+            case TEST, LOCK, UNLOCK, CLIMATE, TRUNK -> true;
+            default -> false;
+        };
+        if (BrandConfig.VOYAH_NAMESPACE.equals(namespace)) return switch (command) {
+            case TEST, LOCK_TOGGLE, LOCK, UNLOCK, WINDOW_TOGGLE, WINDOW_OPEN, WINDOW_CLOSE, FIND, CLIMATE -> true;
+            default -> false;
+        };
+        if (BrandConfig.BYD_NAMESPACE.equals(namespace)) return switch (command) {
+            case TEST, LOCK, UNLOCK, CLIMATE, TRUNK, WINDOW_TOGGLE, WINDOW_CLOSE, FIND -> true;
+            default -> false;
+        };
         if (command.name().startsWith("LI_")) return false;
         if ("ZEEKR_V1".equals(namespace) || "GEELY_V1".equals(namespace)) return switch (command) {
             case TEST, LOCK_TOGGLE, LOCK, UNLOCK, CLIMATE, FIND -> true;
@@ -93,14 +119,21 @@ final class MiHomeVoice implements VoiceAdapter {
         return java.util.Arrays.stream(Command.values()).filter(command -> enabled(namespace, command)).toArray(Command[]::new);
     }
 
+    private static boolean usesDedicatedUnlockButton(String namespace) {
+        return BrandConfig.CHANGAN_NAMESPACE.equals(namespace)
+                || BrandConfig.GWM_NAMESPACE.equals(namespace)
+                || BrandConfig.LEAPMOTOR_NAMESPACE.equals(namespace)
+                || BrandConfig.BYD_NAMESPACE.equals(namespace);
+    }
+
     static CarAction action(String namespace, Command command) {
         if (!enabled(namespace, command) || "LYNKCO_V1".equals(namespace)) return null; // Resolve Lynk slots on the live card.
-        if (BrandConfig.CHANGAN_NAMESPACE.equals(namespace) && command == Command.UNLOCK) return CarAction.UNLOCK;
+        if (usesDedicatedUnlockButton(namespace) && command == Command.UNLOCK) return CarAction.UNLOCK;
         return command.action;
     }
 
     static ControlDirection requiredDirection(String namespace, Command command) {
-        if (BrandConfig.CHANGAN_NAMESPACE.equals(namespace) && command == Command.UNLOCK) return null;
+        if (usesDedicatedUnlockButton(namespace) && command == Command.UNLOCK) return null;
         return command.requiredDirection;
     }
 

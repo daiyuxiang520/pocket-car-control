@@ -172,15 +172,19 @@ final class QuickTiles {
                     executeAction(app, request);
                     return;
                 }
-                String vehicle = app.widgets.liVehicle();
+                boolean hasVehicleName = !brand.mileageValue.isEmpty();
+                String vehicle = hasVehicleName ? app.widgets.liVehicle() : "";
+                var primaryCard = app.widgets.primary();
                 var confirmation = new android.app.AlertDialog.Builder(this)
                         .setTitle(control.target().title())
-                        .setMessage(brand.name + " · " + vehicle)
+                        .setMessage(vehicle.isEmpty() ? brand.name : brand.name + " · " + vehicle)
                         .setNegativeButton("取消", null)
                         .setPositiveButton("确认执行", (dialog, which) -> {
                             if (pending != request || brand != app.brand) return;
                             pending = null;
-                            if (!vehicle.equals(app.widgets.liVehicle())) {
+                            if (primaryCard == null || primaryCard != app.widgets.primary()
+                                    || app.widgets.showsSetup(primaryCard)
+                                    || (hasVehicleName && !vehicle.equals(app.widgets.liVehicle()))) {
                                 reportResult(app, new ActionRouter.DispatchResult("blocked", "车辆已变化，请重新点击"));
                                 return;
                             }

@@ -12,7 +12,8 @@ import java.util.Map;
 final class LiAuto {
     private LiAuto() {}
 
-    record Profile(String profile, String vehicleContainer, String alternateLayout, String refresh, String iconPrefix,
+    record Profile(String profile, String vehicleContainer, String alternateLayout, String refresh,
+                   List<String> refreshViews, String settings, List<String> settingsViews, String iconPrefix,
                    String prompt, List<BrandConfig.Slot> slots, Map<String, String> slotLabels,
                    Map<String, CarAction> labels, Map<String, WidgetIcons.Match> icons,
                    Map<CarAction, String> actionLabels, List<String> loading, boolean minutePrecision) {
@@ -66,8 +67,11 @@ final class LiAuto {
                 }
             }
             if (icons.isEmpty()) throw new JSONException("缺少车控图标");
+            String refresh = BrandPack.resource(value, "refresh");
+            List<String> settingsViews = parseOptionalViews(value, "settings");
+            String settings = settingsViews.isEmpty() ? "" : settingsViews.get(0);
             return new Profile("li_auto", BrandPack.resource(value, "vehicleContainer"),
-                    BrandPack.resource(value, "alternateLayout"), BrandPack.resource(value, "refresh"),
+                    BrandPack.resource(value, "alternateLayout"), refresh, List.of(refresh), settings, settingsViews,
                     BrandPack.resource(value, "iconPrefix"), BrandPack.field(value, "prompt", "[^\\p{C}]{1,24}"),
                     List.copyOf(slots), Collections.unmodifiableMap(new LinkedHashMap<>(slotLabels)),
                     Collections.unmodifiableMap(new LinkedHashMap<>(labels)),
@@ -86,20 +90,50 @@ final class LiAuto {
                 String container = BrandPack.resource(slot, "container");
                 String icon = BrandPack.resource(slot, "icon");
                 String progress = slot.has("progress") ? BrandPack.resource(slot, "progress") : "";
-                if (!containers.add(container) || !slotIcons.add(icon))
+                String activeIcon = slot.has("activeIcon") ? BrandPack.resource(slot, "activeIcon") : "";
+                if (!containers.add(container) || !slotIcons.add(icon)
+                        || (!activeIcon.isEmpty() && !slotIcons.add(activeIcon)))
                     throw new JSONException("车控位置重复");
-                slots.add(new BrandConfig.Slot(container, icon, progress));
+                slots.add(new BrandConfig.Slot(container, icon, progress, activeIcon));
             }
             var actionLabels = new LinkedHashMap<CarAction, String>();
             var icons = new LinkedHashMap<String, WidgetIcons.Match>();
             var actions = value.getJSONArray("actions");
-            if (actions.length() < 1 || actions.length() > 6) throw new JSONException("车控动作数量无效");
+            if (actions.length() < 1 || actions.length() > 12) throw new JSONException("车控动作数量无效");
             for (int i = 0; i < actions.length(); i++) {
                 var entry = actions.getJSONObject(i);
                 var action = CarAction.fromId(entry.getString("id"));
                 if (action == null || actionLabels.containsKey(action))
                     throw new JSONException("无效或重复的车控动作");
                 actionLabels.put(action, BrandPack.field(entry, "label", "[^\\p{C}]{1,24}"));
+                boolean hasDirectional = entry.has("open") || entry.has("close");
+                boolean hasLockStates = entry.has("unlock") || entry.has("lock");
+                if (hasLockStates) {
+                    if (action != CarAction.LOCK || hasDirectional || entry.has("tap") || entry.has("direction")) {
+                        throw new JSONException("无效的车控方向配置");
+                    }
+                    if (entry.has("unlock")) {
+                        addIcons(icons, entry, "unlock",
+                                new WidgetIcons.Match(action, WidgetTree.LOCKED, ControlDirection.UNLOCK));
+                    }
+                    if (entry.has("lock")) {
+                        addIcons(icons, entry, "lock",
+                                new WidgetIcons.Match(action, WidgetTree.UNLOCKED, ControlDirection.LOCK));
+                    }
+                    continue;
+                }
+                if (hasDirectional) {
+                    if (entry.has("tap") || entry.has("direction") || !supportsOpenClose(action)) {
+                        throw new JSONException("无效的车控方向配置");
+                    }
+                    if (entry.has("open")) {
+                        addIcons(icons, entry, "open", new WidgetIcons.Match(action, "", ControlDirection.OPEN));
+                    }
+                    if (entry.has("close")) {
+                        addIcons(icons, entry, "close", new WidgetIcons.Match(action, "", ControlDirection.CLOSE));
+                    }
+                    continue;
+                }
                 ControlDirection direction = null;
                 if (entry.has("direction")) {
                     direction = ControlDirection.fromId(BrandPack.field(entry, "direction", "[a-z_]+"));
@@ -116,13 +150,42 @@ final class LiAuto {
             String timePrecision = value.optString("timePrecision", "second");
             if (!"second".equals(timePrecision) && !"minute".equals(timePrecision))
                 throw new JSONException("无效的车控时间精度");
+            List<String> refreshViews = parseRefreshViews(value);
+            List<String> settingsViews = parseOptionalViews(value, "settings");
+            String settings = settingsViews.isEmpty() ? "" : settingsViews.get(0);
             return new Profile("icon_buttons", BrandPack.resource(value, "vehicleContainer"),
                     value.has("alternateLayout") ? BrandPack.resource(value, "alternateLayout") : "",
-                    BrandPack.resource(value, "refresh"), BrandPack.resource(value, "iconPrefix"), "",
+                    refreshViews.get(0), refreshViews, settings, settingsViews,
+                    BrandPack.resource(value, "iconPrefix"), "",
                     List.copyOf(slots), Map.of(), Map.of(),
                     Collections.unmodifiableMap(new LinkedHashMap<>(icons)),
                     Collections.unmodifiableMap(new LinkedHashMap<>(actionLabels)),
                     value.has("loading") ? resources(value, "loading") : List.of(), "minute".equals(timePrecision));
+        }
+
+        private static boolean supportsOpenClose(CarAction action) {
+            return action == CarAction.TRUNK || action.isWindow() || action.isSwitch();
+        }
+
+        private static List<String> parseRefreshViews(JSONObject value) throws JSONException {
+            Object raw = value.get("refresh");
+            if (raw instanceof org.json.JSONArray) {
+                List<String> list = resources(value, "refresh");
+                if (list.isEmpty()) throw new JSONException("缺少刷新资源");
+                return list;
+            }
+            return List.of(BrandPack.resource(value, "refresh"));
+        }
+
+        private static List<String> parseOptionalViews(JSONObject value, String key) throws JSONException {
+            if (!value.has(key) || value.isNull(key)) return List.of();
+            Object raw = value.get(key);
+            if (raw instanceof org.json.JSONArray) {
+                List<String> list = resources(value, key);
+                if (list.isEmpty()) throw new JSONException("缺少配置资源 " + key);
+                return list;
+            }
+            return List.of(BrandPack.resource(value, key));
         }
 
         private static List<String> resources(JSONObject value, String key) throws JSONException {
@@ -171,7 +234,7 @@ final class LiAuto {
 
     static boolean available(boolean login, boolean car, String name, String status) {
         return !login && car && !name.isEmpty() && !name.equals("--") && !name.equals("无车辆") && !name.equals("选择我的车辆")
-                && !status.matches(".*(未登录|登录已?失效|未选择车辆|无可用车辆|过期|暂无车辆|无车辆|未绑定|离线|升级中|OTA|不可用|行驶中).*");
+                && !status.matches(".*(未登录|登录已?失效|未选择车辆|无可用车辆|过期|暂无车辆|无车辆|未绑定|离线|升级中|OTA|不可用|当前车辆不支持|车端已关闭数据分享|开启你的蔚来之旅|开启乐道之旅|开启您的爱车之旅|维修中|行驶中).*");
     }
 
     static WidgetIcons.Match match(CarAction action, String label, WidgetIcons.Match icon, String status) {

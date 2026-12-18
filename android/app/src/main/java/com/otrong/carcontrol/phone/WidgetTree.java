@@ -4,6 +4,7 @@ import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Rect;
+import android.graphics.drawable.BitmapDrawable;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
@@ -112,7 +113,7 @@ final class WidgetTree {
     VehicleStatus read(View root, long now, ZoneId zone) {
         if (loading(root) || showsGuest(root)) return VehicleStatus.EMPTY;
         if (config.external()) return config.pack.read(name -> text(named(root, name)), name -> named(root, name) != null,
-                names -> progressPercent(unique(root, view -> view instanceof ProgressBar && names.contains(resource(view)))), now, zone,
+                names -> firstProgressPercent(root, names), now, zone,
                 android.text.format.DateFormat.is24HourFormat(root.getContext()));
         View mileage = named(root, config.mileage);
         View motion = motionView(named(root, config.alarm));
@@ -123,7 +124,17 @@ final class WidgetTree {
     }
 
     boolean loading(View root) {
-        return config.loading.stream().anyMatch(name -> named(root, name) != null);
+        return config.loading.stream().anyMatch(name -> activeLoadingView(named(root, name)));
+    }
+
+    private boolean activeLoadingView(View view) {
+        if (view == null) return false;
+        if (view instanceof ProgressBar bar) return bar.isIndeterminate();
+        if (view instanceof TextView && (java.util.Objects.equals(config.time, resource(view))
+                || (config.pack != null && config.pack.times().contains(resource(view))))) {
+            return text(view).matches("(?i).*(正在刷新|刷新中|加载中|更新中|获取中|refreshing|loading).*");
+        }
+        return true;
     }
 
     boolean refreshLoading(View root) {
@@ -183,6 +194,14 @@ final class WidgetTree {
         return new WidgetReadings.Energy(distance, percent);
     }
 
+    private Integer firstProgressPercent(View root, List<String> names) {
+        for (String name : names) {
+            Integer percent = progressPercent(named(root, name));
+            if (percent != null) return percent;
+        }
+        return null;
+    }
+
     private Integer progressPercent(View view) {
         if (!(view instanceof ProgressBar bar) || bar.isIndeterminate()) return null;
         int minimum = bar.getMin();
@@ -223,11 +242,15 @@ final class WidgetTree {
         List<Button> buttons = new ArrayList<>();
         if (confirmationVisible(root) || showsGuest(root)) return buttons;
 
-        View settings = config == BrandConfig.ZEEKR
-                ? unique(root, view -> (config.settings.equals(resource(view)) || "iv_widget_setting".equals(resource(view)))
-                        && clickable(view, root))
-                : named(root, config.settings);
-        if (clickable(settings, root)) {
+        View settings = null;
+        for (String settingName : config.settingsViews) {
+            View candidate = unique(root, view -> settingName.equals(resource(view)) && clickable(view, root));
+            if (candidate != null) {
+                settings = candidate;
+                break;
+            }
+        }
+        if (settings != null) {
             buttons.add(new Button(settings, config.settings, "", bounds(root, settings), "配置", config.settings,
                     null, null));
         }
@@ -240,8 +263,16 @@ final class WidgetTree {
                     break;
                 }
             }
-            if (refresh == null && config.controls != null && config.controls.isIconButtons() && config.time != null) {
-                refresh = unique(root, view -> config.time.equals(resource(view)) && clickable(view, root));
+            if (refresh == null && config.controls != null && config.controls.isIconButtons()) {
+                List<String> timeCandidates = config.pack != null ? config.pack.times()
+                        : (config.time != null ? List.of(config.time) : List.of());
+                for (String timeName : timeCandidates) {
+                    View candidate = unique(root, view -> timeName.equals(resource(view)) && clickable(view, root));
+                    if (candidate != null) {
+                        refresh = candidate;
+                        break;
+                    }
+                }
             }
         }
         if (refresh != null) {
@@ -261,19 +292,25 @@ final class WidgetTree {
             String slotName = model.container();
             View slot = named(root, slotName);
             if (slot == null || slotLoading(slot)) continue;
-            View icon = named(slot, model.icon());
+            View activeIcon = model.activeIcon().isEmpty() ? null : named(slot, model.activeIcon());
+            View inactiveIcon = named(slot, model.icon());
+            if (activeIcon != null && inactiveIcon != null) continue;
+            boolean activeSlotView = activeIcon != null;
+            View icon = activeSlotView ? activeIcon : inactiveIcon;
             if (!(icon instanceof ImageView image) || image.getDrawable() == null
                     || icon.getWidth() <= 0 || icon.getHeight() <= 0) continue;
             try {
-                WidgetIcons.Match match = icons.identify(image, providerVersion);
+                WidgetIcons.Match match = icons.identify(image, providerVersion, activeSlotView);
                 if (config.controls != null) {
                     if (config.controls.isIconButtons()) {
                         if (match == null) continue;
                         View click = clickable(slot, root) ? slot : unique(slot, view -> clickable(view, root));
                         if (click == null) continue;
                         String label = config.controls.actionLabels().getOrDefault(match.action(), match.action().label);
-                        String identity = iconIdentity(root, providerVersion, slotName, match);
-                        buttons.add(new Button(click, slotName, fingerprint(icon, identity), bounds(root, click),
+                        String identity = iconIdentity(root, providerVersion, slotName, match, activeSlotView);
+                        String signature = image.getDrawable() instanceof BitmapDrawable
+                                ? fingerprint(icon, identity) : textFingerprint(identity);
+                        buttons.add(new Button(click, slotName, signature, bounds(root, click),
                                 label, "", match, null, icon));
                         continue;
                     }
@@ -443,11 +480,18 @@ final class WidgetTree {
                 + "|" + text(named(root, config.time)) + "|" + text(named(root, config.motion));
     }
 
-    private String iconIdentity(View root, String version, String slot, WidgetIcons.Match match) {
-        return version + "|" + slot + "|" + match.action().id + "|" + match.lockState() + "|"
+    private String iconIdentity(View root, String version, String slot, WidgetIcons.Match match, boolean activeSlotView) {
+        String extra = config.pack == null ? ""
+                : "|" + text(named(root, config.pack.total()))
+                + "|" + text(named(root, config.pack.electric()))
+                + "|" + text(named(root, config.pack.battery()))
+                + "|" + text(named(root, config.pack.fuel()))
+                + "|" + firstVisibleText(root, config.pack.charges())
+                + "|" + firstVisibleText(root, config.pack.times());
+        return version + "|" + slot + (activeSlotView ? "|on|" : "|") + match.action().id + "|" + match.lockState() + "|"
                 + (match.direction() == null ? "" : match.direction().id)
                 + "|" + text(named(root, config.mileageValue)) + "|" + text(named(root, config.time))
-                + "|" + text(named(root, config.motion));
+                + "|" + text(named(root, config.motion)) + extra;
     }
 
     boolean liPrompt(View root, String slot) {
@@ -478,9 +522,12 @@ final class WidgetTree {
             return named(root, config.pack.login()) != null || named(root, config.pack.owner().panel()) == null;
         if (config.controls != null) {
             boolean loginVisible = named(root, config.pack.login()) != null
+                    || config.pack.noCars().stream().anyMatch(name -> named(root, name) != null)
                     || ("widget_trad_car_4x2".equals(config.pack.layout()) && named(root, "layout_no_car") != null);
+            if (!loginVisible && loading(root) && named(root, config.mileage) == null) return false;
+            String vehicle = config.mileageValue.isEmpty() ? "owner" : text(named(root, config.mileageValue));
             return !LiAuto.available(loginVisible, named(root, config.mileage) != null,
-                    text(named(root, config.mileageValue)), text(named(root, config.motion)));
+                    vehicle, text(named(root, config.motion)));
         }
         return config == BrandConfig.ZEEKR
                 && (named(root, "fl_visitor") != null || named(root, config.mileage) == null);
@@ -508,6 +555,8 @@ final class WidgetTree {
             if (w >= root.getWidth() * 0.92f && h >= root.getHeight() * 0.85f) continue;
             if (w <= h * 1.15f && w < root.getWidth() * 0.25f) continue;
             String name = resource(candidate).toLowerCase(java.util.Locale.ROOT);
+            if (name.contains("placeholder") || name.endsWith("bg") || name.startsWith("bg_")) continue;
+            if ("ivwidgetbigcar".equals(name) && named(root, "tvWidgetBigFail") != null) continue;
             int bonus = (name.contains("car") || name.contains("vehicle") || name.contains("model")) ? 100_000 : 0;
             int score = bonus + w * h;
             if (score > bestScore) {
@@ -564,6 +613,14 @@ final class WidgetTree {
         if (view == null) return "";
         CharSequence label = view.getContentDescription();
         return label == null ? "" : label.toString();
+    }
+
+    private String firstVisibleText(View root, List<String> names) {
+        for (String name : names) {
+            String value = text(named(root, name));
+            if (!value.isEmpty()) return value;
+        }
+        return "";
     }
 
     private String text(View view) {
