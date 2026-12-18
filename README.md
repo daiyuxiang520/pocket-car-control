@@ -15,7 +15,7 @@ Android 手机应用「**口袋车控**」支持托管读取 **4 个内置品牌
 
 ## 下载
 
-当前线上最新发布版本：手机端为 **v0.6.12**（构建号 180），Vela 完整版为 **v0.6.6**（构建号 130），Watch APK 为 **v0.6.5**（构建号 129），Vela Lite 为 **v0.6.4**（构建号 128），独立安装助手为 **v0.6.1**（构建号 86）。国内网络可直接访问 [官网下载页](https://otrong.com/download) 或 [加速分发镜像](https://car.otrong.com/)。从旧包名版本升级时，请手动下载新版安装助手并按[旧包名迁移与重新授权](#旧包名迁移与重新授权)操作。
+当前线上最新发布版本：手机端为 **v0.6.12**（构建号 180），Vela 完整版为 **v0.6.6**（构建号 130），Watch APK 为 **v0.6.5**（构建号 129），Vela Lite 为 **v0.6.4**（构建号 128），独立安装助手为 **v0.6.1**（构建号 86）。国内网络可直接访问 [官网下载页](https://otrong.com/download) 或 [加速分发镜像](https://car.otrong.com/)。
 
 | 设备 | 当前版本 | 安装包（GitHub Release） |
 | --- | --- | --- |
@@ -29,29 +29,11 @@ Android 手机应用「**口袋车控**」支持托管读取 **4 个内置品牌
 
 [车控安装助手](docs/wear-installer.md)会按设备型号区分推荐穿戴包类型与安装方式，支持在线检查最新稳定版并校验 SHA-256，也支持使用内置包离线安装或手动选择本地穿戴包直接安装。Vela 新建蓝牙安装连接时会重新配对，Watch 5 可通过无线 ADB 安装。手机端和 Watch 5 均可从「设置 → 桌面图标」切换四套图标；Vela 可选桌面图标变体可按[构建说明](docs/development.md)本地生成。
 
-## 旧包名迁移与重新授权
-
-0.4.3 及之后版本使用下表包名。从更早的旧包名版本升级时，系统会将其作为新应用安装，旧版设置、小组件绑定、通知使用权和安装助手配对记录不会自动迁移；已是下表包名的版本可直接覆盖升级并保留全部配置。
-
-| 安装包 | 包名 |
-| --- | --- |
-| 口袋车控手机 APK | `com.otrong.carcontrol.phone` |
-| 腕上车控 Vela RPK（完整版、Lite 和图标变体） | `com.otrong.carcontrol.phone` |
-| 腕上车控 Watch APK | `com.otrong.carcontrol.watch` |
-| 车控安装助手 APK | `com.otrong.carcontrol.installer` |
-
-1. 装新版前，先在旧版「口袋车控」点击「关闭车控」和「停止通信」（如已开启），并在系统设置中撤销旧版的「通知使用权」，避免两套应用并存时旧版继续响应语音或抢占穿戴连接。
-2. 安装配套的新版手机与穿戴包。通过助手安装时，先手动安装新包名安装助手；给 Watch 安装 APK 时需在手表上重新完成一次无线调试配对。
-3. 打开新版口袋车控，选择品牌并绑定官方小组件。使用米家或小布语音时，从新版「语音助手 → 通知使用权」为新版开启通知权限，先发 `TEST` 指令确认接收正常，再开启车控授权。
-4. 使用穿戴端时，在新版手机 App 点击「启动通信」，授予小米设备通信或「附近设备」权限，在穿戴端打开新装的腕上车控核对车况后再恢复穿戴控车。
-
-手机与 Vela 通信要求同包名、同签名，完整版和 Lite 按设备选用。[小米设备通信文档](https://iot.mi.com/vela/quickapp/zh/features/network/interconnect.html)
-
 ## 安装与首次验证
 
 1. 在 Android 手机上安装手机 APK（或通过安装助手安装）。打开「口袋车控」，点击首页顶栏品牌入口选择内置品牌，或进入「品牌资源中心」一键下载所需在线品牌适配包，随后[绑定对应品牌的官方小组件](#绑定真实车况)。
 2. 使用穿戴端时，先将穿戴设备与手机配对，再按设备选择安装包或使用[车控安装助手](docs/wear-installer.md)：
-   - **Vela 手环或手表**：可用安装助手通过经典蓝牙直装（按指引从小米运动健康导出日志提取 AuthKey），也可通过小米运动健康「我的 → 关于 → Debug → 第三方应用」或 AstroBox 安装对应 RPK。[小米真机安装说明](https://iot.mi.com/vela/quickapp/zh/guide/other/faq.html) · [AstroBox RPK 安装说明](https://astrobox.usea.quest/docs/quick-app-installation.html)
+   - **Vela 手环或手表**：手机与 Vela 通信要求同包名（`com.otrong.carcontrol.phone`）、同签名，完整版与 Lite 按设备选用。可用安装助手通过经典蓝牙直装（按指引从小米运动健康导出日志提取 AuthKey），也可通过小米运动健康「我的 → 关于 → Debug → 第三方应用」或 AstroBox 安装对应 RPK。[小米设备通信文档](https://iot.mi.com/vela/quickapp/zh/features/network/interconnect.html) · [小米真机安装说明](https://iot.mi.com/vela/quickapp/zh/guide/other/faq.html) · [AstroBox RPK 安装说明](https://astrobox.usea.quest/docs/quick-app-installation.html)
    - **小米 Watch 5**：在手表上开启开发者选项与无线调试，通过安装助手无线 ADB 安装或手动侧载 Watch APK；也可使用支持 Vela RPK 的版本。Watch APK 通过已配对手机的经典蓝牙 SPP 直连伴侣 App（切后台保留连接最多 90 秒，返回前台自动重新握手同步）。
 3. 在手机首页「穿戴设备」卡片点击「启动通信」，授予「附近设备」权限，再在穿戴端打开腕上车控。手机会自动探测识别小米运动健康（Vela）或 Watch 蓝牙直连；首次使用 Vela 时按提示完成「授权小米设备通信」。
 4. 在手环或手表打开「腕上车控」，核对续航、电量/油量与更新时间。点击更新时间可触发刷新（穿戴刷新超时会自动回退展示手机端最近有效缓存），双屏车控页也支持上拉松手刷新。
