@@ -31,10 +31,17 @@ public final class WatchProtocolTest {
         assertFalse(WatchProtocol.needsDirection("unlock", true));
         assertFalse(WatchProtocol.needsDirection("climate_toggle", true));
         assertTrue(WatchProtocol.needsDirection("lock", true));
-        assertEquals("lock.png", WatchProtocol.iconAsset("unlock", ""));
+        assertEquals("lock-open.png", WatchProtocol.iconAsset("unlock", ""));
+        assertEquals("lock-open.png", WatchProtocol.iconAsset("unlock", "", "", true));
+        assertEquals("lock.png", WatchProtocol.iconAsset("lock", "lock", "", true));
         assertEquals("climate.png", WatchProtocol.iconAsset("climate_toggle", ""));
         assertEquals("lock-open.png", WatchProtocol.iconAsset("lock", "lock"));
         assertEquals("lock.png", WatchProtocol.iconAsset("lock", "unlock"));
+        assertFalse(WatchProtocol.isActionActive("lock", "lock", true, true, false));
+        assertTrue(WatchProtocol.isActionActive("lock", "lock", true, true, true));
+        assertTrue(WatchProtocol.isVehicleUnlocked("unlocked", ""));
+        assertTrue(WatchProtocol.isVehicleUnlocked("", "车锁未关"));
+        assertFalse(WatchProtocol.isVehicleUnlocked("", "已驻车"));
         var known = WatchProtocol.knownActions(new JSONArray().put("lock").put("unlock").put("climate_toggle").put("find"));
         assertEquals(java.util.List.of("lock", "unlock", "climate_toggle", "find"), known);
         var directions = WatchProtocol.readControlDirections(new JSONObject().put("lock", "lock"), "");

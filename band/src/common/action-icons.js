@@ -7,10 +7,10 @@ const LYNK_ICONS = {
   '净化': 'purify', '除霜': 'defrost', '哨兵': 'sentry', '充电口': 'lynk-charge-port'
 }
 
-export function actionIcon(action, direction, lynkLabel) {
+export function actionIcon(action, direction, lynkLabel, dedicatedUnlock = false) {
   if (action === 'window_toggle') return '/common/images/window_open.png'
-  if (action === 'lock' && direction === 'lock') return '/common/images/lock-open.png'
-  if (action === 'unlock') return '/common/images/lock.png'
+  if (action === 'lock') return dedicatedUnlock || direction !== 'lock' ? '/common/images/lock.png' : '/common/images/lock-open.png'
+  if (action === 'unlock') return '/common/images/lock-open.png'
   if (action === 'climate_toggle') return '/common/images/climate.png'
   if (action === 'engine') return '/common/images/lynk-engine.png'
   if (action === 'sunroof') return '/common/images/lynk-sunroof.png'

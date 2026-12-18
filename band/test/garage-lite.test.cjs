@@ -429,6 +429,48 @@ test('external brand receives read-only vehicle status', () => {
   assert.equal(link.page.electricPercent, 71)
 })
 
+test('Changan dual-lock and climate_toggle render all four tiles without false active lock highlight', () => {
+  const link = startLite()
+  link.hello({ brand: 'CHANGAN', brandName: '长安引力域' })
+  const mapped = ['lock', 'unlock', 'climate_toggle', 'find']
+  link.reply({
+    brand: 'CHANGAN',
+    brandName: '长安引力域',
+    brandControls: true,
+    mapped,
+    available: mapped,
+    lockState: '',
+    controlDirections: { lock: 'lock' },
+    vehicle: { totalKm: 289, fuelPercent: 45, motion: '', updatedAt: 1766015520000, updatedLabel: '更新于 2026.12.18 07:52' }
+  })
+  const tiles = Array.from(link.page.displayRows).flatMap(r => [r.first, r.second, r.third]).filter(t => t && t.id)
+  assert.deepEqual(JSON.parse(JSON.stringify(tiles.map(t => [t.id, t.label, t.isAvailable, t.isActive]))), [
+    ['lock', '上锁', true, false],
+    ['unlock', '解锁', true, false],
+    ['climate_toggle', '空调', true, false],
+    ['find', '寻车', true, false]
+  ])
+  assert.equal(tiles[0].icon, '/common/images/lock.png')
+  assert.equal(tiles[1].icon, '/common/images/lock-open.png')
+  assert.equal(tiles[2].icon, '/common/images/climate.png')
+  assert.equal(tiles[3].icon, '/common/images/find.png')
+
+  link.advance(12000)
+  link.reply({
+    brand: 'CHANGAN',
+    brandName: '长安引力域',
+    brandControls: true,
+    mapped,
+    available: mapped,
+    lockState: '',
+    controlDirections: { lock: 'lock' },
+    vehicle: { totalKm: 510, fuelPercent: 65, motion: '车锁未关', updatedAt: 1766026980000, updatedLabel: '更新于 2026.12.18 11:03' }
+  })
+  const unlockedTiles = Array.from(link.page.displayRows).flatMap(r => [r.first, r.second, r.third]).filter(t => t && t.id)
+  assert.equal(unlockedTiles[0].isActive, true)
+  assert.equal(unlockedTiles[1].isActive, false)
+})
+
 test('slow Changan prepare survives 8 seconds and expires at 13 seconds', () => {
   for (const [capability, timeout] of [[true, 13000], [undefined, 13000], [false, 8000]]) {
     const link = startLite()
