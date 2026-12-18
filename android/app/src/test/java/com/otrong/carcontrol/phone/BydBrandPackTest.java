@@ -131,6 +131,21 @@ public final class BydBrandPackTest {
         assertNull(bev.fuelPercent());
         assertEquals(LocalDateTime.of(2026, 12, 17, 9, 30, 0).atZone(ZONE).toInstant().toEpochMilli(), bev.updatedAt());
 
+        // 2b. Transparent/dark BEV card ("豹豹巴士", "523", "95%", "更新于： 12-18 21:43" with space after full-width colon)
+        long dec18Evening = LocalDateTime.of(2026, 12, 18, 21, 50, 0).atZone(ZONE).toInstant().toEpochMilli();
+        texts.put("tv_car_name", "豹豹巴士");
+        texts.put("tv_km", "523");
+        texts.put("tv_elc_unit", "95%");
+        texts.put("tv_refresh_time", "更新于： 12-18 21:43");
+        VehicleStatus transparentBev = pack.read(k -> texts.getOrDefault(k, ""), visible::contains,
+                names -> names.stream().filter(bars::containsKey).map(bars::get).findFirst().orElse(null),
+                dec18Evening, ZONE, true);
+        assertEquals(Integer.valueOf(523), transparentBev.totalKm());
+        assertEquals(Integer.valueOf(95), transparentBev.electricPercent());
+        assertNull(transparentBev.fuelPercent());
+        assertEquals(LocalDateTime.of(2026, 12, 18, 21, 43, 0).atZone(ZONE).toInstant().toEpochMilli(),
+                transparentBev.updatedAt());
+
         // 3. Uninitialized placeholder card ("---" / "--%" with default 0 progress bars) -> EMPTY
         texts.put("tv_km", "---");
         texts.put("tv_elc_unit", "--%");

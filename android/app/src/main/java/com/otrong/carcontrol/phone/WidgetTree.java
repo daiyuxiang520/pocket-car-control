@@ -247,6 +247,15 @@ final class WidgetTree {
         return new WidgetReadings.Distance(text(named(container, number)), text(named(container, unit)));
     }
 
+    View settingsButton(ViewGroup root) {
+        if (root == null || confirmationVisible(root)) return null;
+        for (String settingName : config.settingsViews) {
+            View candidate = unique(root, view -> settingName.equals(resource(view)) && clickable(view, root));
+            if (candidate != null) return candidate;
+        }
+        return null;
+    }
+
     List<Button> buttons(ViewGroup root, String providerVersion, boolean controlsReady, WidgetIcons icons) {
         List<Button> buttons = new ArrayList<>();
         if (confirmationVisible(root) || showsGuest(root)) return buttons;
@@ -314,6 +323,7 @@ final class WidgetTree {
                     if (config.controls.isIconButtons()) {
                         if (match == null) continue;
                         View click = clickable(slot, root) ? slot : unique(slot, view -> clickable(view, root));
+                        if (click == null && clickable(icon, root)) click = icon;
                         if (click == null) continue;
                         String label = config.controls.actionLabels().getOrDefault(match.action(), match.action().label);
                         String identity = iconIdentity(root, providerVersion, slotName, match, activeSlotView);

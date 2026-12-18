@@ -855,7 +855,7 @@ public final class GarageApp extends Application {
                 || lynkKey.run() != null || lynkKey.wantsMonitoring();
         widgets.setListening(ControlPolicy.shouldListenWidgets(
                 screenVisible, serviceRunning, voiceEnabled() && voiceListenerConnected,
-                keyMonitoringRunning, armed));
+                keyMonitoringRunning, armed, widgets.isConfiguring()));
     }
 
     void galaxyProximityChanged() {

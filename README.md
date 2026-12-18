@@ -15,17 +15,17 @@ Android 手机应用「**口袋车控**」支持托管读取 **4 个内置品牌
 
 ## 下载
 
-当前线上最新发布版本：手机端为 **v0.6.12**（构建号 180），Vela 完整版为 **v0.6.6**（构建号 130），Watch APK 为 **v0.6.5**（构建号 129），Vela Lite 为 **v0.6.4**（构建号 128），独立安装助手为 **v0.6.1**（构建号 86）。国内网络可直接访问 [官网下载页](https://otrong.com/download) 或 [加速分发镜像](https://car.otrong.com/)。
+当前线上最新发布版本：手机端为 **v0.6.15**（构建号 183），Vela 完整版、Watch APK 与 Vela Lite 均为 **v0.6.7**（构建号 131），独立安装助手为 **v0.6.1**（构建号 86）。国内网络可直接访问 [官网下载页](https://otrong.com/download) 或 [加速分发镜像](https://car.otrong.com/)。
 
 | 设备 | 当前版本 | 安装包（GitHub Release） |
 | --- | --- | --- |
-| Android 手机（Android 9 / API 28+） | `v0.6.12`（180） | [口袋车控 APK](https://github.com/zjs215/pocket-car-control/releases/download/phone-v0.6.12/pocket-car-control.apk) |
-| 小米手环 10 Pro、其他支持完整版 Vela RPK 的圆形或方形手表 | `v0.6.6`（130） | [腕上车控完整版 RPK](https://github.com/zjs215/pocket-car-control/releases/download/wear-v0.6.6/wrist-car-control.rpk) |
-| 小米手环 9 Pro / 8 Pro、手环 10、小米 Watch S4（支持圆屏单页与双页） | `v0.6.4`（128） | [腕上车控 Lite RPK](https://github.com/zjs215/pocket-car-control/releases/download/wear-v0.6.4/wrist-car-control-lite.rpk) |
-| 支持 APK 侧载的小米 Watch 5 | `v0.6.5`（129） | [Watch APK](https://github.com/zjs215/pocket-car-control/releases/download/wear-v0.6.5/wrist-car-control-watch.apk) |
+| Android 手机（Android 9 / API 28+） | `v0.6.15`（183） | [口袋车控 APK](https://github.com/zjs215/pocket-car-control/releases/download/phone-v0.6.15/pocket-car-control.apk) |
+| 小米手环 10 Pro、其他支持完整版 Vela RPK 的圆形或方形手表 | `v0.6.7`（131） | [腕上车控完整版 RPK](https://github.com/zjs215/pocket-car-control/releases/download/wear-v0.6.7/wrist-car-control.rpk) |
+| 小米手环 9 Pro / 8 Pro、手环 10、小米 Watch S4（支持圆屏单页与双页） | `v0.6.7`（131） | [腕上车控 Lite RPK](https://github.com/zjs215/pocket-car-control/releases/download/wear-v0.6.7/wrist-car-control-lite.rpk) |
+| 支持 APK 侧载的小米 Watch 5 | `v0.6.7`（131） | [Watch APK](https://github.com/zjs215/pocket-car-control/releases/download/wear-v0.6.7/wrist-car-control-watch.apk) |
 | Android 车控安装助手（支持在线检查更新与手动选包安装） | `v0.6.1`（86） | [安装助手 APK](https://github.com/zjs215/pocket-car-control/releases/download/installer-v0.6.1/wrist-car-control-installer.apk) |
 
-[手机端发布说明](https://github.com/zjs215/pocket-car-control/releases/tag/phone-v0.6.12) · [Vela 完整版发布说明](https://github.com/zjs215/pocket-car-control/releases/tag/wear-v0.6.6) · [Watch 发布说明](https://github.com/zjs215/pocket-car-control/releases/tag/wear-v0.6.5) · [Lite 发布说明](https://github.com/zjs215/pocket-car-control/releases/tag/wear-v0.6.4) · [手机端 SHA-256](https://github.com/zjs215/pocket-car-control/releases/download/phone-v0.6.12/SHA256SUMS.txt)
+[手机端发布说明](https://github.com/zjs215/pocket-car-control/releases/tag/phone-v0.6.15) · [穿戴端发布说明](https://github.com/zjs215/pocket-car-control/releases/tag/wear-v0.6.7) · [手机端 SHA-256](https://github.com/zjs215/pocket-car-control/releases/download/phone-v0.6.15/SHA256SUMS.txt)
 
 [车控安装助手](docs/wear-installer.md)会按设备型号区分推荐穿戴包类型与安装方式，支持在线检查最新稳定版并校验 SHA-256，也支持使用内置包离线安装或手动选择本地穿戴包直接安装。Vela 新建蓝牙安装连接时会重新配对，Watch 5 可通过无线 ADB 安装。手机端和 Watch 5 均可从「设置 → 桌面图标」切换四套图标；Vela 可选桌面图标变体可按[构建说明](docs/development.md)本地生成。
 

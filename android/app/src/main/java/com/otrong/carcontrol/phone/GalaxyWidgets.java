@@ -1,6 +1,7 @@
 package com.otrong.carcontrol.phone;
 
 import android.app.Activity;
+import android.app.ActivityOptions;
 import android.appwidget.AppWidgetHost;
 import android.appwidget.AppWidgetHostView;
 import android.appwidget.AppWidgetManager;
@@ -12,6 +13,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.content.res.Resources;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.PowerManager;
@@ -43,6 +45,9 @@ class GalaxyWidgets implements BrandAdapter {
     private static final long LYNK_REFRESH_BUTTON_WAIT_MS = 1_200;
     private static final long PHONE_KEY_LOCK_MAX_AGE_MS = 45_000;
     private static final Control WAITING_FOR_WIDGET = new Control(null, "等待官方卡片更新");
+    private static final String STATE_CONFIGURE_ID = "pendingConfigureWidgetId";
+    private static final String STATE_CONFIGURE_PAUSED = "pendingConfigurePaused";
+    private static final String STATE_CONFIGURE_DEADLINE = "pendingConfigureDeadline";
 
     record Binding(String slot, String fingerprint, String action, String lockState, LynkMark mark) {
         Binding(String slot, String fingerprint, String action, String lockState) { this(slot, fingerprint, action, lockState, null); }
@@ -147,6 +152,8 @@ class GalaxyWidgets implements BrandAdapter {
     private final int heightDp;
     private final Map<Integer, Card> cards = new LinkedHashMap<>();
     private final Runnable refreshTimeout = this::finishTimedOutRefresh;
+    private final WidgetConfigurationPolicy.ConfigureSession configureSession =
+            new WidgetConfigurationPolicy.ConfigureSession();
     private boolean listening;
     private Refresh refresh;
 
@@ -210,6 +217,13 @@ class GalaxyWidgets implements BrandAdapter {
         if (active) {
             restore();
             host.startListening();
+            Card current = primary();
+            if (current != null && current.view.layout.isEmpty()) {
+                AppWidgetProviderInfo info = manager.getAppWidgetInfo(current.id);
+                if (info != null && providerName.equals(info.provider)) {
+                    reloadCardView(current, info);
+                }
+            }
         } else {
             host.stopListening();
         }
@@ -281,6 +295,7 @@ class GalaxyWidgets implements BrandAdapter {
     }
 
     private boolean forget(int id) {
+        if (configureSession.widgetId() == id) configureSession.clear();
         Card removed = cards.remove(id);
         if (removed == null) return false;
         wearCache.clear(id);
@@ -290,18 +305,160 @@ class GalaxyWidgets implements BrandAdapter {
         return true;
     }
 
+    boolean isConfiguring() {
+        return configureSession.isActive(SystemClock.elapsedRealtime());
+    }
+
+    void saveConfigureState(Bundle state) {
+        if (state == null || !isConfiguring()) return;
+        state.putInt(STATE_CONFIGURE_ID, configureSession.widgetId());
+        state.putBoolean(STATE_CONFIGURE_PAUSED, configureSession.pausedSinceLaunch());
+        state.putLong(STATE_CONFIGURE_DEADLINE, configureSession.deadlineElapsedMs());
+    }
+
+    void restoreConfigureState(Bundle state) {
+        if (state == null || !state.containsKey(STATE_CONFIGURE_ID)) return;
+        configureSession.restore(
+                state.getInt(STATE_CONFIGURE_ID, AppWidgetManager.INVALID_APPWIDGET_ID),
+                state.getBoolean(STATE_CONFIGURE_PAUSED, false),
+                state.getLong(STATE_CONFIGURE_DEADLINE, 0L),
+                SystemClock.elapsedRealtime());
+    }
+
+    void onHostPaused() {
+        configureSession.onHostPaused();
+    }
+
+    boolean onConfigureActivityResult(int resultCode) {
+        int completedId = configureSession.onActivityResult(resultCode, SystemClock.elapsedRealtime());
+        if (completedId == AppWidgetManager.INVALID_APPWIDGET_ID) return false;
+        completeConfiguration(completedId);
+        return true;
+    }
+
+    boolean onHostResumed() {
+        int completedId = configureSession.onHostResumed(SystemClock.elapsedRealtime());
+        if (completedId == AppWidgetManager.INVALID_APPWIDGET_ID) return false;
+        completeConfiguration(completedId);
+        return true;
+    }
+
+    boolean hasSystemConfigure(int id) {
+        if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return false;
+        AppWidgetProviderInfo info = manager.getAppWidgetInfo(id);
+        return info != null && providerName.equals(info.provider) && info.configure != null;
+    }
+
+    boolean hasSystemConfigure(Card card) {
+        return card != null && cards.get(card.id) == card && hasSystemConfigure(card.id);
+    }
+
+    boolean canConfigure(Card card) {
+        if (card == null || card != primary()) return false;
+        if (hasSystemConfigure(card)) return true;
+        if (!hasNormalLayout(card)) return false;
+        layoutForScan(card);
+        return tree.settingsButton(card.view) != null;
+    }
+
+    boolean needsConfiguration(Card card) {
+        return card != null && card == primary()
+                && WidgetConfigurationPolicy.needsConfiguration(
+                        true,
+                        hasSystemConfigure(card),
+                        card.validReading,
+                        showsUnavailable(card),
+                        hasNormalLayout(card) && tree.loading(card.view));
+    }
+
+    @SuppressWarnings("deprecation")
+    private static Bundle configureActivityOptions() {
+        if (Build.VERSION.SDK_INT >= 36) {
+            return ActivityOptions.makeBasic()
+                    .setPendingIntentBackgroundActivityStartMode(
+                            ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS)
+                    .toBundle();
+        }
+        if (Build.VERSION.SDK_INT >= 34) {
+            return ActivityOptions.makeBasic()
+                    .setPendingIntentBackgroundActivityStartMode(
+                            ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+                    .toBundle();
+        }
+        return null;
+    }
+
     boolean configure(Activity activity, Card card) {
-        if (card != primary()) return false;
+        if (activity == null || card == null || card != primary()) return false;
         AppWidgetProviderInfo info = manager.getAppWidgetInfo(card.id);
         if (info == null || !providerName.equals(info.provider)) return false;
         if (info.configure != null) {
-            host.startAppWidgetConfigureActivityForResult(activity, card.id, 0, CONFIGURE_REQUEST, null);
-        } else {
-            WidgetTree.Button settings = uniqueRole(card, config.settings);
-            if (settings == null || !settings.view().performClick()) return false;
+            recheckAfterConfiguration();
+            configureSession.start(card.id, SystemClock.elapsedRealtime());
+            if (context.getApplicationContext() instanceof GarageApp garage) {
+                garage.updateWidgetListening();
+            }
+            Bundle launchOptions = configureActivityOptions();
+            try {
+                host.startAppWidgetConfigureActivityForResult(
+                        activity, card.id, 0, CONFIGURE_REQUEST, launchOptions);
+                return true;
+            } catch (RuntimeException primaryFailure) {
+                try {
+                    Intent fallback = new Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE)
+                            .setComponent(info.configure)
+                            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, card.id);
+                    activity.startActivityForResult(fallback, CONFIGURE_REQUEST, launchOptions);
+                    return true;
+                } catch (RuntimeException fallbackFailure) {
+                    configureSession.clear();
+                    if (context.getApplicationContext() instanceof GarageApp garage) {
+                        garage.updateWidgetListening();
+                        garage.note("小组件配置页打开失败",
+                                config.appName + "未能打开小组件配置页", true);
+                    }
+                    return false;
+                }
+            }
         }
+        if (!hasNormalLayout(card)) return false;
+        layoutForScan(card);
+        View settings = tree.settingsButton(card.view);
+        if (settings == null || !settings.performClick()) return false;
         recheckAfterConfiguration();
         return true;
+    }
+
+    private void completeConfiguration(int id) {
+        if (context.getApplicationContext() instanceof GarageApp garage) {
+            garage.updateWidgetListening();
+        }
+        Card card = cards.get(id);
+        if (card == null) return;
+        AppWidgetProviderInfo info = manager.getAppWidgetInfo(id);
+        if (info == null || !providerName.equals(info.provider)) return;
+        if (listening) host.startListening();
+        try {
+            manager.updateAppWidgetOptions(id, widgetOptions());
+        } catch (RuntimeException ignored) {
+            // System service may reject options updates during transient provider restarts.
+        }
+        reloadCardView(card, info);
+        onChange.accept(id);
+        main.postDelayed(() -> {
+            Card current = cards.get(id);
+            if (current == null) return;
+            if (current.view.layout.isEmpty()) {
+                AppWidgetProviderInfo latestInfo = manager.getAppWidgetInfo(id);
+                if (latestInfo != null && providerName.equals(latestInfo.provider)) {
+                    reloadCardView(current, latestInfo);
+                }
+            } else {
+                layoutForScan(current);
+                recordReading(current, System.currentTimeMillis());
+            }
+            onChange.accept(id);
+        }, 1_200L);
     }
 
     void recheckAfterConfiguration() {
@@ -1199,7 +1356,11 @@ class GalaxyWidgets implements BrandAdapter {
                 waiting.waiters.add(result);
                 return;
             }
-            result.accept("cached", tree.loading(card.view)
+            if (needsConfiguration(card)) {
+                result.accept("blocked", "请先点击「配置小组件」选择车辆与车控按钮");
+                return;
+            }
+            result.accept("cached", hasNormalLayout(card) && tree.loading(card.view)
                     ? config.name + "卡片正在获取车况" : "当前卡片没有可用的刷新按钮");
             return;
         }
@@ -1386,6 +1547,16 @@ class GalaxyWidgets implements BrandAdapter {
         cards.put(id, card);
         layoutForScan(card);
         recordReading(card, 0L);
+    }
+
+    private void reloadCardView(Card previous, AppWidgetProviderInfo info) {
+        int id = previous.id;
+        HostedView view = (HostedView) host.createView(context, id, info);
+        view.setPadding(0, 0, 0, 0);
+        Card replacement = new Card(id, view, new ArrayList<>(previous.bindings));
+        cards.put(id, replacement);
+        layoutForScan(replacement);
+        recordReading(replacement, System.currentTimeMillis());
     }
 
     private void layoutForScan(Card card) {
