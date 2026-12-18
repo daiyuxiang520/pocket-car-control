@@ -24,7 +24,7 @@ final class WidgetIcons {
         }
     }
 
-    private record Icon(Bitmap bitmap, Match match) {}
+    private record Icon(Bitmap bitmap, Match match, boolean vector) {}
     private record Catalog(String version, int density, List<Icon> icons) {}
 
     private final BrandConfig config;
@@ -33,9 +33,15 @@ final class WidgetIcons {
     private final Map<Resources, Catalog> catalogs = new WeakHashMap<>();
 
     Match identify(ImageView image, String version) {
-        boolean rendered = config.ownerButtons != null;
+        return identify(image, version, false);
+    }
+
+    Match identify(ImageView image, String version, boolean activeSlotView) {
         Drawable drawable = image.getDrawable();
-        if (drawable == null || !rendered && (config.iconPrefix == null || !(drawable instanceof BitmapDrawable))) return null;
+        if (drawable == null) return null;
+        boolean rendered = config.ownerButtons != null
+                || (config.controls != null && !(drawable instanceof BitmapDrawable));
+        if (!rendered && (config.iconPrefix == null || !(drawable instanceof BitmapDrawable))) return null;
         Resources resources = image.getResources();
         int density = resources.getDisplayMetrics().densityDpi;
         Catalog catalog = catalogs.get(resources);
@@ -47,6 +53,9 @@ final class WidgetIcons {
         try {
             Match match = uniqueMatch(bitmap, catalog);
             if (match == null && rendered) match = nearMatch(bitmap, catalog);
+            if (match == null && rendered && config.controls != null) {
+                match = alphaMatch(bitmap, catalog, activeSlotView);
+            }
             return match;
         } finally {
             if (rendered) bitmap.recycle();
@@ -108,6 +117,81 @@ final class WidgetIcons {
         if (bestMatch == null || bestAverage > 6.0) return null;
         if (secondMatch != null && secondCost / unit - bestAverage < 5.0) return null;
         return bestMatch;
+    }
+
+    // Some vector-backed widgets (e.g. NIO) apply XML android:tint in day/night themes, shifting RGB
+    // while preserving the 48x48 alpha silhouette. When two icons of the same switch action share an
+    // identical silhouette (e.g. off vs on fan), disambiguate only via the active/inactive slot view.
+    private static Match alphaMatch(Bitmap bitmap, Catalog catalog, boolean activeSlotView) {
+        if (bitmap == null || bitmap.isRecycled()
+                || bitmap.getWidth() != 48 || bitmap.getHeight() != 48) return null;
+        int[] sample = new int[48 * 48];
+        bitmap.getPixels(sample, 0, 48, 0, 0, 48, 48);
+        List<Map.Entry<Match, int[]>> references = new ArrayList<>();
+        for (Icon icon : catalog.icons()) {
+            if (!icon.vector()) continue;
+            Bitmap candidate = icon.bitmap();
+            if (candidate.getWidth() != 48 || candidate.getHeight() != 48) continue;
+            int[] pixels = new int[sample.length];
+            candidate.getPixels(pixels, 0, 48, 0, 0, 48, 48);
+            references.add(Map.entry(icon.match(), pixels));
+        }
+        return alphaMatchForPixels(sample, references, activeSlotView);
+    }
+
+    static Match alphaMatchForPixels(int[] sample, List<Map.Entry<Match, int[]>> references, boolean activeSlotView) {
+        if (sample == null || sample.length != 48 * 48 || references == null || references.isEmpty()) return null;
+        long alphaSum = 0;
+        for (int pixel : sample) alphaSum += (pixel >>> 24) & 0xff;
+        if (alphaSum < 48L * 48 * 3 || alphaSum > 48L * 48 * 248) return null;
+
+        Map<Match, Long> costs = new LinkedHashMap<>();
+        for (Map.Entry<Match, int[]> ref : references) {
+            int[] target = ref.getValue();
+            if (target == null || target.length != sample.length) continue;
+            long cost = 0;
+            for (int i = 0; i < sample.length; i++) {
+                cost += Math.abs(((sample[i] >>> 24) & 0xff) - ((target[i] >>> 24) & 0xff));
+            }
+            Long prior = costs.get(ref.getKey());
+            if (prior == null || cost < prior) costs.put(ref.getKey(), cost);
+        }
+        Match bestMatch = null;
+        Match secondMatch = null;
+        long bestCost = Long.MAX_VALUE;
+        long secondCost = Long.MAX_VALUE;
+        long thirdCost = Long.MAX_VALUE;
+        for (Map.Entry<Match, Long> entry : costs.entrySet()) {
+            long value = entry.getValue();
+            if (value < bestCost) {
+                thirdCost = secondCost;
+                secondCost = bestCost;
+                secondMatch = bestMatch;
+                bestCost = value;
+                bestMatch = entry.getKey();
+            } else if (value < secondCost) {
+                thirdCost = secondCost;
+                secondCost = value;
+                secondMatch = entry.getKey();
+            } else if (value < thirdCost) {
+                thirdCost = value;
+            }
+        }
+        double unit = sample.length;
+        double bestAverage = bestCost / unit;
+        if (bestMatch == null || bestAverage > 6.0) return null;
+        if (secondMatch == null || secondCost / unit - bestAverage >= 5.0) return bestMatch;
+
+        double secondGap = secondCost / unit - bestAverage;
+        boolean wellSeparatedFromThird = thirdCost == Long.MAX_VALUE || thirdCost / unit - bestAverage >= 5.0;
+        boolean sameActionOpenClose = bestMatch.action() == secondMatch.action()
+                && ((bestMatch.direction() == ControlDirection.OPEN && secondMatch.direction() == ControlDirection.CLOSE)
+                || (bestMatch.direction() == ControlDirection.CLOSE && secondMatch.direction() == ControlDirection.OPEN));
+        if (secondGap <= 1.0 && wellSeparatedFromThird && sameActionOpenClose) {
+            ControlDirection expected = activeSlotView ? ControlDirection.CLOSE : ControlDirection.OPEN;
+            return bestMatch.direction() == expected ? bestMatch : secondMatch;
+        }
+        return null;
     }
 
     // Geely uses distinct wind and ventilate assets. Neither name proves the next action.
@@ -179,7 +263,7 @@ final class WidgetIcons {
         int id = resources.getIdentifier(name, "drawable", config.packageName);
         if (id == 0) return;
         try {
-            icons.add(new Icon(renderIcon(resources.getDrawable(id, null)), match));
+            icons.add(new Icon(renderIcon(resources.getDrawable(id, null)), match, true));
         } catch (Resources.NotFoundException unavailable) {
             // A missing resource cannot identify a control.
         }
@@ -224,15 +308,17 @@ final class WidgetIcons {
             if (id == 0) id = resources.getIdentifier(config.iconPrefix + name, "drawable", config.packageName);
             if (id == 0) continue;
             try {
-                if (resources.getDrawable(id, null) instanceof BitmapDrawable drawable
-                        && drawable.getBitmap() != null) {
-                    icons.add(new Icon(drawable.getBitmap(), match));
+                Drawable loaded = resources.getDrawable(id, null);
+                if (loaded instanceof BitmapDrawable drawable && drawable.getBitmap() != null) {
+                    icons.add(new Icon(drawable.getBitmap(), match, false));
                     resources.getValue(id, value, true);
                     if (value.density != TypedValue.DENSITY_NONE
                             && value.density != resources.getDisplayMetrics().densityDpi) {
                         Bitmap raw = BitmapFactory.decodeResource(resources, id, unscaled);
-                        if (raw != null) icons.add(new Icon(raw, match));
+                        if (raw != null) icons.add(new Icon(raw, match, false));
                     }
+                } else if (loaded != null && config.controls != null) {
+                    icons.add(new Icon(renderIcon(loaded), match, true));
                 }
             } catch (Resources.NotFoundException unavailable) {
                 // A missing variant can still be marked manually for the current card.

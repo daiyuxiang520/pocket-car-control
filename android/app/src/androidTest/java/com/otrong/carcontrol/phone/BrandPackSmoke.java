@@ -84,7 +84,7 @@ final class BrandPackSmoke {
         views.setViewVisibility(node.applyAsInt("ll_widget_car"), View.VISIBLE);
         views.setTextViewText(node.applyAsInt(pack.vehicleName()), "试验车辆");
         views.setTextViewText(node.applyAsInt(pack.electric()), "123 km");
-        views.setTextViewText(node.applyAsInt(pack.fuel()), "456 km");
+        if (!pack.fuel().isEmpty()) views.setTextViewText(node.applyAsInt(pack.fuel()), "456 km");
         views.setViewVisibility(node.applyAsInt(pack.battery()), View.VISIBLE);
         views.setTextViewText(node.applyAsInt(pack.battery()), "71%");
         views.setTextViewText(node.applyAsInt(pack.motion()), "驻车");
@@ -264,16 +264,21 @@ final class BrandPackSmoke {
         var controls = pack.controls();
         var slots = controls.slots();
         boolean isGwm = "GWM".equals(pack.id());
-        CarAction climateAction = isGwm ? CarAction.CLIMATE : CarAction.CLIMATE_TOGGLE;
-        ControlDirection climateDir = isGwm ? ControlDirection.OPEN : null;
-        var actionIds = List.of("lock", "unlock", climateAction.id, "find");
-        var actionValues = List.of(CarAction.LOCK, CarAction.UNLOCK, climateAction, CarAction.FIND);
-        var titles = isGwm ? List.of("闭锁", "解锁", "开启空调", "寻车")
+        boolean isNio = "NIO".equals(pack.id());
+        CarAction secondAction = isNio ? CarAction.TRUNK : CarAction.UNLOCK;
+        CarAction climateAction = (isGwm || isNio) ? CarAction.CLIMATE : CarAction.CLIMATE_TOGGLE;
+        ControlDirection climateDir = (isGwm || isNio) ? ControlDirection.OPEN : null;
+        var actionIds = List.of("lock", secondAction.id, climateAction.id, "find");
+        var actionValues = List.of(CarAction.LOCK, secondAction, climateAction, CarAction.FIND);
+        var titles = isNio ? List.of("上锁车门", "开启尾门", "开启空调", "寻车")
+                : isGwm ? List.of("闭锁", "解锁", "开启空调", "寻车")
                 : List.of("闭锁", "解锁", "空调", "寻车/鸣笛");
-        var iconNames = isGwm
+        var iconNames = isNio
+                ? List.of("rb_aw_icon_lock_open_36", "rb_aw_icon_trunk_close_36", "rb_aw_icon_air_conditioner_close_36", "rb_aw_icon_find_car_close_36")
+                : isGwm
                 ? List.of("widget_ic_control_lock", "widget_ic_control_unlock", "widget_ic_control_air", "widget_ic_control_search_car")
                 : List.of("widget_icon_lock", "widget_icon_unlock", "widget_icon_air", "widget_icon_find_car");
-        String refreshLoadingView = isGwm ? "appwidget_loading" : "widget_anim_refresh";
+        String refreshLoadingView = isNio ? "loading_bar" : isGwm ? "appwidget_loading" : "widget_anim_refresh";
         if (slots.size() != 4 || controls.actionLabels().size() < 4)
             throw new AssertionError("Unexpected icon button pack " + controls.slots().size());
         views.setViewVisibility(node.applyAsInt(pack.login()), View.GONE);
@@ -294,7 +299,7 @@ final class BrandPackSmoke {
         if (!pack.totalUnit().isEmpty()) views.setTextViewText(node.applyAsInt(pack.totalUnit()), "km");
         if (!pack.totalLabel().isEmpty()) views.setTextViewText(node.applyAsInt(pack.totalLabel()), "可续航");
         views.setTextViewText(node.applyAsInt(pack.electric()), "119");
-        views.setTextViewText(node.applyAsInt(pack.fuel()), "456 km");
+        if (!pack.fuel().isEmpty()) views.setTextViewText(node.applyAsInt(pack.fuel()), "456 km");
         if (!pack.battery().isEmpty()) {
             views.setViewVisibility(node.applyAsInt(pack.battery()), View.VISIBLE);
             views.setTextViewText(node.applyAsInt(pack.battery()), "71%");
@@ -312,16 +317,28 @@ final class BrandPackSmoke {
         views.setTextViewText(node.applyAsInt(pack.time()),
                 LocalDateTime.now().format(DateTimeFormatter.ofPattern(isGwm ? "MM-dd HH:mm" : "HH:mm", Locale.ROOT)));
         views.setViewVisibility(node.applyAsInt(controls.refresh()), View.VISIBLE);
-        for (String loading : controls.loading()) views.setViewVisibility(node.applyAsInt(loading), View.GONE);
+        for (String loading : controls.loading()) {
+            if (isNio && "loading_bar".equals(loading)) {
+                views.setViewVisibility(node.applyAsInt(loading), View.VISIBLE);
+                views.setProgressBar(node.applyAsInt(loading), 0, 0, false);
+            } else {
+                views.setViewVisibility(node.applyAsInt(loading), View.GONE);
+            }
+        }
         for (int i = 0; i < slots.size(); i++) {
             var slot = slots.get(i);
             views.setViewVisibility(node.applyAsInt(slot.container()), View.VISIBLE);
-            views.setViewVisibility(node.applyAsInt(slot.icon()), View.VISIBLE);
-            if (res.getIdentifier(slot.progress(), "id", pack.packageName()) != 0)
+            boolean useActiveSlot = isNio && i == 0 && !slot.activeIcon().isEmpty();
+            String targetIconView = useActiveSlot ? slot.activeIcon() : slot.icon();
+            if (!slot.activeIcon().isEmpty()) {
+                views.setViewVisibility(node.applyAsInt(slot.activeIcon()), useActiveSlot ? View.VISIBLE : View.GONE);
+            }
+            views.setViewVisibility(node.applyAsInt(slot.icon()), useActiveSlot ? View.GONE : View.VISIBLE);
+            if (!slot.progress().isEmpty() && res.getIdentifier(slot.progress(), "id", pack.packageName()) != 0)
                 views.setViewVisibility(node.applyAsInt(slot.progress()), View.GONE);
             int drawable = res.getIdentifier(iconNames.get(i), "drawable", pack.packageName());
             if (drawable == 0) throw new AssertionError("Missing official icon " + iconNames.get(i));
-            views.setImageViewResource(node.applyAsInt(slot.icon()), drawable);
+            views.setImageViewResource(node.applyAsInt(targetIconView), drawable);
         }
         card.view.updateAppWidget(views);
         var clicks = new int[1];
@@ -329,7 +346,7 @@ final class BrandPackSmoke {
         var clicked = new String[]{"none"};
         Runnable bindClicks = () -> {
             for (int i = 0; i < slots.size(); i++) {
-                int target = i == 0 ? node.applyAsInt(slots.get(i).icon())
+                int target = (i == 0 && !isNio) ? node.applyAsInt(slots.get(i).icon())
                         : node.applyAsInt(slots.get(i).container());
                 String actionId = actionIds.get(i);
                 card.view.findViewById(target).setOnClickListener(view -> {
@@ -341,7 +358,7 @@ final class BrandPackSmoke {
         };
         bindClicks.run();
         var reading = app.widgets.read();
-        if (!Integer.valueOf(119).equals(reading.electricKm()) || !Integer.valueOf(456).equals(reading.fuelKm())
+        if (!Integer.valueOf(119).equals(reading.electricKm()) || (!pack.fuel().isEmpty() && !Integer.valueOf(456).equals(reading.fuelKm()))
                 || !Integer.valueOf(71).equals(reading.electricPercent()) || reading.updatedAt() == 0
                 || (!pack.vehicleName().isEmpty() && !"试验车辆".equals(app.widgets.liVehicle())))
             throw new AssertionError("Unexpected phone status " + reading);
@@ -355,10 +372,11 @@ final class BrandPackSmoke {
         for (int i = 0; i < actionValues.size(); i++) {
             var control = resolved.get(actionValues.get(i));
             var expectedDirection = i == 0 ? ControlDirection.LOCK : (i == 2 ? climateDir : null);
+            String expectedLockState = (isNio && i == 0) ? WidgetTree.UNLOCKED : "";
             if (control == null || !control.ready() || control.target() == null
                     || !titles.get(i).equals(control.target().title())
                     || control.target().direction() != expectedDirection
-                    || !control.target().lockState().isEmpty())
+                    || !expectedLockState.equals(control.target().lockState()))
                 throw new AssertionError("Unexpected button " + actionIds.get(i) + ": " + control);
         }
         int airDis = res.getIdentifier("widget_icon_air_dis", "drawable", pack.packageName());
@@ -388,17 +406,19 @@ final class BrandPackSmoke {
         clicks[0] = 0;
         clicked[0] = "none";
         refreshes[0] = 0;
-        var unlock = app.widgets.resolve().get(CarAction.UNLOCK);
-        if (unlock == null || !unlock.ready()) throw new AssertionError("Unlock unavailable");
-        app.actions.confirmExternalOnPhone(app.brand, CarAction.UNLOCK, unlock, () -> true, (state, note) -> result[0] = state);
+        var phoneControl = app.widgets.resolve().get(secondAction);
+        if (phoneControl == null || !phoneControl.ready()) throw new AssertionError("Second slot unavailable");
+        app.actions.confirmExternalOnPhone(app.brand, secondAction, phoneControl, () -> true, (state, note) -> result[0] = state);
         if (refreshes[0] != 1) throw new AssertionError("Phone did not click refresh: " + result[0]);
         if (result[0] != null) throw new AssertionError("Phone completed before refresh: " + result[0]);
         views.setViewVisibility(node.applyAsInt(refreshLoadingView), View.VISIBLE);
+        if (isNio) views.setProgressBar(node.applyAsInt(refreshLoadingView), 0, 0, true);
         update.run();
         if (result[0] != null) throw new AssertionError("Phone completed while loading: " + result[0]);
-        views.setViewVisibility(node.applyAsInt(refreshLoadingView), View.GONE);
+        if (isNio) views.setProgressBar(node.applyAsInt(refreshLoadingView), 0, 0, false);
+        else views.setViewVisibility(node.applyAsInt(refreshLoadingView), View.GONE);
         update.run();
-        if (clicks[0] != 1 || !"unlock".equals(clicked[0]) || !"dispatched".equals(result[0]))
+        if (clicks[0] != 1 || !secondAction.id.equals(clicked[0]) || !"dispatched".equals(result[0]))
             throw new AssertionError("Phone did not dispatch once after loading: " + result[0]
                     + " clicks=" + clicks[0] + " action=" + clicked[0]);
         app.actions.finishControlObservation();
@@ -423,8 +443,10 @@ final class BrandPackSmoke {
                 if (refreshes[0] != beforeRefreshes + 1)
                     throw new AssertionError("Wear prepare did not click refresh: " + request.brand());
                 views.setViewVisibility(node.applyAsInt(refreshLoadingView), View.VISIBLE);
+                if (isNio) views.setProgressBar(node.applyAsInt(refreshLoadingView), 0, 0, true);
                 update.run();
-                views.setViewVisibility(node.applyAsInt(refreshLoadingView), View.GONE);
+                if (isNio) views.setProgressBar(node.applyAsInt(refreshLoadingView), 0, 0, false);
+                else views.setViewVisibility(node.applyAsInt(refreshLoadingView), View.GONE);
                 update.run();
             };
             sendPrepare.accept(new BandMessage("fixture-wrong", "prepare", CarAction.LOCK,
@@ -444,7 +466,7 @@ final class BrandPackSmoke {
             app.actions.execute(session, new BandMessage("fixture-lock-replay", "execute", CarAction.LOCK, lockToken, null));
             if (clicks[0] != 1) throw new AssertionError("Wear lock token was replayable");
             int beforeRetry = refreshes[0];
-            for (var action : new CarAction[]{CarAction.LOCK, CarAction.UNLOCK}) {
+            for (var action : isNio ? new CarAction[]{CarAction.LOCK} : new CarAction[]{CarAction.LOCK, CarAction.UNLOCK}) {
                 if (!app.actions.wearFunctionPending(action, app.widgets.resolve().get(action)))
                     throw new AssertionError("Missing lock observation for " + action);
                 app.actions.prepare(session, new BandMessage("retry-" + action.id, "prepare", action,
@@ -490,7 +512,7 @@ final class BrandPackSmoke {
                 || reply.getJSONArray("mapped").length() != 4 || reply.getJSONArray("available").length() != 4
                 || reply.getJSONObject("vehicle").getInt("electricPercent") != 71
                 || reply.getJSONObject("vehicle").getInt("electricKm") != 119
-                || reply.getJSONObject("controlDirections").length() != (isGwm ? 2 : 1)
+                || reply.getJSONObject("controlDirections").length() != ((isGwm || isNio) ? 2 : 1)
                 || !"lock".equals(reply.getJSONObject("controlDirections").getString("lock")))
             throw new AssertionError(reply);
         views.setViewVisibility(node.applyAsInt(pack.login()), View.VISIBLE);

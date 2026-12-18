@@ -687,7 +687,7 @@ class GalaxyWidgets implements BrandAdapter {
             String blockedReason = "";
             ControlDirection direction = button.match() == null ? null : button.match().direction();
             if (action == CarAction.LOCK) {
-                if (config.controls != null && config.controls.isIconButtons()) {
+                if (config.controls != null && config.controls.isIconButtons() && binding.lockState().isEmpty()) {
                     direction = button.match() == null ? null : button.match().direction();
                     if (direction == null) blockedReason = "请在手机核对车锁按钮";
                     else if (!button.label().isEmpty()) title = button.label();

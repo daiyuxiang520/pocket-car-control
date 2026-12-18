@@ -30,7 +30,11 @@ final class BrandConfig {
     final SlotMode slotMode;
     final int heightDp, hostId;
     final String cardsKey;
-    record Slot(String container, String icon, String progress) {}
+    record Slot(String container, String icon, String progress, String activeIcon) {
+        Slot(String container, String icon, String progress) {
+            this(container, icon, progress, "");
+        }
+    }
     final List<Slot> slotModels;
     final List<String> slots, energyBars, loading;
     final String packageName;
@@ -39,6 +43,7 @@ final class BrandConfig {
     final String setupLayout;
     final String unavailableLayout;
     final String settings;
+    final List<String> settingsViews;
     final String refresh;
     final List<String> refreshViews;
     final String confirm;
@@ -84,7 +89,8 @@ final class BrandConfig {
                 : controls == null ? List.of() : controls.refreshViews();
         refresh = refreshViews.isEmpty() ? null : refreshViews.get(0);
         setupLayout = unavailableLayout = confirm = accept = cancel = confirmTitle = null;
-        settings = controls != null && !controls.settings().isEmpty() ? controls.settings() : null;
+        settingsViews = controls == null ? List.of() : controls.settingsViews();
+        settings = settingsViews.isEmpty() ? null : settingsViews.get(0);
         mileage = controls == null ? null : controls.vehicleContainer();
         mileageValue = pack.vehicleName();
         motion = pack.motion();
@@ -121,6 +127,7 @@ final class BrandConfig {
             setupLayout = null; // Guest and owner states share the normal layout.
             unavailableLayout = null;
             settings = "ll_widget_setting";
+            settingsViews = List.of(settings, "iv_widget_setting");
             refresh = "ll_refresh";
             refreshViews = List.of(refresh, "iv_refresh", "tv_update_time");
             confirm = null;
@@ -174,6 +181,7 @@ final class BrandConfig {
         setupLayout = lynk ? null : geely ? "wg_middle_unbound" : "wg_middle_init";
         unavailableLayout = geely ? "wg_middle_unable" : null;
         settings = lynk ? "ic_bj_a" : "wg_btn_setting";
+        settingsViews = List.of(settings);
         refresh = lynk ? "ic_widget_sx" : geely ? "wg_view_ll_update_time" : "wg_btn_update_time";
         refreshViews = geely ? List.of(refresh, "wg_iv_update_time", "wg_iv_update_time_shadow", "wg_tv_update_time")
                 : List.of(refresh);
@@ -207,6 +215,7 @@ final class BrandConfig {
     static final String DEEPAL_NAMESPACE = "DEEPAL_EXTERNAL";
     static final String CHANGAN_NAMESPACE = "CHANGAN_EXTERNAL";
     static final String GWM_NAMESPACE = "GWM_EXTERNAL";
+    static final String NIO_NAMESPACE = "NIO_EXTERNAL";
 
     static boolean knownVoiceNamespace(String namespace) {
         return namespace != null

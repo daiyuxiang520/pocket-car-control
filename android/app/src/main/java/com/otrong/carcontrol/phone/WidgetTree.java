@@ -4,6 +4,7 @@ import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Rect;
+import android.graphics.drawable.BitmapDrawable;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
@@ -123,7 +124,12 @@ final class WidgetTree {
     }
 
     boolean loading(View root) {
-        return config.loading.stream().anyMatch(name -> named(root, name) != null);
+        return config.loading.stream().anyMatch(name -> activeLoadingView(named(root, name)));
+    }
+
+    private static boolean activeLoadingView(View view) {
+        if (view == null) return false;
+        return !(view instanceof ProgressBar bar) || bar.isIndeterminate();
     }
 
     boolean refreshLoading(View root) {
@@ -231,11 +237,15 @@ final class WidgetTree {
         List<Button> buttons = new ArrayList<>();
         if (confirmationVisible(root) || showsGuest(root)) return buttons;
 
-        View settings = config == BrandConfig.ZEEKR
-                ? unique(root, view -> (config.settings.equals(resource(view)) || "iv_widget_setting".equals(resource(view)))
-                        && clickable(view, root))
-                : named(root, config.settings);
-        if (clickable(settings, root)) {
+        View settings = null;
+        for (String settingName : config.settingsViews) {
+            View candidate = unique(root, view -> settingName.equals(resource(view)) && clickable(view, root));
+            if (candidate != null) {
+                settings = candidate;
+                break;
+            }
+        }
+        if (settings != null) {
             buttons.add(new Button(settings, config.settings, "", bounds(root, settings), "配置", config.settings,
                     null, null));
         }
@@ -266,19 +276,25 @@ final class WidgetTree {
             String slotName = model.container();
             View slot = named(root, slotName);
             if (slot == null || slotLoading(slot)) continue;
-            View icon = named(slot, model.icon());
+            View activeIcon = model.activeIcon().isEmpty() ? null : named(slot, model.activeIcon());
+            View inactiveIcon = named(slot, model.icon());
+            if (activeIcon != null && inactiveIcon != null) continue;
+            boolean activeSlotView = activeIcon != null;
+            View icon = activeSlotView ? activeIcon : inactiveIcon;
             if (!(icon instanceof ImageView image) || image.getDrawable() == null
                     || icon.getWidth() <= 0 || icon.getHeight() <= 0) continue;
             try {
-                WidgetIcons.Match match = icons.identify(image, providerVersion);
+                WidgetIcons.Match match = icons.identify(image, providerVersion, activeSlotView);
                 if (config.controls != null) {
                     if (config.controls.isIconButtons()) {
                         if (match == null) continue;
                         View click = clickable(slot, root) ? slot : unique(slot, view -> clickable(view, root));
                         if (click == null) continue;
                         String label = config.controls.actionLabels().getOrDefault(match.action(), match.action().label);
-                        String identity = iconIdentity(root, providerVersion, slotName, match);
-                        buttons.add(new Button(click, slotName, fingerprint(icon, identity), bounds(root, click),
+                        String identity = iconIdentity(root, providerVersion, slotName, match, activeSlotView);
+                        String signature = image.getDrawable() instanceof BitmapDrawable
+                                ? fingerprint(icon, identity) : textFingerprint(identity);
+                        buttons.add(new Button(click, slotName, signature, bounds(root, click),
                                 label, "", match, null, icon));
                         continue;
                     }
@@ -448,13 +464,14 @@ final class WidgetTree {
                 + "|" + text(named(root, config.time)) + "|" + text(named(root, config.motion));
     }
 
-    private String iconIdentity(View root, String version, String slot, WidgetIcons.Match match) {
+    private String iconIdentity(View root, String version, String slot, WidgetIcons.Match match, boolean activeSlotView) {
         String extra = config.pack == null ? ""
                 : "|" + text(named(root, config.pack.total()))
                 + "|" + text(named(root, config.pack.electric()))
+                + "|" + text(named(root, config.pack.battery()))
                 + "|" + text(named(root, config.pack.fuel()))
                 + "|" + text(named(root, config.pack.charge()));
-        return version + "|" + slot + "|" + match.action().id + "|" + match.lockState() + "|"
+        return version + "|" + slot + (activeSlotView ? "|on|" : "|") + match.action().id + "|" + match.lockState() + "|"
                 + (match.direction() == null ? "" : match.direction().id)
                 + "|" + text(named(root, config.mileageValue)) + "|" + text(named(root, config.time))
                 + "|" + text(named(root, config.motion)) + extra;
@@ -520,6 +537,7 @@ final class WidgetTree {
             if (w >= root.getWidth() * 0.92f && h >= root.getHeight() * 0.85f) continue;
             if (w <= h * 1.15f && w < root.getWidth() * 0.25f) continue;
             String name = resource(candidate).toLowerCase(java.util.Locale.ROOT);
+            if (name.contains("placeholder")) continue;
             int bonus = (name.contains("car") || name.contains("vehicle") || name.contains("model")) ? 100_000 : 0;
             int score = bonus + w * h;
             if (score > bestScore) {

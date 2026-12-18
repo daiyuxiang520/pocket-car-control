@@ -32,8 +32,8 @@ public final class BrandCenterTest {
     }
 
     @Test public void schema2PacksExposeResourcesAndKeepLegacyPacksReadable() throws Exception {
-        List<String> slugs = List.of("lixiang", "deepal", "changan", "gwm");
-        int[] versions = {3, 3, 2, 1};
+        List<String> slugs = List.of("lixiang", "deepal", "changan", "gwm", "nio");
+        int[] versions = {3, 3, 2, 1, 1};
         for (int i = 0; i < slugs.size(); i++) {
             String slug = slugs.get(i);
             Path signed = brandPacks().resolve(slug + "-v" + versions[i] + ".brandpack");
@@ -96,7 +96,7 @@ public final class BrandCenterTest {
     @Test public void catalogParsingAndSignedMetadataChecksAreStrict() throws Exception {
         JSONObject root = syntheticCatalog();
         List<BrandCatalog.Entry> entries = BrandCatalog.parse(root.toString().getBytes(StandardCharsets.UTF_8));
-        assertEquals(4, entries.size());
+        assertEquals(5, entries.size());
         for (int i = 0; i < entries.size(); i++) {
             BrandCatalog.Entry entry = entries.get(i);
             BrandPack pack = BrandPack.parse(rules(entry.id()));
@@ -133,7 +133,7 @@ public final class BrandCenterTest {
         JSONObject root = new JSONObject();
         root.put("schema", 1);
         JSONArray brands = new JSONArray();
-        for (String slug : List.of("lixiang", "deepal", "changan", "gwm")) {
+        for (String slug : List.of("lixiang", "deepal", "changan", "gwm", "nio")) {
             JSONObject rules = rules(slug);
             JSONObject entry = new JSONObject();
             int version = rules.getInt("version");
@@ -393,7 +393,7 @@ public final class BrandCenterTest {
         List<BrandCatalog.Entry> entries = BrandCatalog.parse(syntheticCatalog().toString().getBytes(StandardCharsets.UTF_8));
         long now = 1_700_000_000_000L;
 
-        int[] versions = {3, 3, 2, 1};
+        int[] versions = {3, 3, 2, 1, 1};
         for (int i = 0; i < entries.size(); i++) {
             BrandCatalog.Entry entry = entries.get(i);
             byte[] signedEnvelope = Files.readAllBytes(brandPacks().resolve(entry.id() + "-v" + versions[i] + ".brandpack"));
@@ -470,6 +470,10 @@ public final class BrandCenterTest {
         BrandPack gwmV1 = BrandPackStore.verified(Files.readAllBytes(brandPacks().resolve("gwm-v1.brandpack")));
         assertEquals(List.of("车况", "闭锁", "解锁", "空调", "切换车窗", "寻车", "尾门", "语音", "快捷磁贴"),
                 BrandResourceCenter.deriveFeatures(gwmV1));
+
+        BrandPack nioV1 = BrandPackStore.verified(Files.readAllBytes(brandPacks().resolve("nio-v1.brandpack")));
+        assertEquals(List.of("车况", "车锁", "空调", "尾门", "车窗", "寻车", "一键除雪", "语音", "快捷磁贴"),
+                BrandResourceCenter.deriveFeatures(nioV1));
 
         JSONObject readOnlyJson = new JSONObject(rules("lixiang").toString());
         readOnlyJson.remove("controls");

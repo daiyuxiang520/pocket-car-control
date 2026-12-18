@@ -1,0 +1,140 @@
+{
+  "schema": 2,
+  "id": "NIO",
+  "name": "蔚来",
+  "version": 1,
+  "minPhoneVersionCode": 179,
+  "officialVersionName": "6.11.1",
+  "packageName": "cn.com.weilaihui3",
+  "provider": "com.kcube.app.widget.AppWidgetProviderA",
+  "officialVersion": 61101,
+  "certificate": "c0a6c95c1f3ae60e8e20bec7574d110a62e602a194f48da57c0a60a6ceedb86d",
+  "layout": "appwidget_layout_a",
+  "icon": {
+    "path": "nio/v1/icon.webp",
+    "sha256": "cfa3bf966ec0fb485d608efb54c78b6f854e3f98241265e768c2dbd9ae271d55"
+  },
+  "changeNotes": "新增蔚来 4x2 中号小组件试装适配：支持纯电续航、电量百分比与进度条车况同步，车锁、空调、尾门、车窗、寻车、一键除雪六项车控，以及米家/小布语音与快捷磁贴。",
+  "fields": {
+    "login": "empty_tip_text",
+    "electric": "tv_state_text_1",
+    "battery": "tv_state_text_2",
+    "electricBars": [
+      "pb_soc",
+      "pb_soc_light",
+      "pb_soc_dark",
+      "pb_soc_w",
+      "pb_soc_e"
+    ],
+    "charge": "tip_text_view_1",
+    "motion": "tip_text_view",
+    "time": "chronometer_time"
+  },
+  "controls": {
+    "profile": "icon_buttons",
+    "vehicleContainer": "widget_content_view",
+    "settings": [
+      "ll_setting_group",
+      "iv_setting"
+    ],
+    "refresh": [
+      "ll_refresh_container",
+      "tip_view",
+      "chronometer_time",
+      "loading_bar",
+      "loading_bar_light",
+      "loading_bar_dark"
+    ],
+    "iconPrefix": "rb_aw_icon_",
+    "timePrecision": "minute",
+    "loading": [
+      "tv_loading",
+      "loading_bar",
+      "loading_bar_light",
+      "loading_bar_dark"
+    ],
+    "slots": [
+      {
+        "container": "id_cmd_btn_c_0",
+        "icon": "id_cmd_btn_0",
+        "activeIcon": "id_cmd_btn_on_0"
+      },
+      {
+        "container": "id_cmd_btn_c_1",
+        "icon": "id_cmd_btn_1",
+        "activeIcon": "id_cmd_btn_on_1"
+      },
+      {
+        "container": "id_cmd_btn_c_2",
+        "icon": "id_cmd_btn_2",
+        "activeIcon": "id_cmd_btn_on_2"
+      },
+      {
+        "container": "id_cmd_btn_c_3",
+        "icon": "id_cmd_btn_3",
+        "activeIcon": "id_cmd_btn_on_3"
+      }
+    ],
+    "actions": [
+      {
+        "id": "lock",
+        "label": "车锁",
+        "unlock": [
+          "lock_close_36"
+        ],
+        "lock": [
+          "lock_open_36"
+        ]
+      },
+      {
+        "id": "climate",
+        "label": "空调",
+        "open": [
+          "air_conditioner_close_36",
+          "air_conditioner_36"
+        ],
+        "close": [
+          "air_conditioner_open_36"
+        ]
+      },
+      {
+        "id": "trunk",
+        "label": "尾门",
+        "open": [
+          "trunk_close_36"
+        ],
+        "close": [
+          "trunk_open_36"
+        ]
+      },
+      {
+        "id": "window_open",
+        "label": "车窗",
+        "open": [
+          "car_window_close"
+        ],
+        "close": [
+          "car_window_open"
+        ]
+      },
+      {
+        "id": "find",
+        "label": "寻车",
+        "tap": [
+          "find_car_close_36",
+          "find_car_open_36"
+        ]
+      },
+      {
+        "id": "defrost",
+        "label": "一键除雪",
+        "open": [
+          "car_defrost_off"
+        ],
+        "close": [
+          "car_defrost_on"
+        ]
+      }
+    ]
+  }
+}

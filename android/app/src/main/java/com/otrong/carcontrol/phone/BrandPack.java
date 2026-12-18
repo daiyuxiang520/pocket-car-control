@@ -6,6 +6,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
@@ -24,8 +25,16 @@ record BrandPack(String id, String name, int version, String packageName, String
                  String changeNotes, String payloadSha256) {
     private static final String RESOURCE_NAME = "[a-zA-Z_][a-zA-Z_0-9]{0,79}";
     private static final Pattern CLOCK = Pattern.compile("([0-9]{1,2}):([0-5][0-9])(?::([0-5][0-9]))?");
+    private static final Pattern YESTERDAY_CLOCK = Pattern.compile(
+            "(?:昨天|yesterday)\\s*([0-9]{1,2}):([0-5][0-9])(?::([0-5][0-9]))?", Pattern.CASE_INSENSITIVE);
+    private static final Pattern JUST_NOW = Pattern.compile("刚刚|just\\s+now", Pattern.CASE_INSENSITIVE);
+    private static final Pattern MINUTES_AGO = Pattern.compile(
+            "([0-9]{1,4})\\s*(?:分钟前|分钟之前|mins?(?:\\s+ago)?|minutes?(?:\\s+ago)?)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern TIME_PREFIX = Pattern.compile(
+            "^(?:更新于|更新时间[:：]?|更新[:：]|今天|updated\\s+(?:on|at)\\s*) *", Pattern.CASE_INSENSITIVE);
     private static final Pattern DATED_SECONDS = Pattern.compile("(.* [0-9]{1,2}:[0-5][0-9]):([0-5][0-9])");
-    private static final Pattern UNAVAILABLE = Pattern.compile("未登录|登录已?失效|未选择车辆|无可用车辆|暂无车辆|无车辆|未绑定|离线|升级中|OTA|不可用");
+    private static final Pattern UNAVAILABLE = Pattern.compile(
+            "未登录|登录已?失效|未选择车辆|无可用车辆|暂无车辆|无车辆|未绑定|离线|升级中|OTA|不可用|开启你的蔚来之旅");
 
     record OwnerLayout(String panel, String loading, String electricUnit, String fuelUnit,
                        String batteryUnit, List<String> batteryBars) {}
@@ -227,20 +236,39 @@ record BrandPack(String id, String name, int version, String packageName, String
             distance = "";
         }
         String label = text.apply(time);
-        String stamp = label.replaceFirst("^(更新于|更新时间[:：]?|更新[:：]|今天) *", "").replaceFirst(" *更新$", "");
-        var clock = CLOCK.matcher(stamp);
+        String stamp = TIME_PREFIX.matcher(label.trim()).replaceFirst("").replaceFirst(" *更新$", "").trim();
         int seconds = 0;
-        if (clock.matches()) {
+        var justNow = JUST_NOW.matcher(stamp);
+        var minutesAgo = MINUTES_AGO.matcher(stamp);
+        var yesterdayClock = YESTERDAY_CLOCK.matcher(stamp);
+        if (justNow.matches()) {
             var local = Instant.ofEpochMilli(now).atZone(zone);
-            int hour = Integer.parseInt(clock.group(1));
-            if (owner == null && !clock24) {
-                if (hour < 1 || hour > 12) return VehicleStatus.EMPTY;
-                hour = hour % 12 + local.getHour() / 12 * 12;
-                if (hour > local.getHour()) hour -= 12;
-                if (hour < 0) return VehicleStatus.EMPTY;
+            stamp = local.toLocalDate() + " " + local.getHour() + ":" + String.format(Locale.ROOT, "%02d", local.getMinute());
+            seconds = local.getSecond();
+        } else if (minutesAgo.matches()) {
+            long mins = Long.parseLong(minutesAgo.group(1));
+            var target = Instant.ofEpochMilli(Math.max(60_000L, now - mins * 60_000L)).atZone(zone);
+            stamp = target.toLocalDate() + " " + target.getHour() + ":" + String.format(Locale.ROOT, "%02d", target.getMinute());
+            seconds = target.getSecond();
+        } else if (yesterdayClock.matches()) {
+            LocalDate yesterday = Instant.ofEpochMilli(now).atZone(zone).toLocalDate().minusDays(1);
+            int hour = Integer.parseInt(yesterdayClock.group(1));
+            stamp = yesterday + " " + hour + ":" + yesterdayClock.group(2);
+            if (yesterdayClock.group(3) != null) seconds = Integer.parseInt(yesterdayClock.group(3));
+        } else {
+            var clock = CLOCK.matcher(stamp);
+            if (clock.matches()) {
+                var local = Instant.ofEpochMilli(now).atZone(zone);
+                int hour = Integer.parseInt(clock.group(1));
+                if (owner == null && !clock24) {
+                    if (hour < 1 || hour > 12) return VehicleStatus.EMPTY;
+                    hour = hour % 12 + local.getHour() / 12 * 12;
+                    if (hour > local.getHour()) hour -= 12;
+                    if (hour < 0) return VehicleStatus.EMPTY;
+                }
+                stamp = local.toLocalDate() + " " + hour + ":" + clock.group(2);
+                if (clock.group(3) != null) seconds = Integer.parseInt(clock.group(3));
             }
-            stamp = local.toLocalDate() + " " + hour + ":" + clock.group(2);
-            if (clock.group(3) != null) seconds = Integer.parseInt(clock.group(3));
         }
         var datedSeconds = DATED_SECONDS.matcher(stamp);
         if (datedSeconds.matches()) {
