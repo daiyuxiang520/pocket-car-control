@@ -93,4 +93,44 @@ public final class ConfirmationTest {
         assertFalse(approach.matches("确认车锁操作？"));
         assertNull(LynkConfirmation.forLockDirection(ControlDirection.OPEN));
     }
+
+    @Test public void lynkOfficial433PromptsMatchVerifiedCategoriesAndDirections() {
+        assertTrue(LynkConfirmation.CLIMATE_OPEN.matches("确认开启空调吗?"));
+        assertTrue(LynkConfirmation.CLIMATE_OPEN.matches("是否确认打开空调？"));
+        assertFalse(LynkConfirmation.CLIMATE_OPEN.matches("确认关闭空调吗?"));
+        assertTrue(LynkConfirmation.CLIMATE_CLOSE.matches("确认关闭空调吗?"));
+        assertTrue(LynkConfirmation.CLIMATE.matches("确认开启空调吗?"));
+        assertTrue(LynkConfirmation.CLIMATE.matches("确认关闭空调吗?"));
+
+        assertTrue(LynkConfirmation.ENGINE_OPEN.matches("确认启动引擎吗?"));
+        assertTrue(LynkConfirmation.ENGINE_OPEN.matches("是否确认启动引擎？"));
+        assertFalse(LynkConfirmation.ENGINE_OPEN.matches("确认关闭引擎吗?"));
+        assertTrue(LynkConfirmation.ENGINE_CLOSE.matches("确认关闭引擎吗?"));
+        assertTrue(LynkConfirmation.ENGINE.matches("确认启动引擎吗?"));
+
+        assertTrue(LynkConfirmation.TRUNK_TOGGLE.matches("确认解锁后备箱吗?"));
+        assertTrue(LynkConfirmation.SUNROOF.matches("确认打开天窗吗?"));
+        assertTrue(LynkConfirmation.SUNROOF.matches("确认关闭天窗吗?"));
+        assertTrue(LynkConfirmation.SUNSHADE.matches("确认打开遮阳帘吗？"));
+        assertTrue(LynkConfirmation.SUNSHADE.matches("是否确认关闭遮阳帘？"));
+        assertTrue(LynkConfirmation.HEAT.matches("极速升温吗?"));
+        assertTrue(LynkConfirmation.HEAT.matches("是否确认打开极速升温？"));
+        assertTrue(LynkConfirmation.COOL.matches("确认打开极速降温吗?"));
+        assertTrue(LynkConfirmation.COOL.matches("极速降温吗?"));
+        assertTrue(LynkConfirmation.PURIFY.matches("是否确认打开座舱通风？"));
+        assertTrue(LynkConfirmation.DEFROST.matches("确定开启除霜吗？"));
+        assertTrue(LynkConfirmation.SENTRY.matches("确认开启哨兵模式吗？"));
+        assertTrue(LynkConfirmation.SENTRY.matches("确认关闭哨兵模式吗"));
+        assertTrue(LynkConfirmation.SENTRY.matches("确认开启停车守卫吗？"));
+        assertTrue(LynkConfirmation.SENTRY.matches("确认关闭停车守卫吗"));
+        assertTrue(LynkConfirmation.CHARGE_PORT.matches("确认打开充电口吗？"));
+        assertTrue(LynkConfirmation.CHARGE_PORT.matches("是否确认打开充电口盖？"));
+
+        var climateOpenTarget = new BrandAdapter.Target(BrandConfig.Brand.LYNKCO, 1, 2, "fr_window",
+                "fp", "空调", "", ControlDirection.OPEN, LynkWidgetIcons.Kind.CLIMATE, 0);
+        assertEquals(LynkConfirmation.CLIMATE_OPEN, ActionRouter.lynkConfirmationForTarget(climateOpenTarget));
+        var lockUnlockTarget = new BrandAdapter.Target(BrandConfig.Brand.LYNKCO, 1, 2, "fr_kjck",
+                "fp", "车锁", "", ControlDirection.UNLOCK, LynkWidgetIcons.Kind.CLOSED_LOCK, 0);
+        assertEquals(LynkConfirmation.UNLOCK, ActionRouter.lynkConfirmationForTarget(lockUnlockTarget));
+    }
 }

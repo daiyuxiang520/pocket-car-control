@@ -87,10 +87,14 @@ final class MiHomeCommandList {
             case LOCK_TOGGLE -> "切换车锁（免标记，可上锁或解锁）";
             case WINDOW_TOGGLE -> "切换车窗（免标记，可开窗或关窗）";
             case TRUNK_TOGGLE -> "切换后备箱（免标记，可打开或关闭）";
+            case CLIMATE -> "空调（免标记，可开启或关闭）";
             case FIND -> "寻车（无状态直达）";
             case ENGINE -> "发动机（远程启停）";
             case HEAT -> "快速升温";
             case COOL -> "快速降温";
+            case PURIFY -> "座舱通风 / 净化";
+            case DEFROST -> "除霜";
+            case SENTRY -> "哨兵模式 / 停车守卫";
             default -> command.label;
         };
     }

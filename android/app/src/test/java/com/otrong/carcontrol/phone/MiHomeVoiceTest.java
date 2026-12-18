@@ -30,7 +30,7 @@ public final class MiHomeVoiceTest {
     }
 
     @Test public void lynkListsSupportedCommands() {
-        assertEquals(9, MiHomeVoice.commands("LYNKCO_V1").length);
+        assertEquals(13, MiHomeVoice.commands("LYNKCO_V1").length);
         for (MiHomeVoice.Command command : MiHomeVoice.commands("LYNKCO_V1")) {
             String code = "LYNKCO_V1:" + command.name();
             assertEquals(command, MiHomeVoice.match("LYNKCO_V1", code, null, null).command());
@@ -100,8 +100,9 @@ public final class MiHomeVoiceTest {
         }
         EnumSet<CarAction> galaxy = EnumSet.allOf(CarAction.class);
         galaxy.removeIf(action -> action.id.startsWith("lynk_") || action.id.startsWith("li_")
-|| action == CarAction.WINDOW_TOGGLE || action == CarAction.UNLOCK
-                || action == CarAction.CLIMATE_TOGGLE);
+                || action == CarAction.WINDOW_TOGGLE || action == CarAction.UNLOCK
+                || action == CarAction.CLIMATE_TOGGLE
+                || action == CarAction.ENGINE || action == CarAction.SUNROOF);
         assertEquals(galaxy, mapped);
         assertEquals(16, MiHomeVoice.commands("GALAXY_V1").length);
     }

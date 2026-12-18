@@ -49,11 +49,18 @@ final class QuickSettingsTilePolicy {
         }
         BrandAdapter.Target target = control.target();
         if (target == null) return new Presentation(TileState.UNAVAILABLE, label, "未映射", false);
-        if ((action == CarAction.LOCK || action.isWindow() || action.isSwitch())
-                && !action.acceptsDirection(target.direction())) {
-            return new Presentation(TileState.UNAVAILABLE, label, "请先核对操作方向", false);
+        if (action == CarAction.WINDOW_OPEN && target.brand() == BrandConfig.Brand.LYNKCO
+                && "车窗".equals(target.lynkCategory())) {
+            label = "车窗";
         }
         ControlDirection direction = target.direction();
+        if ((action == CarAction.LOCK || action.isWindow() || action.isSwitch())
+                && !action.acceptsDirection(direction)) {
+            if (target.brand() == BrandConfig.Brand.LYNKCO && direction == null) {
+                return new Presentation(TileState.INACTIVE, label, "点击切换" + label, true);
+            }
+            return new Presentation(TileState.UNAVAILABLE, label, "请先核对操作方向", false);
+        }
         if (action == CarAction.LOCK) {
             if (direction == ControlDirection.UNLOCK) {
                 return new Presentation(TileState.ACTIVE, label, "已闭锁 · 点击解锁", true);

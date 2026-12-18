@@ -45,6 +45,8 @@ final class WatchProtocol {
         ACTION_LABELS.put("cool", "快降温");
         ACTION_LABELS.put("purify", "净化");
         ACTION_LABELS.put("defrost", "除霜");
+        ACTION_LABELS.put("engine", "发动机");
+        ACTION_LABELS.put("sunroof", "天窗");
         ACTION_LABELS.put("li_remote", "授权驾驶");
         SWITCH_LABELS.put("li_remote", "授权驾驶");
         ACTION_LABELS.put("li_frunk", "前备厢");
@@ -68,6 +70,8 @@ final class WatchProtocol {
         SWITCH_LABELS.put("cool", "降温");
         SWITCH_LABELS.put("purify", "净化");
         SWITCH_LABELS.put("defrost", "除霜");
+        SWITCH_LABELS.put("engine", "发动机");
+        SWITCH_LABELS.put("sunroof", "天窗");
         SWITCH_LABELS.put("sentry", "哨兵");
     }
 
@@ -357,9 +361,12 @@ final class WatchProtocol {
         if ("lock".equals(action) && "lock".equals(direction)) return "lock-open.png";
         if ("unlock".equals(action)) return "lock.png";
         if ("climate_toggle".equals(action)) return "climate.png";
+        if ("engine".equals(action)) return "lynk-engine.png";
+        if ("sunroof".equals(action)) return "lynk-sunroof.png";
         if (action.startsWith("lynk_")) return switch (lynkLabel) {
             case "车锁", "解锁" -> "lock.png";
             case "上锁" -> "lock-open.png";
+            case "空调", "开空调", "关空调" -> "climate.png";
             case "车窗", "窗全开", "关窗" -> "window_open.png";
             case "窗微开" -> "window_vent.png";
             case "后备箱" -> "trunk.png";
@@ -367,7 +374,10 @@ final class WatchProtocol {
             case "快升温" -> "heat.png";
             case "快降温" -> "cool.png";
             case "发动机" -> "lynk-engine.png";
-            case "天窗" -> "lynk-sunroof.png";
+            case "天窗", "遮阳帘" -> "lynk-sunroof.png";
+            case "净化" -> "purify.png";
+            case "除霜" -> "defrost.png";
+            case "哨兵" -> "sentry.png";
             case "充电口" -> "lynk-charge-port.png";
             default -> "settings.png";
         };

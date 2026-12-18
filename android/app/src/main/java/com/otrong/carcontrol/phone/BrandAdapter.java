@@ -19,18 +19,22 @@ interface BrandAdapter {
         }
 
         boolean isLynkWindow() {
-            if (!lockState.isEmpty()) return "车窗微开".equals(lockState) || "车窗全开".equals(lockState);
+            if (!lockState.isEmpty()) return "车窗".equals(lockState) || "车窗微开".equals(lockState) || "车窗全开".equals(lockState);
             return lynkIcon != null && "车窗".equals(lynkIcon.category);
         }
 
         boolean isLynkLock() {
-            if (!lockState.isEmpty()) return "锁".equals(lockState);
+            if (!lockState.isEmpty()) return "锁".equals(lockState) || "车锁".equals(lockState);
             return lynkIcon != null && "车锁".equals(lynkIcon.category);
         }
 
         boolean isLynkTrunk() {
             if (!lockState.isEmpty()) return "后备箱".equals(lockState);
             return lynkIcon == LynkWidgetIcons.Kind.TRUNK;
+        }
+
+        boolean isLynkClimate() {
+            return "空调".equals(lynkCategory());
         }
 
         boolean isLynkFind() {
@@ -45,12 +49,33 @@ interface BrandAdapter {
             return "天窗".equals(lynkCategory());
         }
 
+        boolean isLynkSunshade() {
+            return "遮阳帘".equals(lynkCategory());
+        }
+
         boolean isLynkHeat() {
             return "快速升温".equals(lynkCategory());
         }
 
         boolean isLynkCool() {
             return "快速降温".equals(lynkCategory());
+        }
+
+        boolean isLynkPurify() {
+            return "净化".equals(lynkCategory());
+        }
+
+        boolean isLynkDefrost() {
+            return "除霜".equals(lynkCategory());
+        }
+
+        boolean isLynkSentry() {
+            String category = lynkCategory();
+            return "哨兵".equals(category) || "哨兵模式".equals(category);
+        }
+
+        boolean isLynkChargePort() {
+            return "充电口".equals(lynkCategory());
         }
 
         String lynkShortLabel() {
@@ -71,14 +96,17 @@ interface BrandAdapter {
         }
 
         static String lynkShortLabel(String category, ControlDirection direction) {
+            if (category == null) return "";
             return switch (category) {
                 case "锁", "车锁" -> direction == ControlDirection.LOCK ? "上锁"
                         : direction == ControlDirection.UNLOCK ? "解锁" : "车锁";
+                case "车窗" -> direction == ControlDirection.CLOSE ? "关窗" : "车窗";
                 case "车窗微开" -> direction == ControlDirection.CLOSE ? "关窗" : "窗微开";
                 case "车窗全开" -> direction == ControlDirection.CLOSE ? "关窗" : "窗全开";
                 case "快速降温" -> "快降温";
                 case "快速升温" -> "快升温";
-                case "车窗", "发动机", "天窗", "后备箱", "寻车", "充电口" -> category;
+                case "哨兵", "哨兵模式" -> "哨兵";
+                case "空调", "发动机", "天窗", "遮阳帘", "后备箱", "寻车", "充电口", "净化", "除霜" -> category;
                 default -> "";
             };
         }

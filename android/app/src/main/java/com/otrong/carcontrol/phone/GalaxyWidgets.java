@@ -634,12 +634,15 @@ class GalaxyWidgets implements BrandAdapter {
             if (version == null) return "";
             layoutForScan(card);
             for (WidgetTree.LynkSlotScan scan : tree.lynkSlots(card.view, version)) {
-                if (!scan.visible() || LynkWidgets.actionForSlot(scan.slot()) != CarAction.LYNK_UNLOCK) continue;
+                if (!scan.visible()) continue;
+                boolean isLockSlot = (scan.evidence().kind() != null && "车锁".equals(scan.evidence().kind().category))
+                        || LynkWidgets.actionForSlot(scan.slot()) == CarAction.LYNK_UNLOCK;
+                if (!isLockSlot) continue;
                 WidgetTree.Button button = scan.button();
                 if (out.length() > 0) out.append('|');
                 out.append(scan.slot()).append(':')
                         .append(button == null ? "" : button.fingerprint() + ":" + button.label()).append(':')
-                        .append(scan.evidence().kind());
+                        .append(scan.evidence().kind()).append(':').append(scan.evidence().lockAppearance());
             }
             return out.toString();
         }
@@ -821,14 +824,22 @@ class GalaxyWidgets implements BrandAdapter {
                 continue;
             }
             String category = mark == null ? "" : mark.category();
-            ControlDirection direction = mark == null ? null : ControlDirection.fromId(mark.direction());
+            ControlDirection markedDirection = mark == null ? null : ControlDirection.fromId(mark.direction());
+            String effectiveCategory = category.isEmpty() ? Target.lynkCategory(button.lynkIcon()) : category;
+            boolean isLock = "锁".equals(effectiveCategory) || "车锁".equals(effectiveCategory);
+            boolean isFind = "寻车".equals(effectiveCategory);
+            ControlDirection direction = isLock
+                    ? LynkWidgets.automaticLockReading(markedDirection, button.label(), button.lynkLockAppearance()).direction()
+                    : isFind ? null
+                    : LynkWidgets.automaticToggleDirection(markedDirection, button.label(), button.lynkToggleAppearance());
             String title = mark != null
                     ? action.label + " · 车主标记：" + category + (direction == null ? " · 请核对方向" : " · " + direction.id)
                     : button.lynkIcon() == null ? action.label : button.lynkIcon().label();
             Target target = target(card, button, title, category, direction, history == null ? 0 : history.generation);
             String label = target.lynkShortLabel();
             if (update) history.label = label;
-            result.put(action, new Control(target, "", LynkWidgets.STATE_UNKNOWN, label));
+            String wireState = isFind || direction != null ? "" : LynkWidgets.STATE_UNKNOWN;
+            result.put(action, new Control(target, "", wireState, label));
         }
         if (update) {
             card.lastMapped = mapped;
@@ -1057,6 +1068,25 @@ class GalaxyWidgets implements BrandAdapter {
         return false;
     }
 
+    private static String lynkVehicleState(Target target, LynkWidgetIcons.Evidence evidence) {
+        if (target != null && target.isLynkFind()) return "stateless";
+        if (target != null && target.direction() != null) {
+            return switch (target.direction()) {
+                case UNLOCK -> "locked";
+                case LOCK -> "unlocked";
+                case OPEN -> "off";
+                case CLOSE -> "on";
+            };
+        }
+        if (evidence != null && evidence.lockAppearance() != LynkWidgetIcons.LockAppearance.UNKNOWN) {
+            return evidence.lockAppearance() == LynkWidgetIcons.LockAppearance.LOCKED ? "locked" : "unlocked";
+        }
+        if (evidence != null && evidence.toggleAppearance() != LynkWidgetIcons.ToggleAppearance.UNKNOWN) {
+            return evidence.toggleAppearance() == LynkWidgetIcons.ToggleAppearance.ON ? "on" : "off";
+        }
+        return "unknown";
+    }
+
     record LynkSample(JSONObject details, Map<CarAction, Control> controls) {}
 
     LynkSample lynkSample(Card card) throws JSONException {
@@ -1099,7 +1129,10 @@ class GalaxyWidgets implements BrandAdapter {
                     .put("classificationSource", evidence.source().name()).put("describedCategory", Target.lynkCategory(evidence.descriptionKind()))
                     .put("iconCategory", Target.lynkCategory(evidence.icon().kind()))
                     .put("category", target != null && !target.lockState().isEmpty() ? target.lockState() : Target.lynkCategory(evidence.kind()))
-                    .put("vehicleState", "unknown").put("nextAction", target == null || target.direction() == null ? "" : target.direction().id)
+                    .put("lockAppearance", evidence.lockAppearance().name())
+                    .put("toggleAppearance", evidence.toggleAppearance().name())
+                    .put("vehicleState", lynkVehicleState(target, evidence))
+                    .put("nextAction", target == null || target.direction() == null ? "" : target.direction().id)
                     .put("marks", marks).put("markInvalidatedRevision", history == null ? -1 : history.markInvalidatedAt));
         }
         return new LynkSample(new JSONObject().put("brand", config.brand.name()).put("cardId", card.id)

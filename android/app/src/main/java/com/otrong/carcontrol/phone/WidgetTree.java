@@ -28,7 +28,8 @@ final class WidgetTree {
     static final String UNLOCKED = "unlocked";
     record Button(View view, String slot, String fingerprint, Rect bounds, String label, String role,
                   WidgetIcons.Match match, LynkWidgetIcons.Kind lynkIcon, View iconView,
-                  LynkWidgetIcons.LockAppearance lynkLockAppearance) {
+                  LynkWidgetIcons.LockAppearance lynkLockAppearance,
+                  LynkWidgetIcons.ToggleAppearance lynkToggleAppearance) {
         Button(View view, String slot, String fingerprint, Rect bounds, String label, String role,
                WidgetIcons.Match match, LynkWidgetIcons.Kind lynkIcon) {
             this(view, slot, fingerprint, bounds, label, role, match, lynkIcon, null);
@@ -36,7 +37,15 @@ final class WidgetTree {
 
         Button(View view, String slot, String fingerprint, Rect bounds, String label, String role,
                WidgetIcons.Match match, LynkWidgetIcons.Kind lynkIcon, View iconView) {
-            this(view, slot, fingerprint, bounds, label, role, match, lynkIcon, iconView, LynkWidgetIcons.LockAppearance.UNKNOWN);
+            this(view, slot, fingerprint, bounds, label, role, match, lynkIcon, iconView,
+                    LynkWidgetIcons.LockAppearance.UNKNOWN, LynkWidgetIcons.ToggleAppearance.UNKNOWN);
+        }
+
+        Button(View view, String slot, String fingerprint, Rect bounds, String label, String role,
+               WidgetIcons.Match match, LynkWidgetIcons.Kind lynkIcon, View iconView,
+               LynkWidgetIcons.LockAppearance lynkLockAppearance) {
+            this(view, slot, fingerprint, bounds, label, role, match, lynkIcon, iconView,
+                    lynkLockAppearance, LynkWidgetIcons.ToggleAppearance.UNKNOWN);
         }
     }
     record OfficialConfirmation(View accept, View cancel, String title) {}
@@ -398,7 +407,7 @@ final class WidgetTree {
                 if (result == LynkScanResult.SCANNED) {
                     String identity = version + "|" + name + "|" + clickNode + "|" + label;
                     button = new Button(click, name, fingerprint(pixels, identity), bounds(root, click), label, "",
-                            null, evidence.kind(), image, evidence.lockAppearance());
+                            null, evidence.kind(), image, evidence.lockAppearance(), evidence.toggleAppearance());
                 }
             } catch (RuntimeException unsupportedDrawable) {
                 if (result == LynkScanResult.SCANNED) result = LynkScanResult.RENDER_FAILED;

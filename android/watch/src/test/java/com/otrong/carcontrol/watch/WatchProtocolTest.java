@@ -287,4 +287,18 @@ public final class WatchProtocolTest {
         assertFalse(WatchProtocol.shouldInterceptBack(false, false, true, 0));
         assertFalse(WatchProtocol.shouldInterceptBack(false, false, false, 1));
     }
+
+    @Test public void mapsLynkClimateAndAllExpandedCategoriesToBuiltInAssets() {
+        assertEquals("climate.png", WatchProtocol.iconAsset("lynk_window", null, "空调"));
+        assertEquals("climate.png", WatchProtocol.iconAsset("lynk_window", "close", "关空调"));
+        assertEquals("lynk-engine.png", WatchProtocol.iconAsset("lynk_unlock", "open", "发动机"));
+        assertEquals("lock.png", WatchProtocol.iconAsset("lynk_kjck", "unlock", "解锁"));
+        assertEquals("lock-open.png", WatchProtocol.iconAsset("lynk_kjck", "lock", "上锁"));
+        assertEquals("lynk-sunroof.png", WatchProtocol.iconAsset("lynk_ccqk", "open", "遮阳帘"));
+        assertEquals("purify.png", WatchProtocol.iconAsset("lynk_ccqk", "open", "净化"));
+        assertEquals("defrost.png", WatchProtocol.iconAsset("lynk_ccqk", "open", "除霜"));
+        assertEquals("sentry.png", WatchProtocol.iconAsset("lynk_ccqk", "open", "哨兵"));
+        assertEquals("lynk-engine.png", WatchProtocol.iconAsset("engine", "open"));
+        assertEquals("lynk-sunroof.png", WatchProtocol.iconAsset("sunroof", "close"));
+    }
 }
