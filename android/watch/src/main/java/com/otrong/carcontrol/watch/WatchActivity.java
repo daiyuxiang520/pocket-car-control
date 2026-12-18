@@ -212,6 +212,7 @@ public final class WatchActivity extends Activity implements BluetoothPhoneClien
     private boolean controlPending;
     private boolean cachedVehicle;
     private boolean controlDirectionsSupported;
+    private boolean lockUnlocked;
 
     private String mode = "";
     private String vehicleName = DEFAULT_VEHICLE_NAME;
@@ -905,6 +906,8 @@ public final class WatchActivity extends Activity implements BluetoothPhoneClien
             vehicleName = nextName.isEmpty() ? DEFAULT_VEHICLE_NAME : nextName;
         }
         JSONObject vehicle = reply.optJSONObject("vehicle");
+        lockUnlocked = !cachedVehicle && WatchProtocol.isVehicleUnlocked(
+                reply.optString("lockState"), vehicle == null ? "" : vehicle.optString("motion"));
         applyVehicle(vehicle, cachedVehicle);
         vehicleReceived = true;
         main.removeCallbacks(startupTimeoutTask);
@@ -957,7 +960,8 @@ public final class WatchActivity extends Activity implements BluetoothPhoneClien
                 return;
             }
             confirmIconAsset = WatchProtocol.iconAsset(request.action(), directions.get(request.action()),
-                    WatchProtocol.lynkControlLabel(lynkControlLabels, controlStates, request.action()));
+                    WatchProtocol.lynkControlLabel(lynkControlLabels, controlStates, request.action()),
+                    mapped.contains("unlock"));
             confirmTitle = message;
             main.removeCallbacks(confirmTimeoutTask);
             main.postDelayed(confirmTimeoutTask, CONFIRM_TIMEOUT_MS);
@@ -1115,6 +1119,7 @@ public final class WatchActivity extends Activity implements BluetoothPhoneClien
         phoneConfirmation = false;
         controlPending = false;
         cachedVehicle = false;
+        lockUnlocked = false;
         blockedControls = new JSONObject();
         controlStates = null;
         statusOnly = true;
@@ -1515,6 +1520,7 @@ public final class WatchActivity extends Activity implements BluetoothPhoneClien
         failedCarImageHash = "";
         mapped = new ArrayList<>();
         available = new ArrayList<>();
+        lockUnlocked = false;
         controlDirections = new LinkedHashMap<>();
         lynkControlLabels = null;
         controlStates = null;
@@ -1547,6 +1553,8 @@ public final class WatchActivity extends Activity implements BluetoothPhoneClien
             storedSnapshot = raw;
             String savedName = snapshot.optString("vehicleName").trim();
             if (!savedName.isEmpty()) vehicleName = savedName;
+            lockUnlocked = WatchProtocol.isVehicleUnlocked(
+                    snapshot.optString("lockState"), snapshot.optString("motion"));
             applyVehicle(snapshot, true);
             modeLabel = "离线缓存";
             mapped = WatchProtocol.knownActions(snapshot.optJSONArray("mapped"));
@@ -1813,7 +1821,8 @@ public final class WatchActivity extends Activity implements BluetoothPhoneClien
                               boolean single, boolean compactSingleScreen) {
         boolean isAvailable = available.contains(action);
         String direction = controlDirections.get(action);
-        boolean isActive = WatchProtocol.isActionActive(action, direction, isAvailable);
+        boolean dedicatedUnlock = mapped.contains("unlock");
+        boolean isActive = WatchProtocol.isActionActive(action, direction, isAvailable, dedicatedUnlock, lockUnlocked);
         boolean lynk = action.startsWith("lynk_");
         String label = lynk ? WatchProtocol.lynkControlLabel(lynkControlLabels, controlStates, action)
                 : WatchProtocol.controlLabel(action, direction);
@@ -1849,7 +1858,7 @@ public final class WatchActivity extends Activity implements BluetoothPhoneClien
             icon.setImageBitmap(syncedIcon);
         } else {
             icon.setTag(Boolean.FALSE);
-            icon.setImageBitmap(assetBitmap(WatchProtocol.iconAsset(action, direction, label)));
+            icon.setImageBitmap(assetBitmap(WatchProtocol.iconAsset(action, direction, label, dedicatedUnlock)));
             tintIcon(icon);
         }
         icon.setAlpha(isAvailable ? 1f : 0.62f);

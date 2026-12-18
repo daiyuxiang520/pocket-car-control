@@ -5,10 +5,10 @@ const LYNK_ICONS = {
   '发动机': 'lynk-engine', '天窗': 'lynk-sunroof', '充电口': 'lynk-charge-port'
 }
 
-export function actionIcon(action, direction, lynkLabel) {
+export function actionIcon(action, direction, lynkLabel, dedicatedUnlock = false) {
   if (action === 'window_toggle') return '/common/images/window_open.png'
-  if (action === 'lock' && direction === 'lock') return '/common/images/lock-open.png'
-  if (action === 'unlock') return '/common/images/lock.png'
+  if (action === 'lock') return dedicatedUnlock || direction !== 'lock' ? '/common/images/lock.png' : '/common/images/lock-open.png'
+  if (action === 'unlock') return '/common/images/lock-open.png'
   if (action === 'climate_toggle') return '/common/images/climate.png'
   if (action.indexOf('lynk_') === 0) {
     const glyph = Object.prototype.hasOwnProperty.call(LYNK_ICONS, lynkLabel) ? LYNK_ICONS[lynkLabel] : 'settings'

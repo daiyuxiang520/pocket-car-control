@@ -208,8 +208,20 @@ final class WatchProtocol {
                 .put("index", index);
     }
 
+    private static final Pattern UNLOCKED_MOTION = Pattern.compile("车锁未关|未上锁|未锁车|未闭锁|车门未锁");
+
+    static boolean isVehicleUnlocked(String lockState, String motion) {
+        return "unlocked".equals(lockState) || (motion != null && UNLOCKED_MOTION.matcher(motion).find());
+    }
+
     static boolean isActionActive(String action, String direction, boolean available) {
-        return available && ("close".equals(direction) || ("lock".equals(action) && "lock".equals(direction)));
+        return isActionActive(action, direction, available, false, false);
+    }
+
+    static boolean isActionActive(String action, String direction, boolean available,
+                                  boolean dedicatedUnlock, boolean vehicleUnlocked) {
+        return available && ("close".equals(direction)
+                || ("lock".equals(action) && "lock".equals(direction) && (!dedicatedUnlock || vehicleUnlocked)));
     }
 
     static String compatibilityMessage(JSONObject reply, String watchVersion) {
@@ -349,13 +361,17 @@ final class WatchProtocol {
     }
 
     static String iconAsset(String action, String direction) {
-        return iconAsset(action, direction, "");
+        return iconAsset(action, direction, "", false);
     }
 
     static String iconAsset(String action, String direction, String lynkLabel) {
+        return iconAsset(action, direction, lynkLabel, false);
+    }
+
+    static String iconAsset(String action, String direction, String lynkLabel, boolean dedicatedUnlock) {
         if ("window_toggle".equals(action)) return "window_open.png";
-        if ("lock".equals(action) && "lock".equals(direction)) return "lock-open.png";
-        if ("unlock".equals(action)) return "lock.png";
+        if ("lock".equals(action)) return dedicatedUnlock || !"lock".equals(direction) ? "lock.png" : "lock-open.png";
+        if ("unlock".equals(action)) return "lock-open.png";
         if ("climate_toggle".equals(action)) return "climate.png";
         if (action.startsWith("lynk_")) return switch (lynkLabel) {
             case "车锁", "解锁" -> "lock.png";
