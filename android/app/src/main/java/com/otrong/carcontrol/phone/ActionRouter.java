@@ -392,15 +392,22 @@ final class ActionRouter {
     }
 
     static boolean matchesLynkToggle(BrandAdapter.Target target, LynkConfirmation toggle) {
+        if (target == null || toggle == null) return false;
         return switch (toggle) {
             case WINDOW_TOGGLE -> target.isLynkWindow();
             case LOCK_TOGGLE -> target.isLynkLock();
             case TRUNK_TOGGLE -> target.isLynkTrunk();
+            case CLIMATE, CLIMATE_OPEN, CLIMATE_CLOSE -> target.isLynkClimate();
             case FIND -> target.isLynkFind();
-            case ENGINE -> target.isLynkEngine();
+            case ENGINE, ENGINE_OPEN, ENGINE_CLOSE -> target.isLynkEngine();
             case SUNROOF -> target.isLynkSunroof();
+            case SUNSHADE -> target.isLynkSunshade();
             case HEAT -> target.isLynkHeat();
             case COOL -> target.isLynkCool();
+            case PURIFY -> target.isLynkPurify();
+            case DEFROST -> target.isLynkDefrost();
+            case SENTRY -> target.isLynkSentry();
+            case CHARGE_PORT -> target.isLynkChargePort();
             default -> false;
         };
     }
@@ -704,7 +711,8 @@ final class ActionRouter {
         }
         String blocked = liveControlNotice(controlPause(), false);
         if (!blocked.isEmpty()) return new DispatchResult("blocked", blocked);
-        BrandAdapter.Control control = app.activeBrand().resolve().get(action);
+        QuickTiles.ResolvedTile resolved = QuickTiles.resolveTile(app.brand, app.activeBrand().resolve(), action);
+        BrandAdapter.Control control = resolved == null ? null : resolved.control();
         if (control == null) {
             return new DispatchResult("blocked", action.label + " 未在官方小组件映射");
         }
@@ -715,9 +723,10 @@ final class ActionRouter {
         if (request == null || !request.consume(action, control, now)) {
             return new DispatchResult("blocked", "操作已过期或卡片已变化，请重新点击");
         }
+        CarAction dispatchAction = resolved.dispatchAction() == null ? action : resolved.dispatchAction();
         nextTileAt = now + 2000L;
         BrandAdapter.Target target = control.target();
-        return dispatchControl(new AuthorizedTarget(LegacyEntry.QUICK_TILE, null, action,
+        return dispatchControl(new AuthorizedTarget(LegacyEntry.QUICK_TILE, null, dispatchAction,
                 target, lynkConfirmation(target), null));
     }
 
@@ -1078,7 +1087,7 @@ if (app.brand.externalControl())
         boolean exclusive = authorized.entry() == LegacyEntry.QUICK_ISLAND
                 || authorized.entry() == LegacyEntry.PHONE_KEY || authorized.entry() == LegacyEntry.PROXIMITY
                 || authorized.entry() == LegacyEntry.LYNK_PROXIMITY
-                || (authorized.entry() == LegacyEntry.QUICK_TILE && (action == CarAction.LOCK || action == CarAction.LYNK_UNLOCK))
+                || (authorized.entry() == LegacyEntry.QUICK_TILE && (action == CarAction.LOCK || action == CarAction.LYNK_UNLOCK || target.isLynkLock()))
                 || lynkRequiresExclusive(target, authorized.expected());
         String function = ControlDispatches.function(action, target, "");
         ControlPause pause = controlPause(function, exclusive);
@@ -1122,7 +1131,7 @@ if (app.brand.externalControl())
             return new DispatchResult("unknown", "转交结果未知，请到" + app.brand.appName + " App 查看");
         }
         if (authorized.entry() != LegacyEntry.PROXIMITY && authorized.entry() != LegacyEntry.LYNK_PROXIMITY
-                && (action == CarAction.LOCK || action == CarAction.LYNK_UNLOCK)) {
+                && (action == CarAction.LOCK || action == CarAction.LYNK_UNLOCK || target.isLynkLock())) {
             ControlDirection resolved = target.direction() != null ? target.direction()
                     : (action == CarAction.LYNK_UNLOCK ? ControlDirection.UNLOCK : null);
             if (resolved == ControlDirection.LOCK || resolved == ControlDirection.UNLOCK) {
@@ -1171,13 +1180,36 @@ if (app.brand.externalControl())
 
     private LynkConfirmation lynkConfirmation(BrandAdapter.Target target) {
         if (app.brand != BrandConfig.LYNKCO || !app.widgets.hasValidReading(target.cardId())) return null;
+        return lynkConfirmationForTarget(target);
+    }
+
+    static LynkConfirmation lynkConfirmationForTarget(BrandAdapter.Target target) {
+        if (target == null) return null;
         LynkConfirmation marked = LynkConfirmation.forMark(target.lockState(), target.direction());
-        if (marked == null) {
-            if (target.isLynkWindow()) return LynkConfirmation.WINDOW_TOGGLE;
-            if (target.isLynkLock()) return LynkConfirmation.LOCK_TOGGLE;
-            if (target.isLynkTrunk()) return LynkConfirmation.TRUNK_TOGGLE;
+        if (marked != null) return marked;
+        if (target.isLynkLock()) {
+            LynkConfirmation directional = LynkConfirmation.forLockDirection(target.direction());
+            return directional != null ? directional : LynkConfirmation.LOCK_TOGGLE;
         }
-        return marked;
+        if (target.isLynkWindow()) {
+            if (target.direction() == ControlDirection.CLOSE) return LynkConfirmation.CLOSE;
+            if (target.direction() == ControlDirection.OPEN) {
+                return "车窗微开".equals(target.lynkCategory()) ? LynkConfirmation.VENT : LynkConfirmation.OPEN;
+            }
+            return LynkConfirmation.WINDOW_TOGGLE;
+        }
+        if (target.isLynkTrunk()) return LynkConfirmation.TRUNK_TOGGLE;
+        if (target.isLynkClimate()) return LynkConfirmation.forClimateDirection(target.direction());
+        if (target.isLynkEngine()) return LynkConfirmation.forEngineDirection(target.direction());
+        if (target.isLynkSunroof()) return LynkConfirmation.SUNROOF;
+        if (target.isLynkSunshade()) return LynkConfirmation.SUNSHADE;
+        if (target.isLynkHeat()) return LynkConfirmation.HEAT;
+        if (target.isLynkCool()) return LynkConfirmation.COOL;
+        if (target.isLynkPurify()) return LynkConfirmation.PURIFY;
+        if (target.isLynkDefrost()) return LynkConfirmation.DEFROST;
+        if (target.isLynkSentry()) return LynkConfirmation.SENTRY;
+        if (target.isLynkChargePort()) return LynkConfirmation.CHARGE_PORT;
+        return null;
     }
 
     private boolean replyIfControlPending(WearTransport.Session session, BandMessage request, BrandAdapter.Control control) {

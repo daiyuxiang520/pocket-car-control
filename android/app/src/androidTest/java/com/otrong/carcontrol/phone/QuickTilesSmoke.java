@@ -24,7 +24,7 @@ final class QuickTilesSmoke {
                 var check = new FutureTask<Integer>(() -> {
                     if (app.isArmed() || app.widgets == null) throw new AssertionError("unarmed fixture required");
                     int count = 0;
-                    for (var entry : app.widgets.resolve().entrySet()) {
+                    for (var entry : QuickTiles.resolveControls(app.brand, app.widgets.resolve()).entrySet()) {
                         var target = entry.getValue().target();
                         if (target == null) continue;
                         var icon = QuickTiles.displayIcon(app, entry.getKey(), entry.getValue());
@@ -62,7 +62,7 @@ final class QuickTilesSmoke {
                 check(app, true);
                 toggle.performClick();
                 check(app, false);
-                return "PASS home switch, 11 services, vector resources, unarmed and disabled gates";
+                return "PASS home switch, 13 services, vector resources, unarmed and disabled gates";
             } finally {
                 app.setQuickTilesEnabled(false);
                 activity.finish();
@@ -88,7 +88,8 @@ final class QuickTilesSmoke {
         var pm = app.getPackageManager();
         var services = pm.queryIntentServices(new Intent(TileService.ACTION_QS_TILE)
                 .setPackage(app.getPackageName()), 0);
-        if (app.quickTilesEnabled() != enabled || services.size() != (enabled ? 11 : 0)) {
+        int expectedCount = QuickTiles.supportedActions().size();
+        if (app.quickTilesEnabled() != enabled || services.size() != (enabled ? expectedCount : 0)) {
             throw new AssertionError("unexpected visible tiles " + services.size());
         }
         var icons = new HashSet<Integer>();

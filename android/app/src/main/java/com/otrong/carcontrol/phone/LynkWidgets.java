@@ -6,7 +6,7 @@ import android.os.Handler;
 import android.view.View;
 import java.util.function.IntConsumer;
 
-/** Configurable slot identities shared by 4.2.9 through 4.3.1. */
+/** Configurable slot identities shared by 4.2.9 through 4.3.3+. */
 final class LynkWidgets extends GalaxyWidgets {
 
     record LockReading(ControlDirection direction, Boolean locked) {
@@ -116,7 +116,7 @@ final class LynkWidgets extends GalaxyWidgets {
     }
 
     static LockReading automaticLockReading(ControlDirection marked, String label, LynkWidgetIcons.LockAppearance appearance) {
-        ControlDirection explicit = switch (label) {
+        ControlDirection explicit = switch (label == null ? "" : label) {
             case "锁车", "上锁", "闭锁", "锁定车辆", "上锁车辆", "上锁车门" -> ControlDirection.LOCK;
             case "解锁", "解锁车辆", "解锁车门" -> ControlDirection.UNLOCK;
             default -> null;
@@ -124,7 +124,7 @@ final class LynkWidgets extends GalaxyWidgets {
         if (explicit != null && marked != null && explicit != marked) return LockReading.UNKNOWN;
         ControlDirection direction = explicit != null ? explicit : marked;
         Boolean describedLock = explicitLocked(label);
-        Boolean depictedLock = switch (appearance) {
+        Boolean depictedLock = appearance == null ? null : switch (appearance) {
             case LOCKED -> true;
             case UNLOCKED -> false;
             case UNKNOWN -> null;
@@ -137,7 +137,52 @@ final class LynkWidgets extends GalaxyWidgets {
         return new LockReading(direction, locked);
     }
 
+    static ControlDirection automaticToggleDirection(ControlDirection marked, String label,
+                                                     LynkWidgetIcons.ToggleAppearance appearance) {
+        ControlDirection explicit = explicitToggleDirection(label);
+        if (explicit != null && marked != null && explicit != marked) return null;
+        ControlDirection direction = explicit != null ? explicit : marked;
+        ControlDirection depicted = appearance == null ? null : switch (appearance) {
+            case OFF -> ControlDirection.OPEN;
+            case ON -> ControlDirection.CLOSE;
+            case UNKNOWN -> null;
+        };
+        if (depicted != null && direction != null && depicted != direction) return null;
+        ControlDirection resolved = direction != null ? direction : depicted;
+        return resolved == ControlDirection.OPEN || resolved == ControlDirection.CLOSE ? resolved : null;
+    }
+
+    static ControlDirection explicitToggleDirection(String label) {
+        if (label == null) return null;
+        return switch (label) {
+            case "开启空调", "打开空调", "空调已关闭",
+                    "开窗", "打开车窗", "开启车窗", "车窗已关闭", "微开车窗", "全开车窗", "打开透气", "开启透气",
+                    "打开后备箱", "开启后备箱", "解锁后备箱", "打开尾门", "开启尾门", "解锁尾门",
+                    "启动发动机", "开启发动机", "启动引擎", "开启引擎",
+                    "打开天窗", "开启天窗", "打开遮阳帘", "开启遮阳帘",
+                    "打开极速升温", "开启极速升温", "打开快速升温", "开启快速升温",
+                    "打开极速降温", "开启极速降温", "打开快速降温", "开启快速降温",
+                    "开启净化", "开启空气净化", "打开座舱通风", "开启座舱通风",
+                    "开启除霜", "打开除霜",
+                    "开启哨兵模式", "打开哨兵模式", "开启停车守卫", "打开停车守卫",
+                    "打开充电口", "开启充电口", "打开充电口盖", "开启充电口盖" -> ControlDirection.OPEN;
+            case "关闭空调", "空调已开启",
+                    "关窗", "关闭车窗", "车窗已打开", "关闭透气",
+                    "关闭后备箱", "关闭尾门",
+                    "关闭发动机", "关闭引擎",
+                    "关闭天窗", "关闭遮阳帘",
+                    "关闭极速升温", "关闭快速升温",
+                    "关闭极速降温", "关闭快速降温",
+                    "关闭净化", "关闭空气净化", "关闭座舱通风",
+                    "关闭除霜",
+                    "关闭哨兵模式", "关闭停车守卫",
+                    "关闭充电口", "关闭充电口盖" -> ControlDirection.CLOSE;
+            default -> null;
+        };
+    }
+
     static Boolean explicitLocked(String label) {
+        if (label == null) return null;
         return switch (label) {
             case "车门已上锁", "车辆已上锁", "车门已锁", "车辆已锁", "车门已闭锁", "车辆已闭锁" -> true;
             case "车门已解锁", "车辆已解锁", "车门未锁", "车辆未锁" -> false;

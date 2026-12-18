@@ -2687,3 +2687,39 @@ test('Redmi square home isolates fallback errors and restores the synced photo w
   link.page.onDestroy()
   assert.equal(car(open()).src, 'internal://files/car_redmi888.png')
 })
+
+test('Lynk three-slot engine, climate, and lock layout maps built-in icons without unverified fallback', () => {
+  const link = start({
+    native: {
+      '@app-module/system.device': {
+        getInfo({ success }) { success({ screenWidth: 466, screenHeight: 466, screenShape: 'circle' }) }
+      }
+    }
+  })
+  link.hello({ brand: 'LYNKCO' })
+  link.reply({
+    brand: 'LYNKCO',
+    mapped: ['lynk_unlock', 'lynk_window', 'lynk_kjck'],
+    available: ['lynk_unlock', 'lynk_window', 'lynk_kjck'],
+    controlLabels: { lynk_unlock: '发动机', lynk_window: '空调', lynk_kjck: '解锁' }
+  })
+  const row = link.page.displayRows[0]
+  assert.equal(row.first.displayLabel, '发动机')
+  assert.equal(row.first.icon, '/common/images/lynk-engine.png')
+  assert.equal(row.second.displayLabel, '空调')
+  assert.equal(row.second.icon, '/common/images/climate.png')
+  assert.equal(row.third.displayLabel, '解锁')
+  assert.equal(row.third.icon, '/common/images/lock.png')
+
+  link.page.syncStatus()
+  link.reply({
+    brand: 'LYNKCO',
+    mapped: ['lynk_unlock', 'lynk_window', 'lynk_kjck', 'lynk_ccqk'],
+    available: ['lynk_unlock', 'lynk_window', 'lynk_kjck', 'lynk_ccqk'],
+    controlLabels: { lynk_unlock: '遮阳帘', lynk_window: '净化', lynk_kjck: '除霜', lynk_ccqk: '哨兵' }
+  })
+  assert.equal(link.page.displayRows[0].first.icon, '/common/images/lynk-sunroof.png')
+  assert.equal(link.page.displayRows[0].second.icon, '/common/images/purify.png')
+  assert.equal(link.page.displayRows[1].first.icon, '/common/images/defrost.png')
+  assert.equal(link.page.displayRows[1].second.icon, '/common/images/sentry.png')
+})

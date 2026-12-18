@@ -102,7 +102,7 @@ final class MiHomeVoice implements VoiceAdapter {
         };
         if ("LYNKCO_V1".equals(namespace)) return switch (command) {
             case TEST, LOCK_TOGGLE, WINDOW_TOGGLE, TRUNK_TOGGLE,
-                    FIND, ENGINE, SUNROOF, HEAT, COOL -> true;
+                    CLIMATE, FIND, ENGINE, SUNROOF, HEAT, COOL, PURIFY, DEFROST, SENTRY -> true;
             default -> false;
         };
         return BrandConfig.GALAXY_NAMESPACE.equals(BrandConfig.canonicalVoiceNamespace(namespace))
@@ -187,11 +187,15 @@ final class MiHomeVoice implements VoiceAdapter {
             case WINDOW_TOGGLE -> LynkConfirmation.WINDOW_TOGGLE;
             case LOCK_TOGGLE -> LynkConfirmation.LOCK_TOGGLE;
             case TRUNK_TOGGLE -> LynkConfirmation.TRUNK_TOGGLE;
+            case CLIMATE -> LynkConfirmation.CLIMATE;
             case FIND -> LynkConfirmation.FIND;
             case ENGINE -> LynkConfirmation.ENGINE;
             case SUNROOF -> LynkConfirmation.SUNROOF;
             case HEAT -> LynkConfirmation.HEAT;
             case COOL -> LynkConfirmation.COOL;
+            case PURIFY -> LynkConfirmation.PURIFY;
+            case DEFROST -> LynkConfirmation.DEFROST;
+            case SENTRY -> LynkConfirmation.SENTRY;
             default -> null;
         };
     }

@@ -1589,7 +1589,7 @@ final class BrandCenterUi {
 
     private static String builtInCapabilitySummary(BrandConfig brand) {
         return brand == BrandConfig.GALAXY || brand == BrandConfig.LYNKCO
-                ? "车况 · 车控 · 蓝牙钥匙"
+                ? "车况 · 车控 · 蓝牙钥匙 · 快捷磁贴"
                 : "车况 · 车控 · 快捷磁贴";
     }
 

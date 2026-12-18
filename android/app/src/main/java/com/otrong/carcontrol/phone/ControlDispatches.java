@@ -60,7 +60,12 @@ final class ControlDispatches<T> {
         return switch (category) {
             case "锁", "车锁", "上锁", "解锁" -> CarAction.LOCK.id;
             case "车窗", "车窗微开", "车窗全开", "窗微开", "窗全开", "关窗" -> CarAction.WINDOW_OPEN.id;
-            case "快速升温", "快速降温", "快升温", "快降温" -> CarAction.CLIMATE.id;
+            case "空调", "快速升温", "快速降温", "快升温", "快降温" -> CarAction.CLIMATE.id;
+            case "发动机" -> CarAction.ENGINE.id;
+            case "天窗", "遮阳帘" -> CarAction.SUNROOF.id;
+            case "净化" -> CarAction.PURIFY.id;
+            case "除霜" -> CarAction.DEFROST.id;
+            case "哨兵", "哨兵模式" -> CarAction.SENTRY.id;
             case "寻车" -> CarAction.FIND.id;
             case "后备箱" -> CarAction.TRUNK.id;
             case "" -> action.id;

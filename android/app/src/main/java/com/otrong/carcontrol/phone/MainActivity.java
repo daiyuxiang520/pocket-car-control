@@ -207,6 +207,7 @@ public final class MainActivity extends Activity {
     private AlertDialog officialDialog;
     private AlertDialog voiceConfirmationDialog;
     private Button confirmationSettings;
+    private Button lynkManualMark;
     private Button voiceConfirmation;
     private ThemeClock themeClock;
     private final ThemeStyles themeStyles = new ThemeStyles();
@@ -601,6 +602,9 @@ public final class MainActivity extends Activity {
         add(controlPanel, liveControl, 12);
         confirmationSettings = button("二次确认", this::showControlConfirmationSettings);
         add(controlPanel, confirmationSettings, 8);
+        lynkManualMark = button("手动标记待验证按钮", this::showLynkManualMarkDialog);
+        lynkManualMark.setVisibility(View.GONE);
+        add(controlPanel, lynkManualMark, 8);
         voiceConfirmation = button("确认米家语音操作", () -> showVoiceConfirmation(null));
         voiceConfirmation.setActivated(true);
         add(controlPanel, voiceConfirmation, 8);
@@ -1771,15 +1775,21 @@ public final class MainActivity extends Activity {
     private void updateBandControls(Map<CarAction, BrandAdapter.Control> controls) {
         boolean armed = app.isArmed();
         boolean hasReady = controls.values().stream().anyMatch(BrandAdapter.Control::ready);
+        long lynkVerified = app.brand == BrandConfig.LYNKCO
+                ? controls.values().stream().filter(control -> control.target() != null).count() : 0;
         mappingStatus.setText(app.brand == BrandConfig.LYNKCO
-                ? "已同步 " + controls.size() + " 个功能"
+                ? (lynkVerified < controls.size()
+                        ? "已同步 " + lynkVerified + "/" + controls.size() + " 个功能"
+                        : "已同步 " + controls.size() + " 个功能")
                 : "功能已同步 · " + controls.size() + "/" + app.brand.slots.size());
         List<String> recognized = new ArrayList<>();
         if (app.brand == BrandConfig.LYNKCO) {
             for (BrandAdapter.Control control : controls.values()) {
                 if (control.target() == null) continue;
                 LynkWidgetIcons.Kind icon = control.target().lynkIcon();
-                if (icon != null && !recognized.contains(icon.label())) recognized.add(icon.label());
+                String item = icon != null ? icon.label()
+                        : (!control.target().lockState().isEmpty() ? control.target().lockState() + "（已标记）" : "");
+                if (!item.isEmpty() && !recognized.contains(item)) recognized.add(item);
             }
         }
         if (app.brand.recognizedIconsOnly()) {
@@ -1817,6 +1827,8 @@ public final class MainActivity extends Activity {
         liveControl.setActivated(!armed);
         liveControl.setEnabled(armed || hasReady);
         confirmationSettings.setEnabled(controls.values().stream().anyMatch(control -> control.target() != null));
+        boolean showLynkMark = app.brand == BrandConfig.LYNKCO && hasMarkableLynkSlot();
+        lynkManualMark.setVisibility(showLynkMark ? View.VISIBLE : View.GONE);
         voiceConfirmation.setVisibility(app.actions.confirmations.pendingMiHome() != null ? View.VISIBLE : View.GONE);
         phoneConfirmation.setVisibility(app.actions.phoneConfirmationCard() != null ? View.VISIBLE : View.GONE);
         boolean hasVoicePending = app.actions.confirmations.pendingMiHome() != null;
@@ -2546,7 +2558,8 @@ public final class MainActivity extends Activity {
             return;
         }
 
-        Map<CarAction, BrandAdapter.Control> resolved = app.widgets == null ? Map.of() : app.widgets.resolve();
+        Map<CarAction, BrandAdapter.Control> resolved = app.widgets == null
+                ? Map.of() : QuickTiles.resolveControls(app.brand, app.widgets.resolve());
         List<CarAction> actions = new ArrayList<>();
         for (CarAction action : QuickTiles.supportedActions()) {
             BrandAdapter.Control mapped = resolved.get(action);
@@ -2568,7 +2581,8 @@ public final class MainActivity extends Activity {
             icon.setImageIcon(QuickTiles.displayIcon(app, action, control));
             themeStyles.bind(icon, (view, palette) -> ((ImageView) view).setColorFilter(foreground(MINT, palette)));
             item.addView(icon, new LinearLayout.LayoutParams(dp(26), dp(26)));
-            String label = action.label + (control.ready() ? "" : " · " + control.blockedReason());
+            String displayName = QuickTiles.pickerLabel(app.brand, action, control);
+            String label = displayName + (control.ready() ? "" : " · " + control.blockedReason());
             TextView title = text(label, 15, INK, false);
             title.setPaddingRelative(dp(14), 0, 0, 0);
             item.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
@@ -2589,26 +2603,28 @@ public final class MainActivity extends Activity {
     private void requestAddQuickTile(CarAction action) {
         ComponentName component = QuickTiles.componentFor(this, action);
         if (component == null || !app.quickTilesEnabled()) return;
-        var current = app.widgets == null ? null : app.widgets.resolve().get(action);
+        var current = app.widgets == null ? null
+                : QuickTiles.resolveControl(app.brand, app.widgets.resolve(), action);
         if (current == null || current.target() == null) {
             Toast.makeText(this, "卡片映射已变化，请重新选择功能", Toast.LENGTH_SHORT).show();
             return;
         }
+        String tileLabel = QuickTiles.pickerLabel(app.brand, action, current);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             StatusBarManager statusBar = getSystemService(StatusBarManager.class);
             if (statusBar != null) try {
                 statusBar.requestAddTileService(
                         component,
-                        action.label,
+                        tileLabel,
                         QuickTiles.displayIcon(app, action, current),
                         getMainExecutor(),
                         resultCode -> {
                             String message = switch (resultCode) {
                                 case StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED ->
-                                        "已将「" + action.label + "」添加到控制中心";
+                                        "已将「" + tileLabel + "」添加到控制中心";
                                 case StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED ->
-                                        "控制中心已存在「" + action.label + "」";
-                                default -> "请下拉控制中心点「编辑」添加「" + action.label + "」";
+                                        "控制中心已存在「" + tileLabel + "」";
+                                default -> "请下拉控制中心点「编辑」添加「" + tileLabel + "」";
                             };
                             Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
                         });
@@ -2955,6 +2971,86 @@ public final class MainActivity extends Activity {
         if (card == null) return;
         if (card.view.getParent() instanceof ViewGroup parent) parent.removeView(card.view);
         widgetContainer.addView(card.view, new FrameLayout.LayoutParams(-1, -1));
+    }
+
+    private boolean hasMarkableLynkSlot() {
+        if (app.widgets == null || app.brand != BrandConfig.LYNKCO) return false;
+        GalaxyWidgets.Card card = app.widgets.primary();
+        if (card == null) return false;
+        for (WidgetTree.Button button : app.widgets.buttons(card)) {
+            if (!button.role().isEmpty()) continue;
+            GalaxyWidgets.Binding binding = card.binding(button);
+            if (button.lynkIcon() == null || (binding != null && binding.mark() != null)) return true;
+        }
+        return false;
+    }
+
+    private void showLynkManualMarkDialog() {
+        if (app.widgets == null || app.brand != BrandConfig.LYNKCO) return;
+        GalaxyWidgets.Card card = app.widgets.primary();
+        if (card == null) return;
+        List<WidgetTree.Button> candidates = new ArrayList<>();
+        List<String> slotTitles = new ArrayList<>();
+        List<WidgetTree.Button> allControlButtons = new ArrayList<>();
+        for (WidgetTree.Button button : app.widgets.buttons(card)) {
+            if (button.role().isEmpty()) allControlButtons.add(button);
+        }
+        for (int i = 0; i < allControlButtons.size(); i++) {
+            WidgetTree.Button button = allControlButtons.get(i);
+            GalaxyWidgets.Binding binding = card.binding(button);
+            if (button.lynkIcon() != null && (binding == null || binding.mark() == null)) continue;
+            candidates.add(button);
+            String current = binding != null && binding.mark() != null
+                    ? "已标记：" + binding.mark().category() : "待验证";
+            slotTitles.add("按钮 " + (i + 1) + "（" + current + "）");
+        }
+        if (candidates.isEmpty()) {
+            toast("当前领克卡片按钮均已自动识别");
+            return;
+        }
+        dialogs.builder().setTitle("选择要标记的领克按钮")
+                .setItems(slotTitles.toArray(new String[0]), (d, index) -> {
+                    WidgetTree.Button targetButton = candidates.get(index);
+                    List<String> options = new ArrayList<>(LynkMark.CATEGORIES);
+                    GalaxyWidgets.Binding existing = card.binding(targetButton);
+                    boolean hasExisting = existing != null && existing.mark() != null;
+                    if (hasExisting) options.add("清除手动标记");
+                    dialogs.builder().setTitle(slotTitles.get(index))
+                            .setItems(options.toArray(new String[0]), (d2, catIdx) -> {
+                                if (hasExisting && catIdx == options.size() - 1) {
+                                    if (app.widgets.bindButton(card, targetButton, "", "")) {
+                                        toast("已清除手动标记");
+                                        updateScreen();
+                                    }
+                                    return;
+                                }
+                                String category = options.get(catIdx);
+                                CarAction slotAction = LynkWidgets.actionForSlot(targetButton.slot());
+                                if (slotAction == null) return;
+                                if ("锁".equals(category)) {
+                                    String[] dirs = {"解锁（当前车辆已锁）", "上锁（当前车辆未锁）", "仅切换车锁（不指定方向）"};
+                                    String[] codes = {"unlock", "lock", ""};
+                                    dialogs.builder().setTitle("当前按钮点击后的方向")
+                                            .setItems(dirs, (d3, dirIdx) -> applyLynkManualMark(
+                                                    card, targetButton, slotAction, category, codes[dirIdx]))
+                                            .show();
+                                } else {
+                                    applyLynkManualMark(card, targetButton, slotAction, category, "");
+                                }
+                            }).show();
+                })
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    private void applyLynkManualMark(GalaxyWidgets.Card card, WidgetTree.Button button,
+                                     CarAction slotAction, String category, String direction) {
+        if (app.widgets.bindButton(card, button, slotAction.id, category + ":" + direction)) {
+            toast("已标记为「" + ("锁".equals(category) ? "车锁" : category) + "」");
+            updateScreen();
+        } else {
+            toast("卡片状态已变化，请重新标记");
+        }
     }
 
     private void showLynkSample() {

@@ -116,6 +116,16 @@ public final class MiHomeCommandListTest {
         assertEquals(List.of("寻车"), state.functions());
         assertEquals("已配置 · 有多个同类按钮", status(state, "LYNKCO_V1:FIND"));
         assertEquals("未配置", status(state, "LYNKCO_V1:LOCK_TOGGLE"));
+
+        String third = brand.slots.get(2);
+        var withClimate = MiHomeCommandList.read(brand, CARD, true, Set.of(first, second, third), Map.of(
+                CarAction.LYNK_UNLOCK, control(brand, CARD, first, ControlDirection.OPEN, LynkWidgetIcons.Kind.ENGINE),
+                CarAction.LYNK_WINDOW, control(brand, CARD, second, ControlDirection.OPEN, LynkWidgetIcons.Kind.CLIMATE),
+                CarAction.LYNK_KJCK, control(brand, CARD, third, ControlDirection.UNLOCK, LynkWidgetIcons.Kind.CLOSED_LOCK)));
+        assertEquals(Set.of("发动机", "空调", "车锁"), Set.copyOf(withClimate.functions()));
+        assertEquals("已配置", status(withClimate, "LYNKCO_V1:ENGINE"));
+        assertEquals("已配置", status(withClimate, "LYNKCO_V1:CLIMATE"));
+        assertEquals("已配置", status(withClimate, "LYNKCO_V1:LOCK_TOGGLE"));
     }
 
     @Test public void switchesNamespaceAndExcludesTargetsFromAnotherBrandOrCard() {

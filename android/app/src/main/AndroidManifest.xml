@@ -135,6 +135,13 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
+        <service android:name=".QuickTiles$EngineTile" android:enabled="false" android:exported="true"
+            android:icon="@drawable/ic_tile_engine" android:label="发动机"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
         <service android:name=".QuickTiles$TrunkTile" android:enabled="false" android:exported="true"
             android:icon="@drawable/ic_tile_trunk" android:label="后备箱"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
@@ -158,6 +165,13 @@
         </service>
         <service android:name=".QuickTiles$WindowOpenTile" android:enabled="false" android:exported="true"
             android:icon="@drawable/ic_tile_window_open" android:label="车窗全开"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <service android:name=".QuickTiles$SunroofTile" android:enabled="false" android:exported="true"
+            android:icon="@drawable/ic_tile_sunroof" android:label="天窗"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />

@@ -10,20 +10,27 @@ import android.os.Looper;
 import android.service.quicksettings.Tile;
 import android.service.quicksettings.TileService;
 
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Android Quick Settings (通知栏快捷开关) tiles backed by mapped official widget controls.
  */
 final class QuickTiles {
+    record ResolvedTile(CarAction dispatchAction, BrandAdapter.Control control) {}
+
     private static final Map<CarAction, Class<? extends CarQuickTileService>> TILE_CLASSES = Map.ofEntries(
             Map.entry(CarAction.LOCK, LockTile.class),
             Map.entry(CarAction.CLIMATE, ClimateTile.class),
+            Map.entry(CarAction.ENGINE, EngineTile.class),
             Map.entry(CarAction.TRUNK, TrunkTile.class),
             Map.entry(CarAction.FIND, FindCarTile.class),
             Map.entry(CarAction.WINDOW_VENT, WindowVentTile.class),
             Map.entry(CarAction.WINDOW_OPEN, WindowOpenTile.class),
+            Map.entry(CarAction.SUNROOF, SunroofTile.class),
             Map.entry(CarAction.DEFROST, DefrostTile.class),
             Map.entry(CarAction.SENTRY, SentryTile.class),
             Map.entry(CarAction.HEAT, HeatTile.class),
@@ -34,10 +41,12 @@ final class QuickTiles {
     private static final List<CarAction> ORDERED_ACTIONS = List.of(
             CarAction.LOCK,
             CarAction.CLIMATE,
+            CarAction.ENGINE,
             CarAction.TRUNK,
             CarAction.FIND,
             CarAction.WINDOW_VENT,
             CarAction.WINDOW_OPEN,
+            CarAction.SUNROOF,
             CarAction.DEFROST,
             CarAction.SENTRY,
             CarAction.HEAT,
@@ -46,6 +55,82 @@ final class QuickTiles {
     );
 
     private QuickTiles() {}
+
+    static Map<CarAction, ResolvedTile> resolveTiles(BrandConfig brand, Map<CarAction, BrandAdapter.Control> raw) {
+        if (raw == null || raw.isEmpty()) return Map.of();
+        Map<CarAction, ResolvedTile> resolved = new LinkedHashMap<>();
+        if (brand != BrandConfig.LYNKCO) {
+            for (Map.Entry<CarAction, BrandAdapter.Control> entry : raw.entrySet()) {
+                resolved.put(entry.getKey(), new ResolvedTile(entry.getKey(), entry.getValue()));
+            }
+            return resolved;
+        }
+        Set<CarAction> duplicates = new HashSet<>();
+        for (Map.Entry<CarAction, BrandAdapter.Control> entry : raw.entrySet()) {
+            BrandAdapter.Control control = entry.getValue();
+            CarAction semantic = lynkTileAction(control);
+            if (semantic == null) continue;
+            if (duplicates.contains(semantic)) continue;
+            if (resolved.containsKey(semantic)) {
+                duplicates.add(semantic);
+                resolved.put(semantic, new ResolvedTile(null,
+                        new BrandAdapter.Control(null, "官方卡片有多个同类按钮")));
+            } else {
+                resolved.put(semantic, new ResolvedTile(entry.getKey(), control));
+            }
+        }
+        return resolved;
+    }
+
+    static Map<CarAction, BrandAdapter.Control> resolveControls(BrandConfig brand, Map<CarAction, BrandAdapter.Control> raw) {
+        Map<CarAction, ResolvedTile> tiles = resolveTiles(brand, raw);
+        if (tiles.isEmpty()) return Map.of();
+        Map<CarAction, BrandAdapter.Control> controls = new LinkedHashMap<>();
+        for (Map.Entry<CarAction, ResolvedTile> entry : tiles.entrySet()) {
+            controls.put(entry.getKey(), entry.getValue().control());
+        }
+        return controls;
+    }
+
+    static ResolvedTile resolveTile(BrandConfig brand, Map<CarAction, BrandAdapter.Control> raw, CarAction tileAction) {
+        if (tileAction == null) return null;
+        return resolveTiles(brand, raw).get(tileAction);
+    }
+
+    static BrandAdapter.Control resolveControl(BrandConfig brand, Map<CarAction, BrandAdapter.Control> raw, CarAction tileAction) {
+        ResolvedTile tile = resolveTile(brand, raw, tileAction);
+        return tile == null ? null : tile.control();
+    }
+
+    static CarAction lynkTileAction(BrandAdapter.Control control) {
+        if (control == null) return null;
+        String category = control.target() != null ? control.target().lynkCategory() : control.slotLabel();
+        if (category == null || category.isEmpty()) return null;
+        return switch (category) {
+            case "锁", "车锁", "上锁", "解锁" -> CarAction.LOCK;
+            case "空调" -> CarAction.CLIMATE;
+            case "发动机" -> CarAction.ENGINE;
+            case "后备箱" -> CarAction.TRUNK;
+            case "寻车" -> CarAction.FIND;
+            case "车窗微开", "窗微开" -> CarAction.WINDOW_VENT;
+            case "车窗", "车窗全开", "窗全开", "关窗" -> CarAction.WINDOW_OPEN;
+            case "天窗" -> CarAction.SUNROOF;
+            case "除霜" -> CarAction.DEFROST;
+            case "哨兵", "哨兵模式" -> CarAction.SENTRY;
+            case "快速升温", "快升温" -> CarAction.HEAT;
+            case "快速降温", "快降温" -> CarAction.COOL;
+            case "净化" -> CarAction.PURIFY;
+            default -> null;
+        };
+    }
+
+    static String pickerLabel(BrandConfig brand, CarAction action, BrandAdapter.Control control) {
+        if (brand == BrandConfig.LYNKCO && action == CarAction.WINDOW_OPEN && control != null
+                && control.target() != null && "车窗".equals(control.target().lynkCategory())) {
+            return "车窗";
+        }
+        return action.label;
+    }
 
     static Icon displayIcon(GarageApp app, CarAction action, BrandAdapter.Control control) {
         // Use the official button direction for state, never scale the provider's small bitmap.
@@ -60,10 +145,12 @@ final class QuickTiles {
         return switch (action) {
             case LOCK -> R.drawable.ic_tile_lock;
             case CLIMATE -> R.drawable.ic_tile_climate;
+            case ENGINE -> R.drawable.ic_tile_engine;
             case TRUNK -> R.drawable.ic_tile_trunk;
             case FIND -> R.drawable.ic_tile_find;
             case WINDOW_VENT -> R.drawable.ic_tile_window_vent;
             case WINDOW_OPEN -> R.drawable.ic_tile_window_open;
+            case SUNROOF -> R.drawable.ic_tile_sunroof;
             case HEAT -> R.drawable.ic_tile_heat;
             case COOL -> R.drawable.ic_tile_cool;
             case PURIFY -> R.drawable.ic_tile_purify;
@@ -155,7 +242,7 @@ final class QuickTiles {
                 refreshTile();
                 return;
             }
-            BrandAdapter.Control control = app.activeBrand().resolve().get(action);
+            BrandAdapter.Control control = resolveControl(app.brand, app.activeBrand().resolve(), action);
             var view = QuickSettingsTilePolicy.evaluate(action, true, control);
             if (view.state() == QuickSettingsTilePolicy.TileState.UNAVAILABLE
                     || !control.target().key().equals(displayedKey)) {
@@ -236,7 +323,8 @@ final class QuickTiles {
                 tile.updateTile();
                 return;
             }
-            BrandAdapter.Control control = app.widgets == null ? null : app.activeBrand().resolve().get(action);
+            BrandAdapter.Control control = app.widgets == null ? null
+                    : resolveControl(app.brand, app.activeBrand().resolve(), action);
             QuickSettingsTilePolicy.Presentation presentation =
                     QuickSettingsTilePolicy.evaluate(action, app.isArmed(), control);
             if (presentation.state() != QuickSettingsTilePolicy.TileState.UNAVAILABLE) {
@@ -264,6 +352,10 @@ final class QuickTiles {
         public ClimateTile() { super(CarAction.CLIMATE); }
     }
 
+    public static final class EngineTile extends CarQuickTileService {
+        public EngineTile() { super(CarAction.ENGINE); }
+    }
+
     public static final class TrunkTile extends CarQuickTileService {
         public TrunkTile() { super(CarAction.TRUNK); }
     }
@@ -278,6 +370,10 @@ final class QuickTiles {
 
     public static final class WindowOpenTile extends CarQuickTileService {
         public WindowOpenTile() { super(CarAction.WINDOW_OPEN); }
+    }
+
+    public static final class SunroofTile extends CarQuickTileService {
+        public SunroofTile() { super(CarAction.SUNROOF); }
     }
 
     public static final class DefrostTile extends CarQuickTileService {

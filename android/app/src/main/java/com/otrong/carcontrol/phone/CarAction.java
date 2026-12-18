@@ -12,6 +12,8 @@ enum CarAction {
     COOL("cool", "极速降温"),
     PURIFY("purify", "净化"),
     DEFROST("defrost", "除霜"),
+    ENGINE("engine", "发动机"),
+    SUNROOF("sunroof", "天窗"),
     LI_REMOTE("li_remote", "授权驾驶"),
     LI_FRUNK("li_frunk", "前备厢"),
     LI_LEFT("li_left", "左侧滑门"),
@@ -39,7 +41,8 @@ enum CarAction {
 
     boolean isSwitch() {
         return switch (this) {
-            case LI_REMOTE, LI_FRUNK, LI_LEFT, LI_RIGHT, LI_WHEEL, CLIMATE, HEAT, COOL, PURIFY, DEFROST, SENTRY -> true;
+            case LI_REMOTE, LI_FRUNK, LI_LEFT, LI_RIGHT, LI_WHEEL,
+                    CLIMATE, HEAT, COOL, PURIFY, DEFROST, ENGINE, SUNROOF, SENTRY -> true;
             default -> false;
         };
     }
