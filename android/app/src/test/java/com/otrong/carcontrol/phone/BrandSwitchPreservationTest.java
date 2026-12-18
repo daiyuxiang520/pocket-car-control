@@ -226,7 +226,7 @@ public final class BrandSwitchPreservationTest {
     public void externalBrandsIsolateConfirmationsAndClearSignedPackAuthorizationOnSwitch() throws Exception {
         Path packsDir = locateBrandPacksDir();
         BrandPack lixiangPack = BrandPackStore.verified(Files.readAllBytes(packsDir.resolve("lixiang-v3.brandpack")));
-        BrandPack deepalPack = BrandPackStore.verified(Files.readAllBytes(packsDir.resolve("deepal-v3.brandpack")));
+        BrandPack deepalPack = BrandPackStore.verified(Files.readAllBytes(packsDir.resolve("deepal-v4.brandpack")));
         BrandConfig lixiang = new BrandConfig(lixiangPack);
         BrandConfig deepal = new BrandConfig(deepalPack);
 

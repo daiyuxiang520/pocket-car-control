@@ -65,7 +65,7 @@ function Copy-VerifiedRelease([string]$ReleaseTag, [string[]]$Required) {
 $companionNames = @('pocket-car-control.apk','wrist-car-control-watch.apk','wrist-car-control.rpk','wrist-car-control-lite.rpk')
 $packLabels = [ordered]@{
     'lixiang-v3.brandpack' = '理想汽车 v3'
-    'deepal-v3.brandpack' = '深蓝汽车 v3'
+    'deepal-v4.brandpack' = '深蓝汽车 v4'
     'changan-v2.brandpack' = '长安引力域 v2'
     'gwm-v1.brandpack' = '长城汽车 v1'
     'nio-v1.brandpack' = '蔚来 v1'

@@ -60,7 +60,7 @@ final class MiHomeVoice implements VoiceAdapter {
             default -> false;
         };
         if (BrandConfig.DEEPAL_NAMESPACE.equals(namespace)) return switch (command) {
-            case TEST, LOCK_TOGGLE, LOCK, UNLOCK, CLIMATE, FIND, WINDOW_TOGGLE -> true;
+            case TEST, LOCK_TOGGLE, LOCK, UNLOCK, CLIMATE, TRUNK, FIND, WINDOW_TOGGLE, SENTRY -> true;
             default -> false;
         };
         if (BrandConfig.CHANGAN_NAMESPACE.equals(namespace)) return switch (command) {

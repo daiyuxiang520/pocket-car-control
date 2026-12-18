@@ -1,5 +1,13 @@
 # pocket-car-control 更新日志
 
+## 手机 0.6.14
+
+- 升级深蓝汽车（`deepal.com.cn.app` 1.10.7 / 1919）在线品牌适配包至 `v4` 并扩展 `ownerButtons` 引擎：
+  - 补齐深蓝官方 4×2 中号小组件「后备箱」（`icon_widget_car_trunk` / `*_open` 昼夜与跟随系统三套矢量图标）、纯闪灯「寻车」（`icon_widget_car_light*`）及「哨兵模式」（`icon_widget_car_sentry_mode*`）识别，解决小组件配置后备箱槽位时显示「待识别」的问题，并直接兼容现有 Watch 与 Vela / Lite 穿戴端（`wear-v0.6.7`）。
+  - 优化 `WidgetIcons` 48×48 近似匹配为预乘 Alpha 通道距离计算，消除深色模式半透明圆底（`#1affffff`）矢量图标间的低对比度歧义，同时保持天窗及高风险/跳转类按钮排除以防轮廓碰撞。
+  - 新增 `DEEPAL_EXTERNAL:TRUNK` 与 `DEEPAL_EXTERNAL:SENTRY` 米家语音指令，并打通 `ownerButtons` 外置品牌在系统控制中心快捷磁贴点击时的手机二次确认弹窗联动。
+- 仅更新手机端至 0.6.14（构建号 182）及 `deepal-v4.brandpack`；Watch、Vela 和安装助手版本不变。
+
 ## 手机 0.6.13
 
 - 全面补齐领克汽车（`com.lynkco.customer` 4.3.3+）小组件识别、控制中心快捷磁贴与官方确认联动：

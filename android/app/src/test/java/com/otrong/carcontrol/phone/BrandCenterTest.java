@@ -33,7 +33,7 @@ public final class BrandCenterTest {
 
     @Test public void schema2PacksExposeResourcesAndKeepLegacyPacksReadable() throws Exception {
         List<String> slugs = List.of("lixiang", "deepal", "changan", "gwm", "nio", "onvo", "leapmotor", "voyah", "byd");
-        int[] versions = {3, 3, 2, 1, 1, 1, 1, 1, 1};
+        int[] versions = {3, 4, 2, 1, 1, 1, 1, 1, 1};
         for (int i = 0; i < slugs.size(); i++) {
             String slug = slugs.get(i);
             Path signed = brandPacks().resolve(slug + "-v" + versions[i] + ".brandpack");
@@ -203,7 +203,7 @@ public final class BrandCenterTest {
         assertTrue(BrandConfig.knownVoiceNamespace(changan.namespace));
         assertTrue(MiHomeVoice.supported(deepal.namespace));
         assertTrue(MiHomeVoice.supported(changan.namespace));
-        assertEquals(7, MiHomeVoice.commands(deepal.namespace).length);
+        assertEquals(9, MiHomeVoice.commands(deepal.namespace).length);
         assertEquals(5, MiHomeVoice.commands(changan.namespace).length);
 
         VoiceAdapter.Proposal deepalUnlock = proposal(deepal, "DEEPAL_EXTERNAL:UNLOCK");
@@ -263,7 +263,7 @@ public final class BrandCenterTest {
         BrandPackStore store = memoryBackedStore(tempDir, failWrites);
 
         byte[] deepalV2Bytes = Files.readAllBytes(brandPacks().resolve("deepal-v2.brandpack"));
-        byte[] deepalV3Bytes = Files.readAllBytes(brandPacks().resolve("deepal-v3.brandpack"));
+        byte[] deepalV3Bytes = Files.readAllBytes(brandPacks().resolve("deepal-v4.brandpack"));
         byte[] changanV1Bytes = Files.readAllBytes(brandPacks().resolve("changan.brandpack"));
         byte[] changanV2Bytes = Files.readAllBytes(brandPacks().resolve("changan-v2.brandpack"));
 
@@ -393,7 +393,7 @@ public final class BrandCenterTest {
         List<BrandCatalog.Entry> entries = BrandCatalog.parse(syntheticCatalog().toString().getBytes(StandardCharsets.UTF_8));
         long now = 1_700_000_000_000L;
 
-        int[] versions = {3, 3, 2, 1, 1, 1, 1, 1, 1};
+        int[] versions = {3, 4, 2, 1, 1, 1, 1, 1, 1};
         for (int i = 0; i < entries.size(); i++) {
             BrandCatalog.Entry entry = entries.get(i);
             byte[] signedEnvelope = Files.readAllBytes(brandPacks().resolve(entry.id() + "-v" + versions[i] + ".brandpack"));
@@ -460,8 +460,11 @@ public final class BrandCenterTest {
                 "除雪除冰", "授权驾驶", "前备厢", "左侧滑门", "右侧滑门", "方向盘加热", "语音", "快捷磁贴"),
                 lixiangFeatures);
 
-        assertEquals(List.of("车况", "车锁", "空调", "寻车", "切换车窗", "语音"),
+        assertEquals(List.of("车况", "车锁", "空调", "寻车", "切换车窗", "语音", "快捷磁贴"),
                 BrandResourceCenter.deriveFeatures(deepalV3));
+        BrandPack deepalV4 = BrandPackStore.verified(Files.readAllBytes(brandPacks().resolve("deepal-v4.brandpack")));
+        assertEquals(List.of("车况", "车锁", "空调", "后备箱", "寻车", "切换车窗", "哨兵模式", "语音", "快捷磁贴"),
+                BrandResourceCenter.deriveFeatures(deepalV4));
 
         BrandPack changanV2 = BrandPackStore.verified(Files.readAllBytes(brandPacks().resolve("changan-v2.brandpack")));
         assertEquals(List.of("车况", "闭锁", "解锁", "空调", "寻车/鸣笛", "语音", "快捷磁贴"),

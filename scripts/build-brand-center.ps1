@@ -21,11 +21,13 @@ $labelVehicleStatus = [regex]::Unescape('\u8f66\u51b5')               # 车况
 $labelVoice = [regex]::Unescape('\u8bed\u97f3')                       # 语音
 $labelQuickTiles = [regex]::Unescape('\u5feb\u6377\u78c1\u8d34')      # 快捷磁贴
 $statusTrial = [regex]::Unescape('\u8bd5\u7528')                      # 试用
-$ownerButtonLabels = @(
-    [regex]::Unescape('\u8f66\u9501'),                                # 车锁
-    [regex]::Unescape('\u7a7a\u8c03'),                                # 空调
-    [regex]::Unescape('\u5bfb\u8f66'),                                # 寻车
-    [regex]::Unescape('\u5207\u6362\u8f66\u7a97')                     # 切换车窗
+$ownerButtonStateLabels = @(
+    @{ key = 'locked';       label = [regex]::Unescape('\u8f66\u9501') },                # 车锁
+    @{ key = 'climateOff';   label = [regex]::Unescape('\u7a7a\u8c03') },                # 空调
+    @{ key = 'trunkOff';     label = [regex]::Unescape('\u540e\u5907\u7bb1') },          # 后备箱
+    @{ key = 'find';         label = [regex]::Unescape('\u5bfb\u8f66') },                # 寻车
+    @{ key = 'windowToggle'; label = [regex]::Unescape('\u5207\u6362\u8f66\u7a97') },   # 切换车窗
+    @{ key = 'sentryOff';    label = [regex]::Unescape('\u54e8\u5175\u6a21\u5f0f') }    # 哨兵模式
 )
 $quickTileActionIds = @('lock', 'climate', 'trunk', 'find', 'window_vent', 'window_open', 'defrost', 'sentry', 'heat', 'cool', 'purify')
 
@@ -185,9 +187,15 @@ foreach ($slug in $brands) {
                 $hasQuickTileAction = $true
             }
         }
-    } elseif ($rules.ownerButtons) {
-        foreach ($label in $ownerButtonLabels) {
-            if ($features -notcontains $label) { $features += $label }
+    } elseif ($rules.ownerButtons -and $rules.ownerButtons.icons) {
+        $iconProps = @($rules.ownerButtons.icons.PSObject.Properties.Name)
+        foreach ($item in $ownerButtonStateLabels) {
+            if (($iconProps -contains $item.key) -and ($features -notcontains $item.label)) {
+                $features += $item.label
+            }
+        }
+        if (($iconProps -contains 'locked') -or ($iconProps -contains 'climateOff') -or ($iconProps -contains 'trunkOff') -or ($iconProps -contains 'find') -or ($iconProps -contains 'sentryOff')) {
+            $hasQuickTileAction = $true
         }
     }
     if (($rules.controls -or $rules.ownerButtons) -and ($features -notcontains $labelVoice)) {

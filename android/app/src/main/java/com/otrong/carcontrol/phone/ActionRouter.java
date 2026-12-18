@@ -695,13 +695,13 @@ final class ActionRouter {
 
     private boolean tileAuthorized() {
         KeyguardManager guard = app.getSystemService(KeyguardManager.class);
-        return app.brand.ownerButtons == null && app.quickTilesEnabled() && app.widgets != null && app.isArmed()
+        return app.quickTilesEnabled() && app.widgets != null && app.isArmed()
                 && guard != null && !guard.isKeyguardLocked() && !guard.isDeviceLocked();
     }
 
     DispatchResult executeQuickTileControl(CarAction action, QuickSettingsTilePolicy.Request request) {
         if (action == null) return new DispatchResult("blocked", "不支持的控制功能");
-        if (app.brand.controls != null) return new DispatchResult("blocked", "请先确认" + externalCarBrand() + "车控操作");
+        if (app.brand.externalControl()) return new DispatchResult("blocked", "请先确认" + externalCarBrand() + "车控操作");
         if (!app.quickTilesEnabled()) {
             return new DispatchResult("blocked", "控制中心快捷开关未启用");
         }
@@ -732,9 +732,14 @@ final class ActionRouter {
 
     void confirmLiTile(BrandConfig brand, CarAction action, QuickSettingsTilePolicy.Request request,
                        GalaxyWidgets.RefreshResult result) {
-        if (app.brand != brand || brand.controls == null || !tileAuthorized()
+        if (app.brand != brand || !brand.externalControl() || !tileAuthorized()
                 || confirmations.pendingMiHome() != null) {
             result.accept("blocked", "车控授权已变化或有语音操作等待确认");
+            return;
+        }
+        String blocked = liveControlNotice(controlPause(), false);
+        if (!blocked.isEmpty()) {
+            result.accept("blocked", blocked);
             return;
         }
         var current = control(action);
@@ -744,6 +749,12 @@ final class ActionRouter {
             return;
         }
         nextTileAt = now + 2000L;
+        if (brand.ownerButtons != null) {
+            DispatchResult sent = dispatchOwnerControl(new AuthorizedTarget(
+                    LegacyEntry.QUICK_TILE, null, action, current.target(), null, null));
+            result.accept(sent.state(), sent.note());
+            return;
+        }
         confirmLi(brand, action, current, LegacyEntry.QUICK_TILE, this::tileAuthorized, result);
     }
 
