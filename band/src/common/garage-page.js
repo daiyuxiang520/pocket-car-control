@@ -228,25 +228,33 @@ function controlHint(action, state) {
   return ''
 }
 
+const UNLOCKED_MOTION = /车锁未关|未上锁|未锁车|未闭锁|车门未锁/
+
+function isVehicleUnlocked(lockState, motion) {
+  return lockState === 'unlocked' || (typeof motion === 'string' && UNLOCKED_MOTION.test(motion))
+}
+
 function blocksControl(action, labels, states) {
   return states[action] === 'loading' || states[action] === 'unknown' || (action.indexOf('lynk_') === 0 && !labels[action])
 }
 
 function actionRows(ids, available, linked, controlPending, directions, profile = DEFAULT_LAYOUT,
-  labels = {}, day = false, states = {}, shortRect = false, syncedIcons = null) {
+  labels = {}, day = false, states = {}, shortRect = false, syncedIcons = null, lockUnlocked = false) {
   const columns = layoutConfig(profile).columns
   const watchSize = columns === 1 ? 'single'
     : ids.length <= 1 ? 'hero' : ids.length === 2 ? 'pair' : ids.length === 3 ? 'trio' : 'grid'
   const watchTileClass = base => base + ' ' + base + '-' + watchSize
   const rect = profile === 'rect'
+  const dedicatedUnlock = ids.indexOf('unlock') >= 0
   function tile(id, solo) {
     const unverified = id.indexOf('lynk_') === 0 && !labels[id]
     const label = unverified ? '待验证' : labels[id] || controlLabel(id, directions[id])
-    const path = actionIcon(id, directions[id], labels[id])
+    const path = actionIcon(id, directions[id], labels[id], dedicatedUnlock)
     const synced = !unverified && syncedIcons && typeof syncedIcons[id] === 'string' ? syncedIcons[id] : ''
     const icon = synced || (day ? path.replace('/common/images/', '/common/day-icons/') : path)
     const isAvailable = !blocksControl(id, labels, states) && available.indexOf(id) >= 0
-    const isActive = isAvailable && (directions[id] === 'close' || (id === 'lock' && directions[id] === 'lock'))
+    const isActive = isAvailable && (directions[id] === 'close'
+      || (id === 'lock' && directions[id] === 'lock' && (!dedicatedUnlock || lockUnlocked)))
     const size = solo ? ' full-tile' : ''
     const state = isAvailable ? 'ready' : linked ? 'paused' : 'unassigned'
     const slotHint = controlHint(id, states[id])
@@ -498,7 +506,7 @@ export function createGaragePage(options = {}) {
       let icon = this.confirmIcon
       if (icon.indexOf('internal://') === 0 || icon.indexOf('data:') === 0) {
         if (this.controlIconThemeDay === this.themeDay) return icon
-        icon = actionIcon(this.confirmAction, this.controlDirections[this.confirmAction], this.lynkControlLabels[this.confirmAction])
+        icon = actionIcon(this.confirmAction, this.controlDirections[this.confirmAction], this.lynkControlLabels[this.confirmAction], this.mapped.indexOf('unlock') >= 0)
       }
       const windowGlyph = icon.match(/\/(window_vent|window_open)\.png$/)
       if (windowGlyph) {
@@ -533,6 +541,7 @@ export function createGaragePage(options = {}) {
     this.controlNotice = ''
     this.blockedControls = {}
     this.cachedVehicle = false
+    this.lockUnlocked = false
     this.controlDirectionsSupported = false
     this.controlDirections = {}
     this.lynkControlLabels = {}
@@ -959,6 +968,7 @@ export function createGaragePage(options = {}) {
       if (typeof snapshot.vehicleName === 'string' && snapshot.vehicleName.trim()) {
         this.vehicleName = normalizeVehicleName(snapshot.vehicleName)
       }
+      this.lockUnlocked = isVehicleUnlocked(snapshot.lockState, snapshot.motion)
       this.showVehicle(snapshot)
       this.storedSnapshot = value
       this.modeLabel = '离线缓存'
@@ -2182,6 +2192,7 @@ export function createGaragePage(options = {}) {
     this.carImageFailureCount = 0
     this.mapped = []
     this.available = []
+    this.lockUnlocked = false
     this.controlDirections = {}
     this.lynkControlLabels = {}
     this.controlStates = {}
@@ -2377,6 +2388,8 @@ export function createGaragePage(options = {}) {
         || !needsDirection(action, this.controlDirectionsSupported) && !(action === 'lock' && cachedVehicle)))
     this.controlDirections = this.controlPending && !firstReply && !cachedVehicle
       ? Object.assign({}, this.controlDirections, directions) : directions
+    const vehicle = reply.vehicle || {}
+    this.lockUnlocked = !cachedVehicle && isVehicleUnlocked(reply.lockState, vehicle.motion)
     const externalBrand = !['GALAXY', 'LYNKCO', 'GEELY', 'ZEEKR'].includes(this.brand)
     this.emptyLabel = externalBrand && reply.brandControls !== true ? '当前品牌仅支持读取车况' : '请在手机配置' + this.brandName() + '卡片'
     this.syncActionIconMetadata(reply.actionIcons)
@@ -2384,7 +2397,6 @@ export function createGaragePage(options = {}) {
     if (typeof reply.vehicleName === 'string') {
       this.vehicleName = normalizeVehicleName(reply.vehicleName)
     }
-    const vehicle = reply.vehicle || {}
     const previousHomePhase = this.homePhase
     this.showVehicle(vehicle)
     this.vehicleReceived = true
@@ -2426,7 +2438,7 @@ export function createGaragePage(options = {}) {
         return
       }
       const syncedIcon = this.controlIconThemeDay === this.themeDay && this.controlIconUris[request.action]
-      this.confirmIcon = syncedIcon || actionIcon(request.action, directions[request.action], this.lynkControlLabels[request.action])
+      this.confirmIcon = syncedIcon || actionIcon(request.action, directions[request.action], this.lynkControlLabels[request.action], this.mapped.indexOf('unlock') >= 0)
       this.confirmTitle = reply.message
       this.confirmTimer = setTimeout(() => {
         this.cancel()
@@ -2670,6 +2682,7 @@ export function createGaragePage(options = {}) {
     const day = this.themeDay
     const syncedIcons = this.controlIconThemeDay === day ? this.controlIconUris : null
     const key = [this.layoutProfile, this.shortRect, this.linked, this.mapped.join(), this.available.join(), this.controlPending, day,
+      this.lockUnlocked,
       this.mapped.map(action => this.controlDirections[action] || '').join(),
       this.mapped.map(action => this.lynkControlLabels[action] || '').join(),
       this.mapped.map(action => this.controlStates[action] || '').join(),
@@ -2678,7 +2691,7 @@ export function createGaragePage(options = {}) {
     this.rowsKey = key
     this.displayRows = actionRows(
       this.mapped, this.available, this.linked, this.controlPending, this.controlDirections,
-      this.layoutProfile, this.lynkControlLabels, day, this.controlStates, this.shortRect, syncedIcons)
+      this.layoutProfile, this.lynkControlLabels, day, this.controlStates, this.shortRect, syncedIcons, this.lockUnlocked)
   },
 
   clearRequest() {
@@ -2718,6 +2731,7 @@ export function createGaragePage(options = {}) {
     this.phoneConfirmation = false
     this.controlPending = false
     this.cachedVehicle = false
+    this.lockUnlocked = false
     this.blockedControls = {}
     this.controlStates = {}
     this.statusOnly = true
