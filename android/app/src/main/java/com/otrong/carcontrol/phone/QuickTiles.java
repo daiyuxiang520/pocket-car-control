@@ -255,12 +255,14 @@ final class QuickTiles {
             BrandConfig brand = app.brand;
             Runnable activate = () -> {
                 if (pending != request || brand != app.brand) return;
-                if (brand.controls == null) {
+                if (!brand.externalControl()) {
                     executeAction(app, request);
                     return;
                 }
-                boolean hasVehicleName = !brand.mileageValue.isEmpty();
-                String vehicle = hasVehicleName ? app.widgets.liVehicle() : "";
+                boolean hasVehicleName = brand.ownerButtons == null && !brand.mileageValue.isEmpty();
+                String vehicle = brand.ownerButtons != null
+                        ? "官方小组件当前绑定车辆"
+                        : (hasVehicleName ? app.widgets.liVehicle() : "");
                 var primaryCard = app.widgets.primary();
                 var confirmation = new android.app.AlertDialog.Builder(this)
                         .setTitle(control.target().title())

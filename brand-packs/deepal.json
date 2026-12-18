@@ -2,19 +2,19 @@
   "schema": 2,
   "id": "DEEPAL",
   "name": "深蓝汽车",
-  "version": 3,
-  "minPhoneVersionCode": 175,
-  "officialVersionName": "1.10.6",
+  "version": 4,
+  "minPhoneVersionCode": 182,
+  "officialVersionName": "1.10.7",
   "packageName": "deepal.com.cn.app",
   "provider": "deepal.com.cn.carwidget.CarAppWidgetMedium",
-  "officialVersion": 1918,
+  "officialVersion": 1919,
   "certificate": "820d7db2975176dd917cfd10c9195632c17101d4185adf64f125344653607868",
   "layout": "car_app_widget_medium",
   "icon": {
-    "path": "deepal/v3/icon.webp",
+    "path": "deepal/v4/icon.webp",
     "sha256": "18977e06ab944a5cb8bd337373cd1aa2de6ca03a95f92220e78048bd53f0ef53"
   },
-  "changeNotes": "新增深蓝外置品牌语音（车锁、空调、寻车、切换车窗），并支持品牌资源中心在线获取与图标缓存。",
+  "changeNotes": "补齐深蓝中号小组件后备箱、哨兵模式及纯闪灯寻车图标识别，新增后备箱与哨兵语音指令并打通控制中心快捷磁贴二次确认。",
   "fields": {
     "login": "flNotLoginView",
     "electric": "tvWidgetPowerMileage",
@@ -85,13 +85,29 @@
         "night_icon_widget_car_air_conditioning_open",
         "follow_system_icon_widget_car_air_conditioning_open"
       ],
+      "trunkOff": [
+        "icon_widget_car_trunk",
+        "night_icon_widget_car_trunk",
+        "follow_system_icon_widget_car_trunk"
+      ],
+      "trunkOn": [
+        "icon_widget_car_trunk_open",
+        "night_icon_widget_car_trunk_open",
+        "follow_system_icon_widget_car_trunk_open"
+      ],
       "find": [
         "icon_widget_car_light_honking",
         "icon_widget_car_light_honking_open",
         "night_icon_widget_car_light_honking",
         "night_icon_widget_car_light_honking_open",
         "follow_system_icon_widget_car_light_honking",
-        "follow_system_icon_widget_car_light_honking_open"
+        "follow_system_icon_widget_car_light_honking_open",
+        "icon_widget_car_light",
+        "icon_widget_car_light_open",
+        "night_icon_widget_car_light",
+        "night_icon_widget_car_light_open",
+        "follow_system_icon_widget_car_light",
+        "follow_system_icon_widget_car_light_open"
       ],
       "windowToggle": [
         "icon_widget_car_window",
@@ -100,6 +116,16 @@
         "night_icon_widget_car_window_open",
         "follow_system_icon_widget_car_window",
         "follow_system_icon_widget_car_window_open"
+      ],
+      "sentryOff": [
+        "icon_widget_car_sentry_mode",
+        "night_icon_widget_car_sentry_mode",
+        "follow_system_icon_widget_car_sentry_mode"
+      ],
+      "sentryOn": [
+        "icon_widget_car_sentry_mode_open",
+        "night_icon_widget_car_sentry_mode_open",
+        "follow_system_icon_widget_car_sentry_mode_open"
       ]
     }
   }

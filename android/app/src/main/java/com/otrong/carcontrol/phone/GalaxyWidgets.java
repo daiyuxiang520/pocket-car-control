@@ -704,9 +704,10 @@ class GalaxyWidgets implements BrandAdapter {
                     if (direction == ControlDirection.UNLOCK) title = "解锁车门";
                     if (direction == ControlDirection.LOCK) title = "上锁车门";
                 }
-            } else if (config.controls != null && action == CarAction.TRUNK) {
-                if (direction == null) blockedReason = "请核对尾门状态";
-                else title = direction == ControlDirection.OPEN ? "开启尾门" : "关闭尾门";
+            } else if (config.externalControl() && action == CarAction.TRUNK) {
+                String trunkName = config.ownerButtons != null ? "后备箱" : "尾门";
+                if (direction == null) blockedReason = "请核对" + trunkName + "状态";
+                else title = (direction == ControlDirection.OPEN ? "开启" : "关闭") + trunkName;
                 direction = null; // Existing wear protocol carries trunk intent through the confirmation title.
             } else if (action.isWindow() || action == CarAction.WINDOW_TOGGLE) {
                 WindowControl.Decision decision = action == CarAction.WINDOW_TOGGLE
@@ -729,7 +730,7 @@ class GalaxyWidgets implements BrandAdapter {
             Target target = target(card, button, title, lockState, direction, generation);
             boolean unknown = !blockedReason.isEmpty()
                     && (action == CarAction.LOCK || action.isWindow() || action.isSwitch()
-                    || config.controls != null && action == CarAction.TRUNK)
+                    || config.externalControl() && action == CarAction.TRUNK)
                     && direction == null;
             live.put(action, new Control(target, blockedReason, unknown ? "unknown" : "", ""));
             liveSlots.put(button.slot(), action);

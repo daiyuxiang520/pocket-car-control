@@ -473,7 +473,7 @@ final class BrandResourceCenter {
                 }
             }
         } else if (pack.ownerButtons() != null) {
-            for (String label : List.of("车锁", "空调", "寻车", "切换车窗")) {
+            for (String label : pack.ownerButtons().featureLabels()) {
                 if (!features.contains(label)) features.add(label);
             }
         }
@@ -481,11 +481,12 @@ final class BrandResourceCenter {
         if (hasControls && MiHomeVoice.supported(pack.id() + "_EXTERNAL") && !features.contains("语音")) {
             features.add("语音");
         }
-        boolean hasQuickTileAction = pack.controls() != null && pack.ownerButtons() == null
-                && ((pack.controls().actionLabels() != null
-                        && pack.controls().actionLabels().keySet().stream().anyMatch(QuickTiles.supportedActions()::contains))
-                || (pack.controls().labels() != null
-                        && pack.controls().labels().values().stream().anyMatch(QuickTiles.supportedActions()::contains)));
+        boolean hasQuickTileAction = (pack.ownerButtons() != null && pack.ownerButtons().hasQuickTileAction())
+                || (pack.controls() != null && pack.ownerButtons() == null
+                        && ((pack.controls().actionLabels() != null
+                                && pack.controls().actionLabels().keySet().stream().anyMatch(QuickTiles.supportedActions()::contains))
+                        || (pack.controls().labels() != null
+                                && pack.controls().labels().values().stream().anyMatch(QuickTiles.supportedActions()::contains))));
         if (hasQuickTileAction && !features.contains("快捷磁贴")) {
             features.add("快捷磁贴");
         }

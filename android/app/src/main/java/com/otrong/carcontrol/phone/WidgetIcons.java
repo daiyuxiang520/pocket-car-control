@@ -159,10 +159,14 @@ final class WidgetIcons {
             long cost = 0;
             for (int i = 0; i < sample.length; i++) {
                 int a = sample[i], b = reference[i];
-                cost += Math.abs(((a >>> 24) & 0xff) - ((b >>> 24) & 0xff))
-                        + Math.abs(((a >>> 16) & 0xff) - ((b >>> 16) & 0xff))
-                        + Math.abs(((a >>> 8) & 0xff) - ((b >>> 8) & 0xff))
-                        + Math.abs((a & 0xff) - (b & 0xff));
+                int aa = (a >>> 24) & 0xff, ba = (b >>> 24) & 0xff;
+                int ar = (((a >>> 16) & 0xff) * aa + 127) / 255;
+                int ag = (((a >>> 8) & 0xff) * aa + 127) / 255;
+                int ab = ((a & 0xff) * aa + 127) / 255;
+                int br = (((b >>> 16) & 0xff) * ba + 127) / 255;
+                int bg = (((b >>> 8) & 0xff) * ba + 127) / 255;
+                int bb = ((b & 0xff) * ba + 127) / 255;
+                cost += Math.abs(aa - ba) + Math.abs(ar - br) + Math.abs(ag - bg) + Math.abs(ab - bb);
             }
             Long prior = costs.get(icon.match());
             if (prior == null || cost < prior) costs.put(icon.match(), cost);

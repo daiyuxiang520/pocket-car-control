@@ -152,7 +152,7 @@ record BrandPack(String id, String name, int version, String packageName, String
 
     static List<String> resources(JSONObject value, String key) throws JSONException {
         var array = value.getJSONArray(key);
-        if (array.length() > 8) throw new JSONException("无效字段 " + key);
+        if (array.length() > 16) throw new JSONException("无效字段 " + key);
         var names = new ArrayList<String>();
         for (int i = 0; i < array.length(); i++) {
             String name = array.getString(i);
