@@ -162,4 +162,87 @@ public final class ChanganBrandPackTest {
         assertNotNull(climatePrepare);
         assertNull(climatePrepare.direction());
     }
+
+    @Test public void readsChanganFuelPhevEvAndRejectsNoCarOverlay() throws Exception {
+        BrandPack pack = BrandPackStore.verified(Files.readAllBytes(
+                List.of("../../brand-packs", "../brand-packs", "brand-packs").stream()
+                        .map(Path::of).filter(Files::isDirectory).findFirst().orElseThrow()
+                        .resolve("changan-v2.brandpack")));
+        java.time.ZoneId shanghai = java.time.ZoneId.of("Asia/Shanghai");
+        long now = java.time.Instant.parse("2026-12-18T03:07:00Z").toEpochMilli(); // 2026-12-18 11:07 +08:00
+        long expected1103 = java.time.Instant.parse("2026-12-18T03:03:00Z").toEpochMilli();
+
+        // 1. Real pure-fuel Changan widget screenshot: "我的爱车", "510" km, blue pb_fuel_percent bar, "车锁未关", "更新于 2026.12.18 11:03"
+        var fuelTexts = new java.util.HashMap<String, String>();
+        fuelTexts.put("tv_car_name", "我的爱车");
+        fuelTexts.put("tv_remaining_distance", "510");
+        fuelTexts.put("widget_tv_state", "车锁未关");
+        fuelTexts.put("tv_update", "更新于 2026.12.18 11:03");
+        var fuelVisible = java.util.Set.of("layout_content", "pb_fuel_percent");
+        VehicleStatus fuelStatus = pack.read(
+                k -> fuelTexts.getOrDefault(k, ""),
+                fuelVisible::contains,
+                bars -> bars.contains("pb_fuel_percent") ? 65 : null,
+                now, shanghai, true);
+        assertEquals(Integer.valueOf(510), fuelStatus.totalKm());
+        assertNull(fuelStatus.electricKm());
+        assertNull(fuelStatus.fuelKm());
+        assertNull(fuelStatus.electricPercent());
+        assertEquals(Integer.valueOf(65), fuelStatus.fuelPercent());
+        assertEquals("车锁未关", fuelStatus.motion());
+        assertEquals(expected1103, fuelStatus.updatedAt());
+        assertEquals("更新于 2026.12.18 11:03", fuelStatus.updatedLabel());
+
+        // 2. PHEV / REEV dual-range mode (layout_distance2 visible with tv_remaining_power & tv_remaining_fuel, colon prefix 更新于：)
+        var phevTexts = new java.util.HashMap<String, String>();
+        phevTexts.put("tv_car_name", "长安启源");
+        phevTexts.put("tv_remaining_distance", "935");
+        phevTexts.put("tv_remaining_power", "115 km");
+        phevTexts.put("tv_remaining_fuel", "820 km");
+        phevTexts.put("tv_power_percent", "92%");
+        phevTexts.put("tv_update", "更新于：2026.12.18 11:03");
+        var phevVisible = java.util.Set.of("layout_content", "layout_distance2");
+        VehicleStatus phevStatus = pack.read(
+                k -> phevTexts.getOrDefault(k, ""),
+                phevVisible::contains,
+                bars -> null,
+                now, shanghai, true);
+        assertEquals(Integer.valueOf(935), phevStatus.totalKm());
+        assertEquals(Integer.valueOf(115), phevStatus.electricKm());
+        assertEquals(Integer.valueOf(820), phevStatus.fuelKm());
+        assertEquals(Integer.valueOf(92), phevStatus.electricPercent());
+        assertEquals(expected1103, phevStatus.updatedAt());
+
+        // 3. Pure EV mode with pb_power_percent bar when tv_power_percent is hidden
+        var evTexts = new java.util.HashMap<String, String>();
+        evTexts.put("tv_car_name", "我的电动车");
+        evTexts.put("tv_remaining_distance", "430");
+        evTexts.put("tv_update", "更新于 2026.12.18 11:03");
+        var evVisible = java.util.Set.of("layout_content", "pb_power_percent");
+        VehicleStatus evStatus = pack.read(
+                k -> evTexts.getOrDefault(k, ""),
+                evVisible::contains,
+                bars -> bars.contains("pb_power_percent") ? 78 : null,
+                now, shanghai, true);
+        assertNull(evStatus.totalKm());
+        assertEquals(Integer.valueOf(430), evStatus.electricKm());
+        assertEquals(Integer.valueOf(78), evStatus.electricPercent());
+
+        // 4. Server clock 15s ahead of phone is clamped to now rather than dropped
+        long slightlyBehindPhone = expected1103 - 15_000L;
+        VehicleStatus skewStatus = pack.read(
+                k -> fuelTexts.getOrDefault(k, ""),
+                fuelVisible::contains,
+                bars -> 65,
+                slightlyBehindPhone, shanghai, true);
+        assertEquals(slightlyBehindPhone, skewStatus.updatedAt());
+
+        // 5. layout_no_car ("开启您的U享之旅") overlay rejects reading
+        var noCarVisible = java.util.Set.of("layout_content", "pb_fuel_percent", "layout_no_car");
+        assertEquals(VehicleStatus.EMPTY, pack.read(
+                k -> fuelTexts.getOrDefault(k, ""),
+                noCarVisible::contains,
+                bars -> 65,
+                now, shanghai, true));
+    }
 }

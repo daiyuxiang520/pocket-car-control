@@ -51,4 +51,13 @@ public final class GalaxyWidgetRefreshTest {
         assertFalse(GalaxyWidgets.sameAppVersionAndCarImage("1590:100:imgA", "1590:999:imgB"));
         assertFalse(GalaxyWidgets.sameAppVersionAndCarImage("", "1590:999:imgA"));
     }
+
+    @Test public void confirmedLiveRefreshKeepsParkedTboxTimestampControllableWithinTwoMinutes() {
+        long tboxAt = 1_000_000L;
+        long nineMinutesLater = tboxAt + 540_000L;
+        assertEquals(540_000L, GalaxyWidgets.externalControlReadingAgeMs(tboxAt, -1L, nineMinutesLater, 50_000L));
+        assertEquals(4_000L, GalaxyWidgets.externalControlReadingAgeMs(tboxAt, 50_000L, nineMinutesLater, 54_000L));
+        assertEquals(130_000L, GalaxyWidgets.externalControlReadingAgeMs(tboxAt, 50_000L, nineMinutesLater, 180_000L));
+        assertEquals(Long.MAX_VALUE, GalaxyWidgets.externalControlReadingAgeMs(0L, 50_000L, nineMinutesLater, 54_000L));
+    }
 }

@@ -1274,12 +1274,10 @@ public final class MainActivity extends Activity {
         autoExitButton.setText("息屏自动退出 · " + (autoExit <= 0 ? "关闭" : autoExit + " 秒"));
         hapticsToggle.setChecked(app.wearableHaptics());
         GalaxyWidgets.Card card = app.widgets == null ? null : app.widgets.primary();
-        showWidget(app.brand.external() ? null : card);
-        if (app.brand.external()) {
-            setupPanel.setVisibility(card == null ? View.VISIBLE : View.GONE);
-            readOnlyStatus.setVisibility(card == null ? View.GONE : View.VISIBLE);
-            if (card != null) updateReadOnlyStatus();
-        }
+        showWidget(card);
+        boolean showReadOnlySummary = card != null && app.brand.readOnly();
+        readOnlyStatus.setVisibility(showReadOnlySummary ? View.VISIBLE : View.GONE);
+        if (showReadOnlySummary) updateReadOnlyStatus();
         String link = app.link.status();
         String compact = WearDiagnostics.compactLinkStatus(link, app.hasService());
         linkStatus.setText(compact);
@@ -1334,9 +1332,15 @@ public final class MainActivity extends Activity {
             return;
         }
         var lines = new java.util.ArrayList<String>();
+        if (reading.totalKm() != null) {
+            boolean pureFuel = reading.electricKm() == null && reading.fuelKm() == null
+                    && reading.electricPercent() == null;
+            lines.add((pureFuel ? "燃油续航 " : "综合续航 ") + reading.totalKm() + " km");
+        }
         if (reading.electricKm() != null) lines.add("纯电续航 " + reading.electricKm() + " km");
         if (reading.fuelKm() != null) lines.add("燃油续航 " + reading.fuelKm() + " km");
         if (reading.electricPercent() != null) lines.add("电量 " + reading.electricPercent() + "%");
+        if (reading.fuelPercent() != null) lines.add("油量 " + reading.fuelPercent() + "%");
         if (!reading.motion().isEmpty()) lines.add(reading.motion());
         lines.add("更新时间 " + reading.updatedLabel());
         readOnlyStatus.setText(String.join("\n", lines));
@@ -1784,7 +1788,10 @@ public final class MainActivity extends Activity {
                 for (var entry : controls.entrySet()) {
                     var target = entry.getValue().target();
                     if (target != null && slot.equals(target.slot())) {
-                        label = entry.getKey().label + (entry.getValue().ready() ? "" : "（待确认）");
+                        String actionLabel = app.brand.controls != null && app.brand.controls.isIconButtons()
+                                ? app.brand.controls.actionLabels().getOrDefault(entry.getKey(), entry.getKey().label)
+                                : entry.getKey().label;
+                        label = actionLabel + (entry.getValue().ready() ? "" : "（待确认）");
                         break;
                     }
                 }
@@ -2933,6 +2940,12 @@ public final class MainActivity extends Activity {
     }
 
     private void showWidget(GalaxyWidgets.Card card) {
+        ViewGroup.LayoutParams bounds = widgetContainer.getLayoutParams();
+        int targetHeight = dp(app.brand.heightDp);
+        if (bounds != null && bounds.height != targetHeight) {
+            bounds.height = targetHeight;
+            widgetContainer.setLayoutParams(bounds);
+        }
         widgetContainer.setVisibility(card == null ? View.GONE : View.VISIBLE);
         lynkSample.setVisibility(card != null && app.brand == BrandConfig.LYNKCO ? View.VISIBLE : View.GONE);
         setupPanel.setVisibility(card == null ? View.VISIBLE : View.GONE);
