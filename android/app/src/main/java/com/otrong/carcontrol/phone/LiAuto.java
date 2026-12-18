@@ -234,7 +234,7 @@ final class LiAuto {
 
     static boolean available(boolean login, boolean car, String name, String status) {
         return !login && car && !name.isEmpty() && !name.equals("--") && !name.equals("无车辆") && !name.equals("选择我的车辆")
-                && !status.matches(".*(未登录|登录已?失效|未选择车辆|无可用车辆|过期|暂无车辆|无车辆|未绑定|离线|升级中|OTA|不可用|当前车辆不支持|开启你的蔚来之旅|开启乐道之旅|行驶中).*");
+                && !status.matches(".*(未登录|登录已?失效|未选择车辆|无可用车辆|过期|暂无车辆|无车辆|未绑定|离线|升级中|OTA|不可用|当前车辆不支持|车端已关闭数据分享|开启你的蔚来之旅|开启乐道之旅|行驶中).*");
     }
 
     static WidgetIcons.Match match(CarAction action, String label, WidgetIcons.Match icon, String status) {

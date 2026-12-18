@@ -127,9 +127,13 @@ final class WidgetTree {
         return config.loading.stream().anyMatch(name -> activeLoadingView(named(root, name)));
     }
 
-    private static boolean activeLoadingView(View view) {
+    private boolean activeLoadingView(View view) {
         if (view == null) return false;
-        return !(view instanceof ProgressBar bar) || bar.isIndeterminate();
+        if (view instanceof ProgressBar bar) return bar.isIndeterminate();
+        if (view instanceof TextView && java.util.Objects.equals(config.time, resource(view))) {
+            return text(view).matches("(?i).*(正在刷新|刷新中|加载中|更新中|获取中|refreshing|loading).*");
+        }
+        return true;
     }
 
     boolean refreshLoading(View root) {
@@ -537,7 +541,8 @@ final class WidgetTree {
             if (w >= root.getWidth() * 0.92f && h >= root.getHeight() * 0.85f) continue;
             if (w <= h * 1.15f && w < root.getWidth() * 0.25f) continue;
             String name = resource(candidate).toLowerCase(java.util.Locale.ROOT);
-            if (name.contains("placeholder")) continue;
+            if (name.contains("placeholder") || name.endsWith("bg") || name.startsWith("bg_")) continue;
+            if ("ivwidgetbigcar".equals(name) && named(root, "tvWidgetBigFail") != null) continue;
             int bonus = (name.contains("car") || name.contains("vehicle") || name.contains("model")) ? 100_000 : 0;
             int score = bonus + w * h;
             if (score > bestScore) {
@@ -551,7 +556,7 @@ final class WidgetTree {
     private void collectVehicleImages(View view, List<ImageView> out) {
         if (view == null || view.getVisibility() != View.VISIBLE) return;
         String entry = resource(view);
-        if (config.slots.contains(entry) || java.util.Arrays.asList(config.electric, config.oil, config.alarm, config.mileage, config.confirm, config.settings, config.refresh).contains(entry)) return;
+        if (config.slots.contains(entry) || java.util.Arrays.asList(config.electric, config.oil, config.alarm, config.external() ? null : config.mileage, config.confirm, config.settings, config.refresh).contains(entry)) return;
         if (view instanceof ImageView image) {
             if (image.getDrawable() != null && image.getWidth() > 0 && image.getHeight() > 0) {
                 out.add(image);

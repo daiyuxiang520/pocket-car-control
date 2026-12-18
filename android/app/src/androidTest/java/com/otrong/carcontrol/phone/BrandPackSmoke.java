@@ -265,20 +265,26 @@ final class BrandPackSmoke {
         var slots = controls.slots();
         boolean isGwm = "GWM".equals(pack.id());
         boolean isNio = "NIO".equals(pack.id()) || "ONVO".equals(pack.id());
-        CarAction secondAction = isNio ? CarAction.TRUNK : CarAction.UNLOCK;
-        CarAction climateAction = (isGwm || isNio) ? CarAction.CLIMATE : CarAction.CLIMATE_TOGGLE;
-        ControlDirection climateDir = (isGwm || isNio) ? ControlDirection.OPEN : null;
-        var actionIds = List.of("lock", secondAction.id, climateAction.id, "find");
-        var actionValues = List.of(CarAction.LOCK, secondAction, climateAction, CarAction.FIND);
+        boolean isLeapmotor = "LEAPMOTOR".equals(pack.id());
+        CarAction firstAction = isLeapmotor ? CarAction.UNLOCK : CarAction.LOCK;
+        CarAction secondAction = isNio ? CarAction.TRUNK : isLeapmotor ? CarAction.LOCK : CarAction.UNLOCK;
+        CarAction climateAction = (isGwm || isNio || isLeapmotor) ? CarAction.CLIMATE : CarAction.CLIMATE_TOGGLE;
+        ControlDirection climateDir = (isGwm || isNio || isLeapmotor) ? ControlDirection.OPEN : null;
+        CarAction fourthAction = isLeapmotor ? CarAction.TRUNK : CarAction.FIND;
+        var actionIds = List.of(firstAction.id, secondAction.id, climateAction.id, fourthAction.id);
+        var actionValues = List.of(firstAction, secondAction, climateAction, fourthAction);
         var titles = isNio ? List.of("上锁车门", "开启尾门", "开启空调", "寻车")
+                : isLeapmotor ? List.of("解锁", "闭锁", "开启空调", "开启尾门")
                 : isGwm ? List.of("闭锁", "解锁", "开启空调", "寻车")
                 : List.of("闭锁", "解锁", "空调", "寻车/鸣笛");
         var iconNames = isNio
                 ? List.of("rb_aw_icon_lock_open_36", "rb_aw_icon_trunk_close_36", "rb_aw_icon_air_conditioner_close_36", "rb_aw_icon_find_car_close_36")
+                : isLeapmotor
+                ? List.of("lpcar_widgets_unlock_gray", "lpcar_widgets_lock_gray", "lpcar_widgets_aircondition_gray", "lpcar_widgets_trunk_gray")
                 : isGwm
                 ? List.of("widget_ic_control_lock", "widget_ic_control_unlock", "widget_ic_control_air", "widget_ic_control_search_car")
                 : List.of("widget_icon_lock", "widget_icon_unlock", "widget_icon_air", "widget_icon_find_car");
-        String refreshLoadingView = isNio ? "loading_bar" : isGwm ? "appwidget_loading" : "widget_anim_refresh";
+        String refreshLoadingView = isNio ? "loading_bar" : isLeapmotor ? "tvWidgetBigTime" : isGwm ? "appwidget_loading" : "widget_anim_refresh";
         if (slots.size() != 4 || controls.actionLabels().size() < 4)
             throw new AssertionError("Unexpected icon button pack " + controls.slots().size());
         views.setViewVisibility(node.applyAsInt(pack.login()), View.GONE);
@@ -321,7 +327,7 @@ final class BrandPackSmoke {
             if (isNio && "loading_bar".equals(loading)) {
                 views.setViewVisibility(node.applyAsInt(loading), View.VISIBLE);
                 views.setProgressBar(node.applyAsInt(loading), 0, 0, false);
-            } else {
+            } else if (!loading.equals(pack.time())) {
                 views.setViewVisibility(node.applyAsInt(loading), View.GONE);
             }
         }
@@ -337,6 +343,7 @@ final class BrandPackSmoke {
             if (!slot.progress().isEmpty() && res.getIdentifier(slot.progress(), "id", pack.packageName()) != 0)
                 views.setViewVisibility(node.applyAsInt(slot.progress()), View.GONE);
             int drawable = res.getIdentifier(iconNames.get(i), "drawable", pack.packageName());
+            if (drawable == 0) drawable = res.getIdentifier(iconNames.get(i), "mipmap", pack.packageName());
             if (drawable == 0) throw new AssertionError("Missing official icon " + iconNames.get(i));
             views.setImageViewResource(node.applyAsInt(targetIconView), drawable);
         }
@@ -371,7 +378,7 @@ final class BrandPackSmoke {
         if (resolved.size() != 4) throw new AssertionError("Expected four buttons " + resolved);
         for (int i = 0; i < actionValues.size(); i++) {
             var control = resolved.get(actionValues.get(i));
-            var expectedDirection = i == 0 ? ControlDirection.LOCK : (i == 2 ? climateDir : null);
+            var expectedDirection = (actionValues.get(i) == CarAction.LOCK) ? ControlDirection.LOCK : (i == 2 ? climateDir : null);
             String expectedLockState = (isNio && i == 0) ? WidgetTree.UNLOCKED : "";
             if (control == null || !control.ready() || control.target() == null
                     || !titles.get(i).equals(control.target().title())
@@ -413,9 +420,11 @@ final class BrandPackSmoke {
         if (result[0] != null) throw new AssertionError("Phone completed before refresh: " + result[0]);
         views.setViewVisibility(node.applyAsInt(refreshLoadingView), View.VISIBLE);
         if (isNio) views.setProgressBar(node.applyAsInt(refreshLoadingView), 0, 0, true);
+        else if (isLeapmotor) views.setTextViewText(node.applyAsInt(refreshLoadingView), "正在刷新");
         update.run();
         if (result[0] != null) throw new AssertionError("Phone completed while loading: " + result[0]);
         if (isNio) views.setProgressBar(node.applyAsInt(refreshLoadingView), 0, 0, false);
+        else if (isLeapmotor) views.setTextViewText(node.applyAsInt(refreshLoadingView), "刚刚更新");
         else views.setViewVisibility(node.applyAsInt(refreshLoadingView), View.GONE);
         update.run();
         if (clicks[0] != 1 || !secondAction.id.equals(clicked[0]) || !"dispatched".equals(result[0]))
@@ -444,8 +453,10 @@ final class BrandPackSmoke {
                     throw new AssertionError("Wear prepare did not click refresh: " + request.brand());
                 views.setViewVisibility(node.applyAsInt(refreshLoadingView), View.VISIBLE);
                 if (isNio) views.setProgressBar(node.applyAsInt(refreshLoadingView), 0, 0, true);
+                else if (isLeapmotor) views.setTextViewText(node.applyAsInt(refreshLoadingView), "正在刷新");
                 update.run();
                 if (isNio) views.setProgressBar(node.applyAsInt(refreshLoadingView), 0, 0, false);
+                else if (isLeapmotor) views.setTextViewText(node.applyAsInt(refreshLoadingView), "刚刚更新");
                 else views.setViewVisibility(node.applyAsInt(refreshLoadingView), View.GONE);
                 update.run();
             };
@@ -512,7 +523,7 @@ final class BrandPackSmoke {
                 || reply.getJSONArray("mapped").length() != 4 || reply.getJSONArray("available").length() != 4
                 || reply.getJSONObject("vehicle").getInt("electricPercent") != 71
                 || reply.getJSONObject("vehicle").getInt("electricKm") != 119
-                || reply.getJSONObject("controlDirections").length() != ((isGwm || isNio) ? 2 : 1)
+                || reply.getJSONObject("controlDirections").length() != ((isGwm || isNio || isLeapmotor) ? 2 : 1)
                 || !"lock".equals(reply.getJSONObject("controlDirections").getString("lock")))
             throw new AssertionError(reply);
         views.setViewVisibility(node.applyAsInt(pack.login()), View.VISIBLE);

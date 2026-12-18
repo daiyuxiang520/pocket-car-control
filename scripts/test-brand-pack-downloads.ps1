@@ -8,7 +8,7 @@ $installerTag = 'installer-v' + $installer.elements[0].versionName
 $output = Join-Path $root 'artifacts/brand-pack-preview'
 & "$PSScriptRoot/publish-cf-pages.ps1" -CompanionTag $tag -InstallerTag $installerTag -OutputDir $output
 $html = Get-Content -LiteralPath "$output/index.html" -Raw
-foreach ($name in 'lixiang-v3.brandpack', 'deepal-v3.brandpack', 'changan-v2.brandpack', 'gwm-v1.brandpack', 'nio-v1.brandpack', 'onvo-v1.brandpack') {
+foreach ($name in 'lixiang-v3.brandpack', 'deepal-v3.brandpack', 'changan-v2.brandpack', 'gwm-v1.brandpack', 'nio-v1.brandpack', 'onvo-v1.brandpack', 'leapmotor-v1.brandpack') {
     if (!$html.Contains("./$tag/$name") -or
         (Get-FileHash -LiteralPath "$root/brand-packs/$name").Hash -ne
         (Get-FileHash -LiteralPath "$output/$tag/$name").Hash) {

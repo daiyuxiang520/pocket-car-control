@@ -30,11 +30,15 @@ record BrandPack(String id, String name, int version, String packageName, String
     private static final Pattern JUST_NOW = Pattern.compile("刚刚|just\\s+now", Pattern.CASE_INSENSITIVE);
     private static final Pattern MINUTES_AGO = Pattern.compile(
             "([0-9]{1,4})\\s*(?:分钟前|分钟之前|mins?(?:\\s+ago)?|minutes?(?:\\s+ago)?)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern HOURS_AGO = Pattern.compile(
+            "([0-9]{1,4})\\s*(?:小时前|小时之前|hrs?(?:\\s+ago)?|hours?(?:\\s+ago)?)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern DAYS_AGO = Pattern.compile(
+            "([0-9]{1,3})\\s*(?:天前|天之前|days?(?:\\s+ago)?)", Pattern.CASE_INSENSITIVE);
     private static final Pattern TIME_PREFIX = Pattern.compile(
             "^(?:更新于|更新时间[:：]?|更新[:：]|今天|updated\\s+(?:on|at)\\s*) *", Pattern.CASE_INSENSITIVE);
     private static final Pattern DATED_SECONDS = Pattern.compile("(.* [0-9]{1,2}:[0-5][0-9]):([0-5][0-9])");
     private static final Pattern UNAVAILABLE = Pattern.compile(
-            "未登录|登录已?失效|未选择车辆|无可用车辆|暂无车辆|无车辆|未绑定|离线|升级中|OTA|不可用|当前车辆不支持|开启你的蔚来之旅|开启乐道之旅");
+            "未登录|登录已?失效|未选择车辆|无可用车辆|暂无车辆|无车辆|未绑定|离线|升级中|OTA|不可用|当前车辆不支持|车端已关闭数据分享|开启你的蔚来之旅|开启乐道之旅");
 
     record OwnerLayout(String panel, String loading, String electricUnit, String fuelUnit,
                        String batteryUnit, List<String> batteryBars) {}
@@ -240,6 +244,8 @@ record BrandPack(String id, String name, int version, String packageName, String
         int seconds = 0;
         var justNow = JUST_NOW.matcher(stamp);
         var minutesAgo = MINUTES_AGO.matcher(stamp);
+        var hoursAgo = HOURS_AGO.matcher(stamp);
+        var daysAgo = DAYS_AGO.matcher(stamp);
         var yesterdayClock = YESTERDAY_CLOCK.matcher(stamp);
         if (justNow.matches()) {
             var local = Instant.ofEpochMilli(now).atZone(zone);
@@ -248,6 +254,16 @@ record BrandPack(String id, String name, int version, String packageName, String
         } else if (minutesAgo.matches()) {
             long mins = Long.parseLong(minutesAgo.group(1));
             var target = Instant.ofEpochMilli(Math.max(60_000L, now - mins * 60_000L)).atZone(zone);
+            stamp = target.toLocalDate() + " " + target.getHour() + ":" + String.format(Locale.ROOT, "%02d", target.getMinute());
+            seconds = target.getSecond();
+        } else if (hoursAgo.matches()) {
+            long hrs = Long.parseLong(hoursAgo.group(1));
+            var target = Instant.ofEpochMilli(Math.max(60_000L, now - hrs * 3_600_000L)).atZone(zone);
+            stamp = target.toLocalDate() + " " + target.getHour() + ":" + String.format(Locale.ROOT, "%02d", target.getMinute());
+            seconds = target.getSecond();
+        } else if (daysAgo.matches()) {
+            long days = Long.parseLong(daysAgo.group(1));
+            var target = Instant.ofEpochMilli(Math.max(60_000L, now - days * 86_400_000L)).atZone(zone);
             stamp = target.toLocalDate() + " " + target.getHour() + ":" + String.format(Locale.ROOT, "%02d", target.getMinute());
             seconds = target.getSecond();
         } else if (yesterdayClock.matches()) {
