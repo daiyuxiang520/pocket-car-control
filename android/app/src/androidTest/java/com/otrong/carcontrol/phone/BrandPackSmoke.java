@@ -264,7 +264,7 @@ final class BrandPackSmoke {
         var controls = pack.controls();
         var slots = controls.slots();
         boolean isGwm = "GWM".equals(pack.id());
-        boolean isNio = "NIO".equals(pack.id());
+        boolean isNio = "NIO".equals(pack.id()) || "ONVO".equals(pack.id());
         CarAction secondAction = isNio ? CarAction.TRUNK : CarAction.UNLOCK;
         CarAction climateAction = (isGwm || isNio) ? CarAction.CLIMATE : CarAction.CLIMATE_TOGGLE;
         ControlDirection climateDir = (isGwm || isNio) ? ControlDirection.OPEN : null;

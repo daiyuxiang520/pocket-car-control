@@ -1,0 +1,129 @@
+{
+  "schema": 2,
+  "id": "ONVO",
+  "name": "乐道",
+  "version": 1,
+  "minPhoneVersionCode": 179,
+  "officialVersionName": "2.11.1",
+  "packageName": "com.nio.alps",
+  "provider": "com.nio.rb.app.widget.RbAppWidgetProvider2x4",
+  "officialVersion": 21101,
+  "certificate": "6bc59b73394f7271b92ce3116723179283abdc393b2daa4878775abefd117cd9",
+  "layout": "rb_aw_widget_layout_2x4",
+  "icon": {
+    "path": "onvo/v1/icon.webp",
+    "sha256": "c007b8b3f06e7b6252500c60df419d12fd5dfd96ef4131598853f416bb339b31"
+  },
+  "changeNotes": "新增乐道 4x2 中号小组件试装适配：支持纯电续航与电量百分比车况同步，车锁、空调、后备箱、车窗、寻车、车辆守卫六项车控，以及米家/小布语音与快捷磁贴。",
+  "fields": {
+    "login": "none_vehicle_view",
+    "electric": "tv_state_remain_range",
+    "battery": "tv_state_soc_percent",
+    "charge": "tip_text_view_1",
+    "motion": "tip_text_view",
+    "time": "chronometer_time"
+  },
+  "controls": {
+    "profile": "icon_buttons",
+    "vehicleContainer": "widget_content_view",
+    "settings": [
+      "ll_setting_group",
+      "iv_setting_icon"
+    ],
+    "refresh": [
+      "ll_refresh_container",
+      "tip_view",
+      "chronometer_time",
+      "loading_bar"
+    ],
+    "iconPrefix": "rb_aw_icon_",
+    "timePrecision": "minute",
+    "loading": [
+      "loading_bar"
+    ],
+    "slots": [
+      {
+        "container": "id_cmd_btn_c_0",
+        "icon": "id_cmd_btn_0",
+        "activeIcon": "id_cmd_btn_on_0"
+      },
+      {
+        "container": "id_cmd_btn_c_1",
+        "icon": "id_cmd_btn_1",
+        "activeIcon": "id_cmd_btn_on_1"
+      },
+      {
+        "container": "id_cmd_btn_c_2",
+        "icon": "id_cmd_btn_2",
+        "activeIcon": "id_cmd_btn_on_2"
+      },
+      {
+        "container": "id_cmd_btn_c_3",
+        "icon": "id_cmd_btn_3",
+        "activeIcon": "id_cmd_btn_on_3"
+      }
+    ],
+    "actions": [
+      {
+        "id": "lock",
+        "label": "车锁",
+        "unlock": [
+          "lock_close_36"
+        ],
+        "lock": [
+          "lock_open_36"
+        ]
+      },
+      {
+        "id": "climate",
+        "label": "空调",
+        "open": [
+          "air_conditioner_close_36",
+          "air_conditioner_36"
+        ],
+        "close": [
+          "air_conditioner_open_36"
+        ]
+      },
+      {
+        "id": "trunk",
+        "label": "后备箱",
+        "open": [
+          "trunk_close_36"
+        ],
+        "close": [
+          "trunk_open_36"
+        ]
+      },
+      {
+        "id": "window_open",
+        "label": "车窗",
+        "open": [
+          "car_window_close"
+        ],
+        "close": [
+          "car_window_open"
+        ]
+      },
+      {
+        "id": "find",
+        "label": "寻车",
+        "tap": [
+          "find_car_close_36",
+          "find_car_open_36"
+        ]
+      },
+      {
+        "id": "sentry",
+        "label": "车辆守卫",
+        "open": [
+          "car_defender_off",
+          "guardmode_s"
+        ],
+        "close": [
+          "car_defender_on"
+        ]
+      }
+    ]
+  }
+}
