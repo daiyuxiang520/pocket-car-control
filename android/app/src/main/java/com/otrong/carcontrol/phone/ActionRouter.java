@@ -413,7 +413,9 @@ final class ActionRouter {
     }
 
     private static boolean legacyWear(WearTransport.Session session) {
-        return session.transport() == ModuleRegistry.Wear.VELA || session.transport() == ModuleRegistry.Wear.SPP;
+        return session.transport() == ModuleRegistry.Wear.VELA
+                || session.transport() == ModuleRegistry.Wear.SPP
+                || session.transport() == ModuleRegistry.Wear.BLUEOS_BLE;
     }
 
     void prepare(WearTransport.Session session, BandMessage request) {

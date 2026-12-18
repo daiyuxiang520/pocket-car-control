@@ -11,6 +11,10 @@ band/.lite-build/
 band/dist/
 band/node_modules/
 band/sign/
+vivo/watch/build/
+vivo/watch/dist/
+vivo/watch/node_modules/
+vivo/watch/sign/
 *.log
 .idea/
 .vscode/

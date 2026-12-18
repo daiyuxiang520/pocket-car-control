@@ -96,6 +96,7 @@ public final class MainActivity extends Activity {
     private static final int BLUETOOTH_REQUEST = 73;
     private static final int VOICE_NOTIFICATIONS_REQUEST = 74;
     private static final int GALAXY_PROXIMITY_REQUEST = 76;
+    private static final int BLUEOS_BLUETOOTH_REQUEST = 77;
     private static final long VOICE_LISTENER_CONNECT_TIMEOUT_MS = 3_000;
     private static final long GALAXY_KEY_RETURN_TIMEOUT_MS = 120_000;
     private static final long GALAXY_KEY_RECHECK_DELAY_MS = 800;
@@ -224,6 +225,8 @@ public final class MainActivity extends Activity {
     private View themePreviewShade;
     private TextView themeTitle;
     private TextView themeSummary;
+    private Button blueOsWatchButton;
+    private TextView blueOsWatchStatus;
     private Button bandDisplayButton;
     private Button autoExitButton;
     private Switch hapticsToggle;
@@ -671,6 +674,11 @@ public final class MainActivity extends Activity {
         add(bandPanel, connection, 12);
         authorize = button("授权小米设备通信", () -> app.link.authorize());
         add(bandPanel, authorize, 8);
+        blueOsWatchButton = button("蓝河手表直连（vivo / iQOO）", this::openBlueOsWatchMenu);
+        add(bandPanel, blueOsWatchButton, 8);
+        blueOsWatchStatus = text("", 12, MUTED, false);
+        blueOsWatchStatus.setVisibility(View.GONE);
+        add(bandPanel, blueOsWatchStatus, 4);
         add(bandPanel, buildWearableThemePreview(), 8);
         bandDisplayButton = button("手环布局", this::chooseBandDisplay);
         add(bandPanel, bandDisplayButton, 8);
@@ -1294,6 +1302,7 @@ public final class MainActivity extends Activity {
         authorize.setVisibility(showAuthorize ? View.VISIBLE : View.GONE);
         authorize.setEnabled(app.link.canAuthorize());
         authorize.setText(app.link.isAuthorizing() ? "正在等待小米运动健康授权…" : "授权小米设备通信");
+        updateBlueOsWatchUi();
         if (shownWifiThreshold != app.networkSuppressionMinDbm()) refreshWifiHint();
         updateLogs();
         updateVoiceControls();
@@ -2835,6 +2844,92 @@ public final class MainActivity extends Activity {
         return false;
     }
 
+    private void updateBlueOsWatchUi() {
+        if (blueOsWatchButton == null || blueOsWatchStatus == null) return;
+        boolean bound = app.link.hasBlueOsTarget();
+        blueOsWatchButton.setText(bound
+                ? "蓝河手表 · " + app.link.blueOsTargetSummary()
+                : "蓝河手表直连（vivo / iQOO）");
+        String statusText = app.link.blueOsStatus();
+        blueOsWatchStatus.setText(statusText);
+        blueOsWatchStatus.setVisibility(bound && !statusText.isEmpty() ? View.VISIBLE : View.GONE);
+    }
+
+    private void openBlueOsWatchMenu() {
+        if (!canConnectBluetooth()) {
+            requestBlueOsBluetoothPermissions();
+            return;
+        }
+        if (!app.link.hasBlueOsTarget()) {
+            showBlueOsWatchPicker();
+            return;
+        }
+        String[] actions = {
+                app.hasService() ? "立即重连手表（请先在表端打开腕上车控）" : "启动通信并连接手表",
+                "更换绑定的手表",
+                "解除绑定"
+        };
+        dialogs.builder()
+                .setTitle("蓝河手表 · " + app.link.blueOsTargetSummary())
+                .setItems(actions, (dialog, which) -> {
+                    if (which == 0) {
+                        if (app.hasService()) app.link.reconnectBlueOsWatch();
+                        else requestWearCommunication();
+                    } else if (which == 1) {
+                        showBlueOsWatchPicker();
+                    } else if (which == 2) {
+                        app.link.clearBlueOsWatch();
+                        toast("已解除蓝河手表绑定");
+                    }
+                })
+                .setNegativeButton("关闭", null)
+                .show();
+    }
+
+    private void requestBlueOsBluetoothPermissions() {
+        if (Build.VERSION.SDK_INT >= 31) {
+            List<String> needed = new ArrayList<>();
+            if (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+                needed.add(Manifest.permission.BLUETOOTH_CONNECT);
+            }
+            if (checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED) {
+                needed.add(Manifest.permission.BLUETOOTH_SCAN);
+            }
+            if (!needed.isEmpty()) {
+                requestPermissions(needed.toArray(new String[0]), BLUEOS_BLUETOOTH_REQUEST);
+                return;
+            }
+        }
+        showBlueOsWatchPicker();
+    }
+
+    private void showBlueOsWatchPicker() {
+        List<BlueOsWatchLink.Candidate> candidates = BlueOsWatchLink.bondedCandidates(this);
+        if (candidates.isEmpty()) {
+            dialogs.builder()
+                    .setTitle("蓝河手表直连（vivo / iQOO）")
+                    .setMessage("未检测到已配对的蓝牙设备。请先在系统蓝牙或「vivo 运动健康」中完成手表配对，并用 OrbitV 将蓝河版「腕上车控」RPK 安装到手表后再回来选择。")
+                    .setPositiveButton("知道了", null)
+                    .show();
+            return;
+        }
+        String[] labels = new String[candidates.size()];
+        for (int i = 0; i < candidates.size(); i++) {
+            BlueOsWatchLink.Candidate item = candidates.get(i);
+            labels[i] = (item.likelyBlueOs() ? "★ " : "") + item.displayLabel();
+        }
+        dialogs.builder()
+                .setTitle("选择已配对的蓝河手表")
+                .setItems(labels, (dialog, index) -> {
+                    BlueOsWatchLink.Candidate chosen = candidates.get(index);
+                    app.link.bindBlueOsWatch(chosen.address(), chosen.name());
+                    toast("已绑定 " + chosen.displayLabel() + "，请先在手表打开「腕上车控」");
+                    if (!app.hasService()) requestWearCommunication();
+                })
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
     private void toggleService() {
         if (app.hasService()) {
             app.setWearServiceEnabled(false);
@@ -2877,6 +2972,11 @@ public final class MainActivity extends Activity {
                         && GalaxyKeyScan.missingPermissions(this).length == 0) notice = "请允许显示监测通知后再启用监测";
                 Toast.makeText(this, notice, Toast.LENGTH_SHORT).show();
             }
+            return;
+        }
+        if (request == BLUEOS_BLUETOOTH_REQUEST) {
+            if (canConnectBluetooth()) showBlueOsWatchPicker();
+            else toast("请在系统设置里允许附近设备权限");
             return;
         }
         if (request != BLUETOOTH_REQUEST) return;

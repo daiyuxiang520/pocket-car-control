@@ -1,0 +1,472 @@
+<template>
+  <div class="screen">
+    <list class="dashboard" if="{{!confirmVisible}}">
+      <list-item type="header" class="header-item">
+        <div class="status-pill">
+          <div class="{{connectionOnline ? 'dot dot-online' : 'dot'}}"></div>
+          <text class="status-text">{{connectionText}}</text>
+        </div>
+        <div class="title-row">
+          <text class="vehicle-name">{{vehicleName}}</text>
+          <text class="motion-tag" if="{{motion}}">{{motion}}</text>
+        </div>
+      </list-item>
+
+      <list-item type="hero" class="hero-card" onclick="onTapRefresh">
+        <div class="hero-number-row">
+          <text class="hero-value">{{heroValue}}</text>
+          <text class="hero-unit" if="{{heroUnit}}">{{heroUnit}}</text>
+        </div>
+        <div class="energy-list" if="{{energyItems.length > 0}}">
+          <div class="energy-item" for="{{item in energyItems}}">
+            <text class="energy-label">{{item.text}}</text>
+            <div class="energy-track" if="{{item.hasBar}}">
+              <div class="{{item.id === 'electric' ? 'energy-fill fill-electric' : 'energy-fill fill-fuel'}}" style="width: {{item.percent}}%;"></div>
+            </div>
+          </div>
+        </div>
+        <div class="refresh-row">
+          <text class="updated-text">{{refreshing ? '正在请求手机刷新…' : updatedText}}</text>
+          <text class="refresh-action">{{refreshing ? '刷新中' : '刷新'}}</text>
+        </div>
+      </list-item>
+
+      <list-item type="toast" class="toast-banner" if="{{toastText}}">
+        <text class="toast-text">{{toastText}}</text>
+      </list-item>
+
+      <list-item type="controls" class="controls-section" if="{{slots.length > 0}}">
+        <div class="slot-grid">
+          <div
+            for="{{slot in slots}}"
+            class="{{slot.active ? 'slot-card slot-active' : (slot.ready ? 'slot-card slot-ready' : 'slot-card slot-disabled')}}"
+            onclick="onTapSlot(slot.id)"
+          >
+            <text class="{{slot.ready ? 'slot-label' : 'slot-label slot-label-muted'}}">{{slot.label}}</text>
+            <text class="slot-hint" if="{{slot.hint}}">{{slot.hint}}</text>
+          </div>
+        </div>
+      </list-item>
+
+      <list-item type="empty" class="empty-card" if="{{slots.length === 0}}">
+        <text class="empty-text">{{emptyText}}</text>
+      </list-item>
+
+      <list-item type="footer" class="footer-spacer"></list-item>
+    </list>
+
+    <div class="confirm-sheet" if="{{confirmVisible}}">
+      <text class="confirm-title">{{confirmTitle}}</text>
+      <text class="confirm-body">{{confirmBody}}</text>
+      <div class="confirm-actions">
+        <input
+          class="btn-cancel"
+          type="button"
+          value="取消"
+          onclick="onCancelConfirm"
+        />
+        <input
+          class="btn-confirm"
+          type="button"
+          value="{{executing ? '执行中…' : '确认执行'}}"
+          onclick="onConfirmExecute"
+        />
+      </div>
+    </div>
+  </div>
+</template>
+
+<script>
+import { createWatchAppSession } from '../lib/runtime.js'
+
+export default {
+  data: {
+    vehicleName: '我的座驾',
+    connectionText: '等待手机连接',
+    connectionOnline: false,
+    heroValue: '—',
+    heroUnit: '',
+    motion: '',
+    energyItems: [],
+    updatedText: '打开手机端「口袋车控」连接',
+    refreshing: false,
+    slots: [],
+    emptyText: '在手机「穿戴设备 → 蓝河手表」点击连接',
+    confirmVisible: false,
+    confirmTitle: '',
+    confirmBody: '',
+    executing: false,
+    toastText: ''
+  },
+
+  onInit() {
+    const page = this
+    this._session = createWatchAppSession(function (state) {
+      page.vehicleName = state.vehicleName
+      page.connectionText = state.connectionText
+      page.connectionOnline = state.connectionOnline
+      page.heroValue = state.heroValue
+      page.heroUnit = state.heroUnit
+      page.motion = state.motion
+      page.energyItems = state.energyItems
+      page.updatedText = state.updatedText
+      page.refreshing = state.refreshing
+      page.slots = state.slots
+      page.emptyText = state.emptyText
+      page.confirmVisible = state.confirmVisible
+      page.confirmTitle = state.confirmTitle
+      page.confirmBody = state.confirmBody
+      page.executing = state.executing
+      page.toastText = state.toastText
+    })
+  },
+
+  onShow() {
+    if (this._session) this._session.onShow()
+  },
+
+  onHide() {
+    if (this._session) this._session.onHide()
+  },
+
+  onDestroy() {
+    if (this._session) {
+      this._session.onDestroy()
+      this._session = null
+    }
+  },
+
+  onTapRefresh() {
+    if (this._session) this._session.tapRefresh()
+  },
+
+  onTapSlot(actionId) {
+    if (this._session) this._session.tapSlot(actionId)
+  },
+
+  onConfirmExecute() {
+    if (this._session) this._session.confirmExecute()
+  },
+
+  onCancelConfirm() {
+    if (this._session) this._session.dismissConfirm()
+  }
+}
+</script>
+
+<style>
+.screen {
+  width: 466px;
+  height: 466px;
+  background-color: #0f171e;
+  flex-direction: column;
+  align-items: center;
+}
+
+.dashboard {
+  width: 466px;
+  height: 466px;
+  padding-left: 44px;
+  padding-right: 44px;
+  flex-direction: column;
+}
+
+.header-item {
+  width: 378px;
+  padding-top: 32px;
+  padding-bottom: 8px;
+  flex-direction: column;
+  align-items: center;
+}
+
+.status-pill {
+  height: 34px;
+  padding-left: 14px;
+  padding-right: 14px;
+  border-radius: 17px;
+  background-color: #192631;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+}
+
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 5px;
+  margin-right: 8px;
+  background-color: #6b7d8a;
+}
+
+.dot-online {
+  background-color: #6ee7b7;
+}
+
+.status-text {
+  color: #cbd9e2;
+  font-size: 20px;
+  lines: 1;
+}
+
+.title-row {
+  margin-top: 8px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+}
+
+.vehicle-name {
+  color: #eff6f9;
+  font-size: 26px;
+  font-weight: bold;
+  lines: 1;
+  text-overflow: ellipsis;
+}
+
+.motion-tag {
+  margin-left: 10px;
+  padding-left: 10px;
+  padding-right: 10px;
+  height: 28px;
+  border-radius: 14px;
+  background-color: #203643;
+  color: #9ae8ce;
+  font-size: 18px;
+  lines: 1;
+}
+
+.hero-card {
+  width: 378px;
+  margin-top: 6px;
+  padding: 16px 18px;
+  border-radius: 24px;
+  background-color: #182530;
+  flex-direction: column;
+  align-items: center;
+}
+
+.hero-number-row {
+  flex-direction: row;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.hero-value {
+  color: #f5fbfd;
+  font-size: 52px;
+  font-weight: bold;
+  lines: 1;
+}
+
+.hero-unit {
+  margin-left: 6px;
+  margin-bottom: 8px;
+  color: #9fb4c2;
+  font-size: 22px;
+  lines: 1;
+}
+
+.energy-list {
+  width: 342px;
+  margin-top: 8px;
+  flex-direction: column;
+}
+
+.energy-item {
+  width: 342px;
+  margin-top: 6px;
+  flex-direction: column;
+}
+
+.energy-label {
+  color: #cde0ea;
+  font-size: 20px;
+  lines: 1;
+}
+
+.energy-track {
+  width: 342px;
+  height: 8px;
+  margin-top: 4px;
+  border-radius: 4px;
+  background-color: #2b3e4c;
+}
+
+.energy-fill {
+  height: 8px;
+  border-radius: 4px;
+}
+
+.fill-electric {
+  background-color: #5eead4;
+}
+
+.fill-fuel {
+  background-color: #fbbf24;
+}
+
+.refresh-row {
+  width: 342px;
+  margin-top: 12px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.updated-text {
+  width: 256px;
+  color: #95aab8;
+  font-size: 18px;
+  lines: 1;
+  text-overflow: ellipsis;
+}
+
+.refresh-action {
+  color: #7ee7c8;
+  font-size: 20px;
+  font-weight: bold;
+  lines: 1;
+}
+
+.toast-banner {
+  width: 378px;
+  margin-top: 8px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background-color: #243b4a;
+  justify-content: center;
+}
+
+.toast-text {
+  color: #f0f9ff;
+  font-size: 20px;
+  text-align: center;
+  lines: 2;
+}
+
+.controls-section {
+  width: 378px;
+  margin-top: 10px;
+  flex-direction: column;
+}
+
+.slot-grid {
+  width: 378px;
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+.slot-card {
+  width: 183px;
+  height: 84px;
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border-radius: 20px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.slot-ready {
+  background-color: #1e313f;
+}
+
+.slot-active {
+  background-color: #1d443d;
+}
+
+.slot-disabled {
+  background-color: #16212a;
+}
+
+.slot-label {
+  color: #f1f8fb;
+  font-size: 24px;
+  font-weight: bold;
+  lines: 1;
+  text-overflow: ellipsis;
+}
+
+.slot-label-muted {
+  color: #7b909e;
+}
+
+.slot-hint {
+  margin-top: 4px;
+  color: #9bb1bf;
+  font-size: 17px;
+  lines: 1;
+  text-overflow: ellipsis;
+}
+
+.empty-card {
+  width: 378px;
+  margin-top: 10px;
+  padding: 18px 16px;
+  border-radius: 20px;
+  background-color: #17232d;
+  justify-content: center;
+}
+
+.empty-text {
+  color: #9cb2c0;
+  font-size: 20px;
+  text-align: center;
+  lines: 3;
+}
+
+.footer-spacer {
+  width: 378px;
+  height: 48px;
+}
+
+.confirm-sheet {
+  width: 466px;
+  height: 466px;
+  padding: 64px 52px 56px;
+  background-color: #0f171e;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.confirm-title {
+  color: #f3f9fc;
+  font-size: 30px;
+  font-weight: bold;
+  text-align: center;
+  lines: 2;
+}
+
+.confirm-body {
+  color: #aec2cf;
+  font-size: 21px;
+  text-align: center;
+  lines: 3;
+}
+
+.confirm-actions {
+  width: 356px;
+  flex-direction: row;
+  justify-content: space-between;
+}
+
+.btn-cancel {
+  width: 168px;
+  height: 68px;
+  border-radius: 34px;
+  background-color: #22323e;
+  color: #d6e4ec;
+  font-size: 24px;
+}
+
+.btn-confirm {
+  width: 174px;
+  height: 68px;
+  border-radius: 34px;
+  background-color: #1f6f5c;
+  color: #f4fbf9;
+  font-size: 24px;
+}
+</style>
