@@ -19,8 +19,8 @@ record BrandPack(String id, String name, int version, String packageName, String
                  long officialVersion, String certificate, String layout, String vehicleName,
                  String login, String noCar, String total, String totalUnit, String totalLabel,
                  String electric, String battery, List<String> electricBars,
-                 String fuel, String deputyFuel, List<String> fuelBars, String charge,
-                 String motion, String time, OwnerLayout owner, LiAuto.Profile controls, OwnerButtons ownerButtons,
+                 String fuel, String deputyFuel, List<String> fuelBars, String charge, List<String> charges,
+                 String motion, String time, List<String> times, OwnerLayout owner, LiAuto.Profile controls, OwnerButtons ownerButtons,
                  int minPhoneVersionCode, String officialVersionName, BrandIcon icon, BrandIcon darkIcon,
                  String changeNotes, String payloadSha256) {
     private static final String RESOURCE_NAME = "[a-zA-Z_][a-zA-Z_0-9]{0,79}";
@@ -137,13 +137,15 @@ record BrandPack(String id, String name, int version, String packageName, String
         List<String> electricBars = fields.has("electricBars") ? resources(fields, "electricBars") : List.of();
         List<String> fuelBars = fields.has("fuelBars") ? resources(fields, "fuelBars") : List.of();
         boolean optionalEnergyMeta = owner != null || (controls != null && controls.isIconButtons());
+        List<String> charges = resourceOrList(fields, "charge", optionalEnergyMeta);
+        List<String> times = resourceOrList(fields, "time", false);
         return new BrandPack(id, field(value, "name", "[^\\p{C}]{1,24}"), version, packageName,
                 field(value, "provider", "[A-Za-z_$][A-Za-z0-9_$]*(\\.[A-Za-z_$][A-Za-z0-9_$]*)+"),
                 value.getLong("officialVersion"), field(value, "certificate", "[a-f0-9]{64}"), resource(value, "layout"),
                 vehicleName, resource(fields, "login"), noCar, total, totalUnit, totalLabel,
                 electric, optionalResource(fields, "battery", optionalEnergyMeta), electricBars,
-                fuel, deputyFuel, fuelBars, optionalResource(fields, "charge", optionalEnergyMeta),
-                resource(fields, "motion"), resource(fields, "time"), owner, controls, ownerButtons,
+                fuel, deputyFuel, fuelBars, charges.isEmpty() ? "" : charges.get(0), charges,
+                resource(fields, "motion"), times.get(0), times, owner, controls, ownerButtons,
                 minPhoneVersionCode, officialVersionName, icon, darkIcon, changeNotes, normalizedDigest);
     }
 
@@ -165,6 +167,28 @@ record BrandPack(String id, String name, int version, String packageName, String
 
     private static String optionalResource(JSONObject fields, String key, boolean allowMissing) throws JSONException {
         return allowMissing && !fields.has(key) ? "" : resource(fields, key);
+    }
+
+    private static List<String> resourceOrList(JSONObject fields, String key, boolean allowMissing) throws JSONException {
+        if (!fields.has(key)) {
+            if (allowMissing) return List.of();
+            throw new JSONException("缺少字段 " + key);
+        }
+        Object raw = fields.get(key);
+        if (raw instanceof org.json.JSONArray) {
+            List<String> list = resources(fields, key);
+            if (list.isEmpty()) throw new JSONException("无效字段 " + key);
+            return list;
+        }
+        return List.of(resource(fields, key));
+    }
+
+    private static String firstText(Function<String, String> text, List<String> keys) {
+        for (String key : keys) {
+            String v = text.apply(key);
+            if (v != null && !v.trim().isEmpty()) return v;
+        }
+        return "";
     }
 
     boolean matchesLayout(String candidate) {
@@ -239,7 +263,7 @@ record BrandPack(String id, String name, int version, String packageName, String
             percent = distance;
             distance = "";
         }
-        String label = text.apply(time);
+        String label = firstText(text, times);
         String stamp = TIME_PREFIX.matcher(label.trim()).replaceFirst("").replaceFirst(" *更新$", "").trim();
         int seconds = 0;
         var justNow = JUST_NOW.matcher(stamp);
@@ -291,7 +315,7 @@ record BrandPack(String id, String name, int version, String packageName, String
             stamp = datedSeconds.group(1);
             seconds = Integer.parseInt(datedSeconds.group(2));
         }
-        String charging = charge.isEmpty() ? "" : text.apply(charge);
+        String charging = charges.isEmpty() ? "" : firstText(text, charges);
         String detail = status.isEmpty() ? charging : status + (charging.isEmpty() ? "" : " · " + charging);
         if (detail.length() > 80) detail = detail.substring(0, 80);
         var totalDistance = units("", "");

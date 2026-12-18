@@ -130,7 +130,8 @@ final class WidgetTree {
     private boolean activeLoadingView(View view) {
         if (view == null) return false;
         if (view instanceof ProgressBar bar) return bar.isIndeterminate();
-        if (view instanceof TextView && java.util.Objects.equals(config.time, resource(view))) {
+        if (view instanceof TextView && (java.util.Objects.equals(config.time, resource(view))
+                || (config.pack != null && config.pack.times().contains(resource(view))))) {
             return text(view).matches("(?i).*(正在刷新|刷新中|加载中|更新中|获取中|refreshing|loading).*");
         }
         return true;
@@ -474,7 +475,8 @@ final class WidgetTree {
                 + "|" + text(named(root, config.pack.electric()))
                 + "|" + text(named(root, config.pack.battery()))
                 + "|" + text(named(root, config.pack.fuel()))
-                + "|" + text(named(root, config.pack.charge()));
+                + "|" + firstVisibleText(root, config.pack.charges())
+                + "|" + firstVisibleText(root, config.pack.times());
         return version + "|" + slot + (activeSlotView ? "|on|" : "|") + match.action().id + "|" + match.lockState() + "|"
                 + (match.direction() == null ? "" : match.direction().id)
                 + "|" + text(named(root, config.mileageValue)) + "|" + text(named(root, config.time))
@@ -598,6 +600,14 @@ final class WidgetTree {
         if (view == null) return "";
         CharSequence label = view.getContentDescription();
         return label == null ? "" : label.toString();
+    }
+
+    private String firstVisibleText(View root, List<String> names) {
+        for (String name : names) {
+            String value = text(named(root, name));
+            if (!value.isEmpty()) return value;
+        }
+        return "";
     }
 
     private String text(View view) {

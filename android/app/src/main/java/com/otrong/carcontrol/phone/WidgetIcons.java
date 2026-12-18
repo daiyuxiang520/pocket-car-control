@@ -306,6 +306,8 @@ final class WidgetIcons {
             // Resolve the installed provider's resource names instead of using build-specific IDs.
             int id = resources.getIdentifier(config.iconPrefix + name, "mipmap", config.packageName);
             if (id == 0) id = resources.getIdentifier(config.iconPrefix + name, "drawable", config.packageName);
+            if (id == 0) id = resources.getIdentifier(name, "mipmap", config.packageName);
+            if (id == 0) id = resources.getIdentifier(name, "drawable", config.packageName);
             if (id == 0) continue;
             try {
                 Drawable loaded = resources.getDrawable(id, null);

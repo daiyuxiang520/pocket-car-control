@@ -15,6 +15,9 @@
 - 新增零跑（`com.dahua.leapmotor`）v1 在线品牌适配包与相对时间/加载态扩展：
   - 适配零跑官方 4×2 车主大组件（`AlphaWidgetProvider` / `lpcar_widget_big`），支持纯电与增程双续航及三态进度条、「刚刚更新」「N 小时前」「N 天前」相对时间解析、时间文本刷新态识别及未登录资讯卡/关闭数据分享卡拦截。
   - 支持独立解锁、独立闭锁、空调（灰/绿状态区分）、后备箱（灰/绿状态区分）四项车控，以及 `LEAPMOTOR_EXTERNAL` 米家语音、OPPO 小布确认页与快捷磁贴。
+- 新增岚图（`com.voyah.fassistant`）v1 在线品牌适配包与多候选字段扩展：
+  - 适配岚图汽车官方新版 4×2 小组件（`BigCarWidgetProviderNewStyle` / `layout_widget_car_newstyle`），支持 `fields.time` 与 `fields.charge` 多候选视图回退以同时兼容纯电与增程/插混车型布局。
+  - 支持车锁、车窗、寻车及可选空调车控（自动跳过「扫一扫」跳转入口），以及 `VOYAH_EXTERNAL` 米家语音、OPPO 小布确认页与快捷磁贴。
 - 仅更新手机端，构建号 179；Watch、Vela 和安装助手版本不变。
 
 ## 手机 0.6.10

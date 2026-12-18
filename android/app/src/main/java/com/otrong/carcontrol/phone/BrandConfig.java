@@ -218,6 +218,7 @@ final class BrandConfig {
     static final String NIO_NAMESPACE = "NIO_EXTERNAL";
     static final String ONVO_NAMESPACE = "ONVO_EXTERNAL";
     static final String LEAPMOTOR_NAMESPACE = "LEAPMOTOR_EXTERNAL";
+    static final String VOYAH_NAMESPACE = "VOYAH_EXTERNAL";
 
     static boolean knownVoiceNamespace(String namespace) {
         return namespace != null
