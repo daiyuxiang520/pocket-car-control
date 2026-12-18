@@ -1,0 +1,136 @@
+{
+  "schema": 2,
+  "id": "GWM",
+  "name": "长城汽车",
+  "version": 1,
+  "minPhoneVersionCode": 179,
+  "officialVersionName": "2.2.5",
+  "packageName": "com.gwm.fusion",
+  "provider": "com.gwm.widgets.MiddleAppWidgetProvider",
+  "officialVersion": 2250,
+  "certificate": "3f22fc746f95bb0eab0dec0fb49fe71b7f8a7dc9d7e19feab1e36e20adf99267",
+  "layout": "widget_layout_layout_middle",
+  "icon": {
+    "path": "gwm/v1/icon.webp",
+    "sha256": "fd6b24cf604b8631bc1b51a525719d33f7b6d0d5d06db5db2b34861740d701cc"
+  },
+  "changeNotes": "新增长城汽车 4x2 中号小组件试装适配：支持插混/纯电/燃油/双油箱车况同步，闭锁、解锁、空调、切换车窗、寻车、尾门六项车控，以及米家/小布语音与快捷磁贴。",
+  "fields": {
+    "login": "appwidget_un_login_layout",
+    "noCar": "appwidget_no_car_layout",
+    "total": "appwidget_mileage",
+    "totalUnit": "appwidget_mileage_unit",
+    "totalLabel": "appwidget_mileage_desc",
+    "electric": "appwidget_electric_mileage",
+    "battery": "appwidget_single_electric_count",
+    "electricBars": [
+      "appwidget_single_electric_progress",
+      "appwidget_electric_progress"
+    ],
+    "fuel": "appwidget_main_oil_mileage",
+    "deputyFuel": "appwidget_deputy_oil_mileage",
+    "fuelBars": [
+      "appwidget_single_oil_progress",
+      "appwidget_main_oil_progress",
+      "appwidget_deputy_oil_progress"
+    ],
+    "charge": "appwidget_status_charging",
+    "motion": "appwidget_status_car_status",
+    "time": "appwidget_update_time"
+  },
+  "controls": {
+    "profile": "icon_buttons",
+    "vehicleContainer": "appwidget_car_layout",
+    "settings": "appwidget_sort_config",
+    "refresh": [
+      "appwidget_refresh_layout",
+      "appwidget_update",
+      "appwidget_update_time"
+    ],
+    "iconPrefix": "widget_ic_control_",
+    "timePrecision": "minute",
+    "loading": [
+      "tv_default_loading",
+      "appwidget_loading"
+    ],
+    "slots": [
+      {
+        "container": "appwidget_remote_function_one",
+        "icon": "appwidget_remote_function_one_icon",
+        "progress": "appwidget_remote_function_one_status"
+      },
+      {
+        "container": "appwidget_remote_function_two",
+        "icon": "appwidget_remote_function_two_icon",
+        "progress": "appwidget_remote_function_two_status"
+      },
+      {
+        "container": "appwidget_remote_function_three",
+        "icon": "appwidget_remote_function_three_icon",
+        "progress": "appwidget_remote_function_three_status"
+      },
+      {
+        "container": "appwidget_remote_function_four",
+        "icon": "appwidget_remote_function_four_icon",
+        "progress": "appwidget_remote_function_four_status"
+      }
+    ],
+    "actions": [
+      {
+        "id": "lock",
+        "label": "闭锁",
+        "direction": "lock",
+        "tap": [
+          "lock",
+          "lock_high_light"
+        ]
+      },
+      {
+        "id": "unlock",
+        "label": "解锁",
+        "tap": [
+          "unlock",
+          "unlock_high_light"
+        ]
+      },
+      {
+        "id": "climate",
+        "label": "空调",
+        "open": [
+          "air"
+        ],
+        "close": [
+          "air_high_light"
+        ]
+      },
+      {
+        "id": "window_toggle",
+        "label": "切换车窗",
+        "tap": [
+          "window",
+          "window_high_light"
+        ]
+      },
+      {
+        "id": "find",
+        "label": "寻车",
+        "tap": [
+          "search_car",
+          "flash_whistle",
+          "whistle",
+          "flash"
+        ]
+      },
+      {
+        "id": "trunk",
+        "label": "尾门",
+        "open": [
+          "back_door"
+        ],
+        "close": [
+          "back_door_hight_light"
+        ]
+      }
+    ]
+  }
+}

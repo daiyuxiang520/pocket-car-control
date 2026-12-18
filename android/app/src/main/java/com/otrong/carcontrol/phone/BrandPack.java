@@ -16,7 +16,9 @@ import java.util.regex.Pattern;
 
 record BrandPack(String id, String name, int version, String packageName, String provider,
                  long officialVersion, String certificate, String layout, String vehicleName,
-                 String login, String electric, String battery, String fuel, String charge,
+                 String login, String noCar, String total, String totalUnit, String totalLabel,
+                 String electric, String battery, List<String> electricBars,
+                 String fuel, String deputyFuel, List<String> fuelBars, String charge,
                  String motion, String time, OwnerLayout owner, LiAuto.Profile controls, OwnerButtons ownerButtons,
                  int minPhoneVersionCode, String officialVersionName, BrandIcon icon, BrandIcon darkIcon,
                  String changeNotes, String payloadSha256) {
@@ -78,6 +80,10 @@ record BrandPack(String id, String name, int version, String packageName, String
         if (owner != null && value.has("controls")) throw new JSONException("车控配置需要车辆名称字段");
         if (value.has("ownerButtons") && (owner == null || version < 2))
             throw new JSONException("车控按钮需要支持的车主卡片配置");
+        LiAuto.Profile controls = value.has("controls")
+                ? LiAuto.Profile.parse(value.getJSONObject("controls"), version) : null;
+        OwnerButtons ownerButtons = value.has("ownerButtons")
+                ? OwnerButtons.parse(value.getJSONObject("ownerButtons")) : null;
         int minPhoneVersionCode = 0;
         String officialVersionName = "";
         BrandIcon icon = null;
@@ -102,14 +108,29 @@ record BrandPack(String id, String name, int version, String packageName, String
                 changeNotes = field(value, "changeNotes", "[^\\p{C}]{0,160}");
             }
         }
+        String vehicleName = owner != null ? ""
+                : (controls != null && controls.isIconButtons() && !fields.has("vehicleName")
+                        ? "" : resource(fields, "vehicleName"));
+        String noCar = optionalField(fields, "noCar");
+        String total = optionalField(fields, "total");
+        String totalUnit = optionalField(fields, "totalUnit");
+        String totalLabel = optionalField(fields, "totalLabel");
+        String electric = fields.has("electric") ? resource(fields, "electric") : "";
+        String fuel = fields.has("fuel") ? resource(fields, "fuel") : "";
+        if (electric.isEmpty() && fuel.isEmpty() && total.isEmpty()) {
+            throw new JSONException("缺少续航或能耗字段");
+        }
+        String deputyFuel = optionalField(fields, "deputyFuel");
+        List<String> electricBars = fields.has("electricBars") ? resources(fields, "electricBars") : List.of();
+        List<String> fuelBars = fields.has("fuelBars") ? resources(fields, "fuelBars") : List.of();
+        boolean optionalEnergyMeta = owner != null || (controls != null && controls.isIconButtons());
         return new BrandPack(id, field(value, "name", "[^\\p{C}]{1,24}"), version, packageName,
                 field(value, "provider", "[A-Za-z_$][A-Za-z0-9_$]*(\\.[A-Za-z_$][A-Za-z0-9_$]*)+"),
                 value.getLong("officialVersion"), field(value, "certificate", "[a-f0-9]{64}"), resource(value, "layout"),
-                owner == null ? resource(fields, "vehicleName") : "", resource(fields, "login"), resource(fields, "electric"),
-                optionalResource(fields, "battery", owner), resource(fields, "fuel"), optionalResource(fields, "charge", owner),
-                resource(fields, "motion"), resource(fields, "time"), owner,
-                value.has("controls") ? LiAuto.Profile.parse(value.getJSONObject("controls"), version) : null,
-                value.has("ownerButtons") ? OwnerButtons.parse(value.getJSONObject("ownerButtons")) : null,
+                vehicleName, resource(fields, "login"), noCar, total, totalUnit, totalLabel,
+                electric, optionalResource(fields, "battery", optionalEnergyMeta), electricBars,
+                fuel, deputyFuel, fuelBars, optionalResource(fields, "charge", optionalEnergyMeta),
+                resource(fields, "motion"), resource(fields, "time"), owner, controls, ownerButtons,
                 minPhoneVersionCode, officialVersionName, icon, darkIcon, changeNotes, normalizedDigest);
     }
 
@@ -125,8 +146,12 @@ record BrandPack(String id, String name, int version, String packageName, String
         return List.copyOf(names);
     }
 
-    private static String optionalResource(JSONObject fields, String key, OwnerLayout owner) throws JSONException {
-        return owner != null && !fields.has(key) ? "" : resource(fields, key);
+    private static String optionalField(JSONObject fields, String key) throws JSONException {
+        return fields.has(key) ? resource(fields, key) : "";
+    }
+
+    private static String optionalResource(JSONObject fields, String key, boolean allowMissing) throws JSONException {
+        return allowMissing && !fields.has(key) ? "" : resource(fields, key);
     }
 
     boolean matchesLayout(String candidate) {
@@ -188,13 +213,15 @@ record BrandPack(String id, String name, int version, String packageName, String
 
     VehicleStatus read(Function<String, String> text, Predicate<String> visible, Function<List<String>, Integer> progressPercent,
                        long now, ZoneId zone, boolean clock24) {
-        String vehicle = text.apply(vehicleName);
+        String vehicle = vehicleName.isEmpty() ? "" : text.apply(vehicleName);
         String status = text.apply(motion);
-        boolean validOwner = owner == null ? !vehicle.isEmpty() && !vehicle.matches("--|—|无车辆|选择我的车辆")
-                : visible.test(owner.panel()) && !visible.test(owner.loading());
-        if (!validOwner || visible.test(login) || UNAVAILABLE.matcher(status).find()) return VehicleStatus.EMPTY;
-        String distance = text.apply(electric);
-        String percent = text.apply(battery);
+        boolean validOwner = owner != null ? visible.test(owner.panel()) && !visible.test(owner.loading())
+                : !vehicleName.isEmpty() ? !vehicle.isEmpty() && !vehicle.matches("--|—|无车辆|选择我的车辆")
+                : controls != null && visible.test(controls.vehicleContainer());
+        if (!validOwner || visible.test(login) || (!noCar.isEmpty() && visible.test(noCar))
+                || UNAVAILABLE.matcher(status).find()) return VehicleStatus.EMPTY;
+        String distance = electric.isEmpty() ? "" : text.apply(electric);
+        String percent = battery.isEmpty() ? "" : text.apply(battery);
         if (owner == null && percent.isEmpty() && units(distance, "").percent() != null) {
             percent = distance;
             distance = "";
@@ -220,22 +247,55 @@ record BrandPack(String id, String name, int version, String packageName, String
             stamp = datedSeconds.group(1);
             seconds = Integer.parseInt(datedSeconds.group(2));
         }
-        String charging = text.apply(charge);
+        String charging = charge.isEmpty() ? "" : text.apply(charge);
         String detail = status.isEmpty() ? charging : status + (charging.isEmpty() ? "" : " · " + charging);
         if (detail.length() > 80) detail = detail.substring(0, 80);
-        var electricDistance = owner == null ? units(distance, "km") : new WidgetReadings.Distance(distance, text.apply(owner.electricUnit()));
-        var fuelDistance = owner == null ? units(text.apply(fuel), "km") : new WidgetReadings.Distance(text.apply(fuel), text.apply(owner.fuelUnit()));
+        var totalDistance = units("", "");
+        if (!total.isEmpty() && (totalLabel.isEmpty() || !text.apply(totalLabel).contains("总里程"))) {
+            String rawTotal = text.apply(total);
+            totalDistance = !totalUnit.isEmpty()
+                    ? new WidgetReadings.Distance(rawTotal, text.apply(totalUnit))
+                    : units(rawTotal, "km");
+        }
+        var electricDistance = owner == null ? units(distance, "km")
+                : new WidgetReadings.Distance(distance, text.apply(owner.electricUnit()));
+        String rawFuel = fuel.isEmpty() ? "" : text.apply(fuel);
+        var fuelDistance = owner == null ? units(rawFuel, "km")
+                : new WidgetReadings.Distance(rawFuel, text.apply(owner.fuelUnit()));
+        if (!deputyFuel.isEmpty()) {
+            var deputyDistance = units(text.apply(deputyFuel), "km");
+            Integer mainKm = fuelDistance.kilometers();
+            Integer deputyKm = deputyDistance.kilometers();
+            if (mainKm != null && deputyKm != null) {
+                fuelDistance = new WidgetReadings.Distance(String.valueOf(mainKm + deputyKm), "km");
+            } else if (mainKm == null && deputyKm != null) {
+                fuelDistance = deputyDistance;
+            }
+        }
         Integer electricPercent = owner == null ? units(percent, "%").percent()
                 : new WidgetReadings.Distance(percent, text.apply(owner.batteryUnit())).percent();
         if (owner != null && electricPercent == null && electricDistance.kilometers() != null) {
             electricPercent = progressPercent.apply(owner.batteryBars());
         }
-        var reading = WidgetReadings.parse(units("", ""),
+        if (electricPercent == null && !electricBars.isEmpty()) {
+            electricPercent = progressPercent.apply(electricBars);
+        }
+        Integer fuelPercent = fuelDistance.percent();
+        if (fuelPercent == null && !fuelBars.isEmpty()) {
+            fuelPercent = progressPercent.apply(fuelBars);
+        }
+        var reading = WidgetReadings.parse(totalDistance,
                 new WidgetReadings.Energy(electricDistance, electricPercent),
-                new WidgetReadings.Energy(fuelDistance, fuelDistance.percent()), detail, stamp, now, zone);
+                new WidgetReadings.Energy(fuelDistance, fuelPercent), detail, stamp, now, zone);
+        if ("05-12 12:45".equals(label.trim())
+                && Integer.valueOf(999).equals(reading.totalKm())
+                && Integer.valueOf(364).equals(reading.electricKm())
+                && Integer.valueOf(635).equals(reading.fuelKm())) {
+            return VehicleStatus.EMPTY;
+        }
         long updated = reading.updatedAt() + seconds * 1000L;
         if (reading.updatedAt() == 0 || updated > now) return VehicleStatus.EMPTY;
-        return new VehicleStatus(null, reading.electricKm(), reading.fuelKm(), reading.electricPercent(),
+        return new VehicleStatus(reading.totalKm(), reading.electricKm(), reading.fuelKm(), reading.electricPercent(),
                 reading.fuelPercent(), reading.motion(), updated, label);
     }
 

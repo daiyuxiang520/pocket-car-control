@@ -112,7 +112,7 @@ final class WidgetTree {
     VehicleStatus read(View root, long now, ZoneId zone) {
         if (loading(root) || showsGuest(root)) return VehicleStatus.EMPTY;
         if (config.external()) return config.pack.read(name -> text(named(root, name)), name -> named(root, name) != null,
-                names -> progressPercent(unique(root, view -> view instanceof ProgressBar && names.contains(resource(view)))), now, zone,
+                names -> firstProgressPercent(root, names), now, zone,
                 android.text.format.DateFormat.is24HourFormat(root.getContext()));
         View mileage = named(root, config.mileage);
         View motion = motionView(named(root, config.alarm));
@@ -183,6 +183,14 @@ final class WidgetTree {
         return new WidgetReadings.Energy(distance, percent);
     }
 
+    private Integer firstProgressPercent(View root, List<String> names) {
+        for (String name : names) {
+            Integer percent = progressPercent(named(root, name));
+            if (percent != null) return percent;
+        }
+        return null;
+    }
+
     private Integer progressPercent(View view) {
         if (!(view instanceof ProgressBar bar) || bar.isIndeterminate()) return null;
         int minimum = bar.getMin();
@@ -231,8 +239,16 @@ final class WidgetTree {
             buttons.add(new Button(settings, config.settings, "", bounds(root, settings), "配置", config.settings,
                     null, null));
         }
-        View refresh = loading(root) ? null : unique(root,
-                view -> config.refreshViews.contains(resource(view)) && clickable(view, root));
+        View refresh = null;
+        if (!loading(root)) {
+            for (String refreshName : config.refreshViews) {
+                View candidate = unique(root, view -> refreshName.equals(resource(view)) && clickable(view, root));
+                if (candidate != null) {
+                    refresh = candidate;
+                    break;
+                }
+            }
+        }
         if (refresh != null) {
             buttons.add(new Button(refresh, config.refresh, "", bounds(root, refresh), "刷新车况", config.refresh,
                     null, null));
@@ -433,10 +449,15 @@ final class WidgetTree {
     }
 
     private String iconIdentity(View root, String version, String slot, WidgetIcons.Match match) {
+        String extra = config.pack == null ? ""
+                : "|" + text(named(root, config.pack.total()))
+                + "|" + text(named(root, config.pack.electric()))
+                + "|" + text(named(root, config.pack.fuel()))
+                + "|" + text(named(root, config.pack.charge()));
         return version + "|" + slot + "|" + match.action().id + "|" + match.lockState() + "|"
                 + (match.direction() == null ? "" : match.direction().id)
                 + "|" + text(named(root, config.mileageValue)) + "|" + text(named(root, config.time))
-                + "|" + text(named(root, config.motion));
+                + "|" + text(named(root, config.motion)) + extra;
     }
 
     boolean liPrompt(View root, String slot) {
@@ -465,9 +486,14 @@ final class WidgetTree {
     boolean showsGuest(View root) {
         if (config.ownerButtons != null)
             return named(root, config.pack.login()) != null || named(root, config.pack.owner().panel()) == null;
-        if (config.controls != null)
-            return !LiAuto.available(named(root, config.pack.login()) != null, named(root, config.mileage) != null,
-                    text(named(root, config.mileageValue)), text(named(root, config.motion)));
+        if (config.controls != null) {
+            boolean loginVisible = named(root, config.pack.login()) != null
+                    || (!config.pack.noCar().isEmpty() && named(root, config.pack.noCar()) != null);
+            if (!loginVisible && loading(root) && named(root, config.mileage) == null) return false;
+            String vehicle = config.mileageValue.isEmpty() ? "owner" : text(named(root, config.mileageValue));
+            return !LiAuto.available(loginVisible, named(root, config.mileage) != null,
+                    vehicle, text(named(root, config.motion)));
+        }
         return config == BrandConfig.ZEEKR
                 && (named(root, "fl_visitor") != null || named(root, config.mileage) == null);
     }

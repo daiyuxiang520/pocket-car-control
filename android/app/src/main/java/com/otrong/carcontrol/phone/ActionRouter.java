@@ -435,7 +435,10 @@ final class ActionRouter {
         confirmations.clearWearable();
         var widgets = app.widgets;
         var card = widgets.primary();
-        String vehicle = widgets.liVehicle();
+        boolean hasVehicleName = !app.brand.mileageValue.isEmpty();
+        String vehicle = hasVehicleName ? widgets.liVehicle() : "";
+        CarImage.Packaged beforeImage = hasVehicleName ? null : widgets.carImage();
+        String beforeImageHash = beforeImage == null ? "" : beforeImage.hash();
         long previousTime = widgets.read().updatedAt();
         long started = SystemClock.elapsedRealtime();
         widgets.refresh((state, note) -> {
@@ -452,8 +455,15 @@ final class ActionRouter {
                 result.accept("blocked", brandName + "车况未更新，请稍后重试");
                 return;
             }
+            CarImage.Packaged afterImage = hasVehicleName ? null : widgets.carImage();
+            String afterImageHash = afterImage == null ? "" : afterImage.hash();
+            boolean vehicleChanged = hasVehicleName
+                    ? (vehicle.isEmpty() || !vehicle.equals(widgets.liVehicle()))
+                    : (widgets.showsSetup(card)
+                            || (!beforeImageHash.isEmpty() && !afterImageHash.isEmpty()
+                                    && !beforeImageHash.equals(afterImageHash)));
             var after = control(action);
-            if (vehicle.isEmpty() || !vehicle.equals(widgets.liVehicle()) || after == null || !after.ready()
+            if (vehicleChanged || after == null || !after.ready()
                     || after.target() == null || !before.target().slot().equals(after.target().slot())
                     || !before.target().title().equals(after.target().title())
                     || before.target().direction() != after.target().direction()) {

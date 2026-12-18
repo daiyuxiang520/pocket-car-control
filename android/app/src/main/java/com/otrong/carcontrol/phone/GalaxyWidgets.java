@@ -717,8 +717,9 @@ class GalaxyWidgets implements BrandAdapter {
                 if (direction == null) blockedReason = "请在手机核对" + title + "开关状态";
                 else title = (direction == ControlDirection.OPEN ? "开启" : "关闭") + title;
             }
-            // Without a vehicle name, any new owner-card revision requires a new confirmation.
-            long generation = config.ownerButtons == null ? 0 : card.view.revision;
+            // Without a vehicle name, any new card revision requires a new confirmation.
+            long generation = (config.ownerButtons != null || (config.external() && config.mileageValue.isEmpty()))
+                    ? card.view.revision : 0;
             Target target = target(card, button, title, lockState, direction, generation);
             boolean unknown = !blockedReason.isEmpty()
                     && (action == CarAction.LOCK || action.isWindow() || action.isSwitch()

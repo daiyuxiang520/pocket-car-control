@@ -78,12 +78,13 @@ final class BrandConfig {
         slotModels = ownerButtons != null ? ownerButtons.slots() : controls == null ? List.of() : controls.slots();
         slots = Collections.unmodifiableList(slotModels.stream().map(Slot::container).collect(Collectors.toList()));
         energyBars = List.of();
-loading = ownerButtons != null ? List.of(pack.owner().loading())
+        loading = ownerButtons != null ? List.of(pack.owner().loading())
                 : controls == null ? List.of() : controls.loading();
         refreshViews = ownerButtons != null ? ownerButtons.refreshViews()
-                : controls == null ? List.of() : List.of(controls.refresh());
+                : controls == null ? List.of() : controls.refreshViews();
         refresh = refreshViews.isEmpty() ? null : refreshViews.get(0);
-        setupLayout = unavailableLayout = settings = confirm = accept = cancel = confirmTitle = null;
+        setupLayout = unavailableLayout = confirm = accept = cancel = confirmTitle = null;
+        settings = controls != null && !controls.settings().isEmpty() ? controls.settings() : null;
         mileage = controls == null ? null : controls.vehicleContainer();
         mileageValue = pack.vehicleName();
         motion = pack.motion();
@@ -205,6 +206,7 @@ loading = ownerButtons != null ? List.of(pack.owner().loading())
     static final String LI_AUTO_NAMESPACE = "LIXIANG_EXTERNAL";
     static final String DEEPAL_NAMESPACE = "DEEPAL_EXTERNAL";
     static final String CHANGAN_NAMESPACE = "CHANGAN_EXTERNAL";
+    static final String GWM_NAMESPACE = "GWM_EXTERNAL";
 
     static boolean knownVoiceNamespace(String namespace) {
         return namespace != null

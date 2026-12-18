@@ -263,32 +263,54 @@ final class BrandPackSmoke {
         };
         var controls = pack.controls();
         var slots = controls.slots();
-        var actionIds = List.of("lock", "unlock", "climate_toggle", "find");
-        var actionValues = List.of(CarAction.LOCK, CarAction.UNLOCK, CarAction.CLIMATE_TOGGLE, CarAction.FIND);
-        var titles = List.of("闭锁", "解锁", "空调", "寻车/鸣笛");
-        var iconNames = List.of("widget_icon_lock", "widget_icon_unlock", "widget_icon_air", "widget_icon_find_car");
-        if (slots.size() != 4 || controls.actionLabels().size() != 4)
+        boolean isGwm = "GWM".equals(pack.id());
+        CarAction climateAction = isGwm ? CarAction.CLIMATE : CarAction.CLIMATE_TOGGLE;
+        ControlDirection climateDir = isGwm ? ControlDirection.OPEN : null;
+        var actionIds = List.of("lock", "unlock", climateAction.id, "find");
+        var actionValues = List.of(CarAction.LOCK, CarAction.UNLOCK, climateAction, CarAction.FIND);
+        var titles = isGwm ? List.of("闭锁", "解锁", "开启空调", "寻车")
+                : List.of("闭锁", "解锁", "空调", "寻车/鸣笛");
+        var iconNames = isGwm
+                ? List.of("widget_ic_control_lock", "widget_ic_control_unlock", "widget_ic_control_air", "widget_ic_control_search_car")
+                : List.of("widget_icon_lock", "widget_icon_unlock", "widget_icon_air", "widget_icon_find_car");
+        String refreshLoadingView = isGwm ? "appwidget_loading" : "widget_anim_refresh";
+        if (slots.size() != 4 || controls.actionLabels().size() < 4)
             throw new AssertionError("Unexpected icon button pack " + controls.slots().size());
         views.setViewVisibility(node.applyAsInt(pack.login()), View.GONE);
+        if (!pack.noCar().isEmpty()) views.setViewVisibility(node.applyAsInt(pack.noCar()), View.GONE);
         if (res.getIdentifier("layout_distance2", "id", pack.packageName()) != 0)
             views.setViewVisibility(node.applyAsInt("layout_distance2"), View.VISIBLE);
         if (res.getIdentifier("layout_no_car", "id", pack.packageName()) != 0)
             views.setViewVisibility(node.applyAsInt("layout_no_car"), View.GONE);
+        if (res.getIdentifier("appwidget_complete_mode_layout", "id", pack.packageName()) != 0)
+            views.setViewVisibility(node.applyAsInt("appwidget_complete_mode_layout"), View.VISIBLE);
         views.setViewVisibility(node.applyAsInt(controls.vehicleContainer()), View.VISIBLE);
-        for (String field : new String[]{pack.vehicleName(), pack.electric(), pack.fuel(), pack.motion(), pack.time()})
-            views.setViewVisibility(node.applyAsInt(field), View.VISIBLE);
-        views.setTextViewText(node.applyAsInt(pack.vehicleName()), "试验车辆");
+        for (String field : new String[]{pack.vehicleName(), pack.total(), pack.totalUnit(), pack.totalLabel(),
+                pack.electric(), pack.fuel(), pack.motion(), pack.time()}) {
+            if (field != null && !field.isEmpty()) views.setViewVisibility(node.applyAsInt(field), View.VISIBLE);
+        }
+        if (!pack.vehicleName().isEmpty()) views.setTextViewText(node.applyAsInt(pack.vehicleName()), "试验车辆");
+        if (!pack.total().isEmpty()) views.setTextViewText(node.applyAsInt(pack.total()), "575");
+        if (!pack.totalUnit().isEmpty()) views.setTextViewText(node.applyAsInt(pack.totalUnit()), "km");
+        if (!pack.totalLabel().isEmpty()) views.setTextViewText(node.applyAsInt(pack.totalLabel()), "可续航");
         views.setTextViewText(node.applyAsInt(pack.electric()), "119");
         views.setTextViewText(node.applyAsInt(pack.fuel()), "456 km");
-        views.setViewVisibility(node.applyAsInt(pack.battery()), View.VISIBLE);
-        views.setTextViewText(node.applyAsInt(pack.battery()), "71%");
+        if (!pack.battery().isEmpty()) {
+            views.setViewVisibility(node.applyAsInt(pack.battery()), View.VISIBLE);
+            views.setTextViewText(node.applyAsInt(pack.battery()), "71%");
+        }
+        if (!pack.electricBars().isEmpty()) {
+            String bar = pack.electricBars().get(pack.electricBars().size() - 1);
+            views.setViewVisibility(node.applyAsInt(bar), View.VISIBLE);
+            views.setProgressBar(node.applyAsInt(bar), 100, 71, false);
+        }
         views.setTextViewText(node.applyAsInt(pack.motion()), "驻车");
-        if (pack.charge() != null) {
+        if (pack.charge() != null && !pack.charge().isEmpty()) {
             views.setViewVisibility(node.applyAsInt(pack.charge()), View.VISIBLE);
             views.setTextViewText(node.applyAsInt(pack.charge()), "车门已锁");
         }
         views.setTextViewText(node.applyAsInt(pack.time()),
-                LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)));
+                LocalDateTime.now().format(DateTimeFormatter.ofPattern(isGwm ? "MM-dd HH:mm" : "HH:mm", Locale.ROOT)));
         views.setViewVisibility(node.applyAsInt(controls.refresh()), View.VISIBLE);
         for (String loading : controls.loading()) views.setViewVisibility(node.applyAsInt(loading), View.GONE);
         for (int i = 0; i < slots.size(); i++) {
@@ -321,7 +343,7 @@ final class BrandPackSmoke {
         var reading = app.widgets.read();
         if (!Integer.valueOf(119).equals(reading.electricKm()) || !Integer.valueOf(456).equals(reading.fuelKm())
                 || !Integer.valueOf(71).equals(reading.electricPercent()) || reading.updatedAt() == 0
-                || !"试验车辆".equals(app.widgets.liVehicle()))
+                || (!pack.vehicleName().isEmpty() && !"试验车辆".equals(app.widgets.liVehicle())))
             throw new AssertionError("Unexpected phone status " + reading);
         Runnable update = () -> {
             bindClicks.run();
@@ -332,7 +354,7 @@ final class BrandPackSmoke {
         if (resolved.size() != 4) throw new AssertionError("Expected four buttons " + resolved);
         for (int i = 0; i < actionValues.size(); i++) {
             var control = resolved.get(actionValues.get(i));
-            var expectedDirection = i == 0 ? ControlDirection.LOCK : null;
+            var expectedDirection = i == 0 ? ControlDirection.LOCK : (i == 2 ? climateDir : null);
             if (control == null || !control.ready() || control.target() == null
                     || !titles.get(i).equals(control.target().title())
                     || control.target().direction() != expectedDirection
@@ -340,13 +362,22 @@ final class BrandPackSmoke {
                 throw new AssertionError("Unexpected button " + actionIds.get(i) + ": " + control);
         }
         int airDis = res.getIdentifier("widget_icon_air_dis", "drawable", pack.packageName());
-        int air = res.getIdentifier("widget_icon_air", "drawable", pack.packageName());
+        int air = res.getIdentifier(iconNames.get(2), "drawable", pack.packageName());
         if (airDis != 0) {
             views.setImageViewResource(node.applyAsInt(slots.get(2).icon()), airDis);
             update.run();
-            if (app.widgets.resolve().get(CarAction.CLIMATE_TOGGLE) != null)
+            if (app.widgets.resolve().get(climateAction) != null)
                 throw new AssertionError("Disabled air icon remained clickable");
             views.setImageViewResource(node.applyAsInt(slots.get(2).icon()), air);
+            update.run();
+        }
+        if (isGwm && !slots.get(2).progress().isEmpty()
+                && res.getIdentifier(slots.get(2).progress(), "id", pack.packageName()) != 0) {
+            views.setViewVisibility(node.applyAsInt(slots.get(2).progress()), View.VISIBLE);
+            update.run();
+            if (app.widgets.resolve().get(climateAction) != null)
+                throw new AssertionError("Unlearned status badge slot remained clickable");
+            views.setViewVisibility(node.applyAsInt(slots.get(2).progress()), View.GONE);
             update.run();
         }
         app.arm();
@@ -362,10 +393,10 @@ final class BrandPackSmoke {
         app.actions.confirmExternalOnPhone(app.brand, CarAction.UNLOCK, unlock, () -> true, (state, note) -> result[0] = state);
         if (refreshes[0] != 1) throw new AssertionError("Phone did not click refresh: " + result[0]);
         if (result[0] != null) throw new AssertionError("Phone completed before refresh: " + result[0]);
-        views.setViewVisibility(node.applyAsInt("widget_anim_refresh"), View.VISIBLE);
+        views.setViewVisibility(node.applyAsInt(refreshLoadingView), View.VISIBLE);
         update.run();
         if (result[0] != null) throw new AssertionError("Phone completed while loading: " + result[0]);
-        views.setViewVisibility(node.applyAsInt("widget_anim_refresh"), View.GONE);
+        views.setViewVisibility(node.applyAsInt(refreshLoadingView), View.GONE);
         update.run();
         if (clicks[0] != 1 || !"unlock".equals(clicked[0]) || !"dispatched".equals(result[0]))
             throw new AssertionError("Phone did not dispatch once after loading: " + result[0]
@@ -391,9 +422,9 @@ final class BrandPackSmoke {
                 app.actions.prepare(session, request);
                 if (refreshes[0] != beforeRefreshes + 1)
                     throw new AssertionError("Wear prepare did not click refresh: " + request.brand());
-                views.setViewVisibility(node.applyAsInt("widget_anim_refresh"), View.VISIBLE);
+                views.setViewVisibility(node.applyAsInt(refreshLoadingView), View.VISIBLE);
                 update.run();
-                views.setViewVisibility(node.applyAsInt("widget_anim_refresh"), View.GONE);
+                views.setViewVisibility(node.applyAsInt(refreshLoadingView), View.GONE);
                 update.run();
             };
             sendPrepare.accept(new BandMessage("fixture-wrong", "prepare", CarAction.LOCK,
@@ -424,28 +455,28 @@ final class BrandPackSmoke {
             app.actions.finishControlObservation();
 
             sendPrepare.accept(new BandMessage("fixture-climate-prepare", "prepare",
-                    CarAction.CLIMATE_TOGGLE, "", null, "", -1, pack.id()));
+                    climateAction, "", climateDir, "", -1, pack.id()));
             String climateToken = currentToken(app.actions, session);
             if (climateToken == null) throw new AssertionError("Wear prepare did not issue climate confirmation");
-            String climateKey = app.widgets.resolve().get(CarAction.CLIMATE_TOGGLE).target().key();
+            String climateKey = app.widgets.resolve().get(climateAction).target().key();
             views.setTextViewText(node.applyAsInt(pack.motion()), "驻车已锁");
             update.run();
-            String changedKey = app.widgets.resolve().get(CarAction.CLIMATE_TOGGLE).target().key();
+            String changedKey = app.widgets.resolve().get(climateAction).target().key();
             if (climateKey.equals(changedKey))
                 throw new AssertionError("Climate target did not change after motion edit: field=" + pack.motion()
                         + " key=" + climateKey);
             clicks[0] = 0;
             clicked[0] = "none";
             app.actions.execute(session, new BandMessage("fixture-climate-stale", "execute",
-                    CarAction.CLIMATE_TOGGLE, climateToken, null));
+                    climateAction, climateToken, null));
             if (clicks[0] != 0) throw new AssertionError("Stale climate token clicked after card change");
             sendPrepare.accept(new BandMessage("fixture-climate-prepare-2", "prepare",
-                    CarAction.CLIMATE_TOGGLE, "", null, "", -1, pack.id()));
+                    climateAction, "", climateDir, "", -1, pack.id()));
             climateToken = currentToken(app.actions, session);
             if (climateToken == null) throw new AssertionError("Wear prepare did not renew climate confirmation");
             app.actions.execute(session, new BandMessage("fixture-climate-execute", "execute",
-                    CarAction.CLIMATE_TOGGLE, climateToken, null));
-            if (clicks[0] != 1 || !"climate_toggle".equals(clicked[0]))
+                    climateAction, climateToken, null));
+            if (clicks[0] != 1 || !climateAction.id.equals(clicked[0]))
                 throw new AssertionError("Wear climate did not dispatch once: " + clicks[0] + " " + clicked[0]);
             app.actions.finishControlObservation();
         } finally {
@@ -459,12 +490,12 @@ final class BrandPackSmoke {
                 || reply.getJSONArray("mapped").length() != 4 || reply.getJSONArray("available").length() != 4
                 || reply.getJSONObject("vehicle").getInt("electricPercent") != 71
                 || reply.getJSONObject("vehicle").getInt("electricKm") != 119
-                || reply.getJSONObject("controlDirections").length() != 1
+                || reply.getJSONObject("controlDirections").length() != (isGwm ? 2 : 1)
                 || !"lock".equals(reply.getJSONObject("controlDirections").getString("lock")))
             throw new AssertionError(reply);
         views.setViewVisibility(node.applyAsInt(pack.login()), View.VISIBLE);
         views.setViewVisibility(node.applyAsInt(controls.vehicleContainer()), View.GONE);
-        views.setTextViewText(node.applyAsInt(pack.vehicleName()), "");
+        if (!pack.vehicleName().isEmpty()) views.setTextViewText(node.applyAsInt(pack.vehicleName()), "");
         update.run();
         if (!VehicleStatus.EMPTY.equals(app.widgets.read())) throw new AssertionError("Guest retained previous reading");
         service.setBoolean(app, false);
