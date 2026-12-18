@@ -494,6 +494,10 @@ public final class BrandCenterTest {
         assertEquals(List.of("车况", "解锁", "闭锁", "空调", "后备箱", "关窗", "寻车", "语音", "快捷磁贴"),
                 BrandResourceCenter.deriveFeatures(bydV1));
 
+        BrandPack cheryV1 = BrandPackStore.verified(Files.readAllBytes(brandPacks().resolve("chery-v1.brandpack")));
+        assertEquals(List.of("车况", "车锁", "空调", "发动机", "后备箱", "车窗", "天窗", "寻车", "语音", "快捷磁贴"),
+                BrandResourceCenter.deriveFeatures(cheryV1));
+
         JSONObject readOnlyJson = new JSONObject(rules("lixiang").toString());
         readOnlyJson.remove("controls");
         BrandPack readOnlyPack = BrandPack.parse(readOnlyJson);

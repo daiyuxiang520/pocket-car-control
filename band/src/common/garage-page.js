@@ -22,6 +22,8 @@ const ACTIONS = [
   ['cool', '快降温'],
   ['purify', '净化'],
   ['defrost', '除霜'],
+  ['engine', '发动机'],
+  ['sunroof', '天窗'],
   ['li_remote', '授权驾驶'],
   ['li_frunk', '前备厢'],
   ['li_left', '左侧滑门'],
@@ -81,7 +83,7 @@ const REQUEST_FEATURES = {
   control_icon: 'control_icons'
 }
 const WINDOW_ACTIONS = ['window_vent', 'window_open']
-const SWITCH_LABELS = { li_remote: '授权驾驶', li_frunk: '前备厢', li_left: '左侧滑门', li_right: '右侧滑门', li_wheel: '方向盘加热', climate: '空调', heat: '升温', cool: '降温', purify: '净化', defrost: '除霜', sentry: '哨兵' }
+const SWITCH_LABELS = { li_remote: '授权驾驶', li_frunk: '前备厢', li_left: '左侧滑门', li_right: '右侧滑门', li_wheel: '方向盘加热', climate: '空调', heat: '升温', cool: '降温', purify: '净化', defrost: '除霜', engine: '发动机', sunroof: '天窗', sentry: '哨兵' }
 const DEFAULT_VEHICLE_NAME = '我的座驾'
 const BUILTIN_REQUIRED_STATUS = ['GALAXY', 'GEELY']
 const NO_ACTION = {

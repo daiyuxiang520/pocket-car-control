@@ -2723,3 +2723,26 @@ test('Lynk three-slot engine, climate, and lock layout maps built-in icons witho
   assert.equal(link.page.displayRows[1].first.icon, '/common/images/defrost.png')
   assert.equal(link.page.displayRows[1].second.icon, '/common/images/sentry.png')
 })
+
+test('Chery external pack renders directional engine and sunroof switches with built-in fallback icons', () => {
+  const link = start()
+  link.hello({ brand: 'CHERY', brandName: '奇瑞汽车' })
+  const mapped = ['engine', 'lock', 'climate', 'sunroof']
+  link.reply({
+    brand: 'CHERY',
+    brandName: '奇瑞汽车',
+    brandControls: true,
+    mapped,
+    available: mapped,
+    lockState: 'locked',
+    controlDirections: { engine: 'open', lock: 'unlock', climate: 'close', sunroof: 'close' },
+    vehicle: { totalKm: 288, fuelPercent: 78, electricPercent: 19, motion: '车窗未关', updatedAt: 1762164000000, updatedLabel: '11/03 18:00更新' }
+  })
+  const tiles = Array.from(link.page.displayRows).flatMap(r => [r.first, r.second, r.third]).filter(t => t && t.id)
+  assert.deepEqual(JSON.parse(JSON.stringify(tiles.map(t => [t.id, t.label, t.isAvailable, t.isActive, t.icon]))), [
+    ['engine', '开发动机', true, false, '/common/images/lynk-engine.png'],
+    ['lock', '解锁', true, false, '/common/images/lock.png'],
+    ['climate', '关空调', true, true, '/common/images/climate.png'],
+    ['sunroof', '关天窗', true, true, '/common/images/lynk-sunroof.png']
+  ])
+})

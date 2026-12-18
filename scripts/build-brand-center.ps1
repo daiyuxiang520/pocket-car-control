@@ -12,7 +12,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$brands = @('lixiang', 'deepal', 'changan', 'gwm', 'nio', 'onvo', 'leapmotor', 'voyah', 'byd')
+$brands = @('lixiang', 'deepal', 'changan', 'gwm', 'nio', 'onvo', 'leapmotor', 'voyah', 'byd', 'chery')
 $catalogBrands = @()
 $date = if ($env:SOURCE_DATE_EPOCH) { [DateTimeOffset]::FromUnixTimeSeconds([long]$env:SOURCE_DATE_EPOCH) } else { [DateTimeOffset]::UtcNow }
 
@@ -29,7 +29,7 @@ $ownerButtonStateLabels = @(
     @{ key = 'windowToggle'; label = [regex]::Unescape('\u5207\u6362\u8f66\u7a97') },   # 切换车窗
     @{ key = 'sentryOff';    label = [regex]::Unescape('\u54e8\u5175\u6a21\u5f0f') }    # 哨兵模式
 )
-$quickTileActionIds = @('lock', 'climate', 'trunk', 'find', 'window_vent', 'window_open', 'defrost', 'sentry', 'heat', 'cool', 'purify')
+$quickTileActionIds = @('lock', 'climate', 'trunk', 'find', 'window_vent', 'window_open', 'defrost', 'engine', 'sunroof', 'sentry', 'heat', 'cool', 'purify')
 
 if ($Release) {
     if ($PSBoundParameters.ContainsKey('Mode') -and $Mode -ne 'release') {

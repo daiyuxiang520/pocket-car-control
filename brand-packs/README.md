@@ -1,6 +1,6 @@
 # 汽车品牌外置适配包试装
 
-当前推荐目录使用 schema 2 签名包（理想、长安最低手机版本为 0.6.7 / 175，长城汽车、蔚来、乐道、零跑、岚图与比亚迪 v1 最低手机版本为 0.6.12 / 180，深蓝汽车 v4 最低手机版本为 0.6.14 / 182）。构建脚本会将下列签名文件与安装包一起写入产物目录和 SHA256SUMS.txt；官网品牌资源中心从同一批规则和图标生成：
+当前推荐目录使用 schema 2 签名包（理想、长安最低手机版本为 0.6.7 / 175，长城汽车、蔚来、乐道、零跑、岚图与比亚迪 v1 最低手机版本为 0.6.12 / 180，深蓝汽车 v4 最低手机版本为 0.6.14 / 182，奇瑞汽车 v1 最低手机版本为 0.6.16 / 184）。构建脚本会将下列签名文件与安装包一起写入产物目录和 SHA256SUMS.txt；官网品牌资源中心从同一批规则和图标生成：
 
 - [理想汽车 v3](lixiang-v3.brandpack)
 - [深蓝汽车 v4](deepal-v4.brandpack)
@@ -11,6 +11,7 @@
 - [零跑 v1](leapmotor-v1.brandpack)
 - [岚图 v1](voyah-v1.brandpack)
 - [比亚迪 v1](byd-v1.brandpack)
+- [奇瑞汽车 v1](chery-v1.brandpack)
 
 旧的 `lixiang.brandpack`、`deepal-v2.brandpack`、`deepal-v3.brandpack`、`changan.brandpack` 仅用于旧版兼容和升级测试，不再进入官网推荐目录。页面和手机品牌资源中心均将上述外置适配包标注为「试用」：模拟卡片验证不能替代登录后的官方回读、实体穿戴通信和车主在安全环境下的实车确认。
 
@@ -81,6 +82,14 @@
 支持纯电与 DM 混动综合续航（`tv_km`）、电量百分比与进度条（`tv_elc_unit` / `pb_ev_per`）、油量百分比与进度条（`tv_oil_unit` / `pb_oil_per`，纯电车型隐藏油量区自动按纯电处理）、充电剩余提示（`tv_charge_tip`）与更新时间（`tv_refresh_time`）回读，自动过滤默认 `--%` 占位进度条，并在未登录（`tv_no_login`）、无车（`tv_no_card`）及维修中（`widget_ll_modify_mode`）覆盖层可见时拦截车况。四槽 `icon_buttons` 同时兼容浅色与深色背景图标（普通与 `_white` 变体），识别解锁（`widget_open_door`）、闭锁（`widget_close_door`）、空调（`widget_open_air` 开启 / `widget_sutdown_air` 关闭）、后备箱（`widget_open_backdoor` 开启 / `widget_close_backdoor` 关闭）、关窗（`widget_close_window`）与寻车/闪灯鸣笛（`widget_bb` / `widget_open_light`），每槽绑定独立进度条（`item_pb1..4`），遥控驾驶、熄火与切换车辆等非远控动作自动跳过。支持米家语音（`BYD_EXTERNAL`：测试、上锁、解锁、空调、后备箱、切换车窗、关窗、寻车）、OPPO 小布确认页与系统快捷磁贴（闭锁、空调、后备箱、车窗、寻车），所有外置品牌车控均需确认并在执行前先触发官方刷新核对。
 
 比亚迪官方 App 签名证书 SHA-256 为 `635f87782e9eee0cae4e7c8806237ce7a0829c5a5a13e47f01f0af8263293b48`。注意该版本 `AndroidManifest.xml` 中 `WidgetProvider` 声明了 `android:exported="false"`（由系统 `AppWidgetService` 托管派发并通过配置页 `WidgetSetActivity` 完成初始化），且 APK 经梆梆加固；真机系统枚举绑定、配置页回执、登录后的官方小组件真实回读、穿戴通信及实车动作仍待车主在安全环境下验证。
+
+## 奇瑞汽车 v1
+
+官方 App 3.8.8（26113001，`com.digitalmall.chery`），支持官方 4×2「快捷车控」中号小组件 `com.digitalmall.chery.MyWidgetProviderM`，同时兼容标准 Android 布局（`my_widget_layout_m`）与小米 / HyperOS 昼夜 MIUI 布局（`my_widget_layout_miui_m`）。请使用手机端 `0.6.16`（`184`）及以上版本：先在奇瑞汽车 App 登录并绑定车辆，再在口袋车控添加 4×2 快捷车控小组件，可通过卡片右上角设置齿轮（`car_setting`，唤起官方 `WidgetSettingActivity`「编辑小组件」）或首页「配置小组件」自定义四个快捷车控槽位；不要绑定 2×2 小号（`MyWidgetProviderS`，无车控按钮）或 4×4 大号小组件（`MyWidgetProviderL`）。
+
+支持车辆名称（`car_name`）、综合续航（`car_number` + `car_unit`）、C-DM 混动 / 纯电 / 燃油车型的电量与油量百分比或分项续航（`car_electric`、`car_oil`）、充电提示（`charging`）、车辆告警状态（`car_warning`，如「车窗未关」）及更新时间（`car_time`，兼容 `MM/dd HH:mm更新` 与 `HH:mm更新`）回读，并在未绑车覆盖层（`ll_nocar`）或空占位（`--`）可见时拦截车况。四槽 `icon_buttons`（`car_action1..4`）按官方灰底关闭态（`*_off`）与蓝底开启态（`*_on`）圆角图标识别七项车控：车锁（`lock_off` 已锁待解锁 / `lock_on` 已解锁待上锁）、空调（`air_off` / `air_on`）、发动机（`engine_off` / `engine_on`）、后备箱（`tailgate_off` / `tailgate_on`）、车窗（`window_off` / `window_on`）、天窗（`sunroof_off` / `sunroof_on`）与寻车（`find_car_off` / `find_car_on`），每槽绑定匿名 `FrameLayout` 内的同级进度条（`car_pb1..4`），且未初始化 XML 模板静态占位图（`engineer`、`lock`、`air`、`state`）保持排除以防误授权；同步穿戴控件图标时自动保留浅底深色前景双色角标的日间内部对比度。支持米家语音（`CHERY_EXTERNAL`：测试、切换车锁、上锁、解锁、空调、发动机、后备箱、切换车窗、开窗、关窗、天窗、寻车）、OPPO 小布确认页与系统控制中心快捷磁贴（车锁、空调、发动机、后备箱、车窗、天窗、寻车），所有外置品牌车控均需确认并在执行前先触发官方刷新核对。穿戴端 Watch APK `0.6.7` 已内置全部七项动作标签与图标；已发布 Vela RPK `0.6.7` 现可直接展示车锁、空调、后备箱、车窗、寻车五项动作，Vela 源码已同步补齐发动机与天窗开关支持供后续穿戴版本更新。
+
+奇瑞汽车官方 App 签名证书 SHA-256 为 `70b10e925619c61534ca4ca8e71e6008b7e8208885b72a1cb920c8c9635fdac6`（仅校验包名与厂商签名证书，不硬性限制官方 App 版本号）。APK 含 native 壳保护，登录后的官方小组件真实回读、卡内设置页配置回执、穿戴通信及实车动作仍待车主在安全环境下验证。
 
 ## 签发与资源校验
 

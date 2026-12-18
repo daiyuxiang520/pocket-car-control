@@ -183,7 +183,10 @@ final class WidgetTree {
 
     private boolean slotLoading(View slot) {
         BrandConfig.Slot model = slot == null ? null : config.slot(resource(slot));
-        return model != null && named(slot, model.progress()) != null;
+        if (model == null || model.progress() == null || model.progress().isEmpty()) return false;
+        if (named(slot, model.progress()) != null) return true;
+        return !(slot instanceof ViewGroup) && slot.getParent() instanceof ViewGroup parent
+                && parent.getId() == View.NO_ID && named(parent, model.progress()) != null;
     }
 
     private WidgetReadings.Energy energy(View root, String containerName, String barName) {
