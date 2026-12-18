@@ -35,7 +35,7 @@ public final class LeapmotorBrandPackTest {
         assertEquals("LEAPMOTOR", pack.id());
         assertEquals("零跑", pack.name());
         assertEquals(1, pack.version());
-        assertEquals(179, pack.minPhoneVersionCode());
+        assertEquals(180, pack.minPhoneVersionCode());
         assertEquals("1.23.07", pack.officialVersionName());
         assertEquals("com.dahua.leapmotor", pack.packageName());
         assertEquals("com.dahua.leapmotor.widget.AlphaWidgetProvider", pack.provider());

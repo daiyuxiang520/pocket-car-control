@@ -183,6 +183,7 @@ class GalaxyWidgets implements BrandAdapter {
 
         HostedView(Context context) {
             super(context);
+            setPadding(0, 0, 0, 0);
         }
 
         @Override public void updateAppWidget(RemoteViews views) {
@@ -262,7 +263,7 @@ class GalaxyWidgets implements BrandAdapter {
         addCard(id, info, new ArrayList<>());
         // On first bind the system may have dropped the previously empty host.
         // Register again now that createView has populated its widget ID list.
-        if (config.external() && listening) host.startListening();
+        if (listening) host.startListening();
         persist();
         onChange.accept(id);
         return true;
@@ -587,6 +588,8 @@ class GalaxyWidgets implements BrandAdapter {
             boolean passive = refresh.observedPassively;
             if (config == BrandConfig.GALAXY || config == BrandConfig.LYNKCO) {
                 card.confirmReadingAt(receivedAt);
+            } else if (config.controls != null) {
+                card.confirmReadingAt(readingAt);
             }
             finishRefresh("refreshed", update.updatedAt() > refresh.previousTime
                     ? "已收到更新的车况" : "官方车况刷新已完成");
@@ -983,6 +986,27 @@ class GalaxyWidgets implements BrandAdapter {
         return card.confirmedReadingElapsed >= 0L && age >= 0L
                 && age <= KeyLockRefreshCoordinator.MAX_STALE_LOCK_AGE_MS && card.confirmedReadingWall <= now
                 ? Math.max(card.confirmedReadingWall, report) : report;
+    }
+
+    long externalControlReadingAgeMs(long nowWallMs) {
+        Card card = primary();
+        if (card == null || (config.external() && (!hasNormalLayout(card) || !card.validReading))) {
+            return Long.MAX_VALUE;
+        }
+        return externalControlReadingAgeMs(card.latest.updatedAt(), card.confirmedReadingElapsed,
+                nowWallMs, SystemClock.elapsedRealtime());
+    }
+
+    static long externalControlReadingAgeMs(long reportedWallMs, long confirmedElapsedMs,
+                                            long nowWallMs, long nowElapsedMs) {
+        if (reportedWallMs <= 0L) return Long.MAX_VALUE;
+        long officialAge = nowWallMs - reportedWallMs;
+        if (officialAge < 0L) return -1L;
+        if (confirmedElapsedMs >= 0L) {
+            long confirmedAge = nowElapsedMs - confirmedElapsedMs;
+            if (confirmedAge >= 0L) return Math.min(officialAge, confirmedAge);
+        }
+        return officialAge;
     }
 
     static long lockObservedAt(long reported, long received, long receivedElapsed, long now, long elapsedNow) {

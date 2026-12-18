@@ -37,7 +37,7 @@ public final class NioBrandPackTest {
         assertEquals("NIO", pack.id());
         assertEquals("蔚来", pack.name());
         assertEquals(1, pack.version());
-        assertEquals(179, pack.minPhoneVersionCode());
+        assertEquals(180, pack.minPhoneVersionCode());
         assertEquals("6.11.1", pack.officialVersionName());
         assertEquals("cn.com.weilaihui3", pack.packageName());
         assertEquals("com.kcube.app.widget.AppWidgetProviderA", pack.provider());

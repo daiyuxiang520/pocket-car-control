@@ -36,7 +36,7 @@ public final class GwmBrandPackTest {
         assertEquals("GWM", pack.id());
         assertEquals("长城汽车", pack.name());
         assertEquals(1, pack.version());
-        assertEquals(179, pack.minPhoneVersionCode());
+        assertEquals(180, pack.minPhoneVersionCode());
         assertEquals("2.2.5", pack.officialVersionName());
         assertEquals("com.gwm.fusion", pack.packageName());
         assertEquals("com.gwm.widgets.MiddleAppWidgetProvider", pack.provider());

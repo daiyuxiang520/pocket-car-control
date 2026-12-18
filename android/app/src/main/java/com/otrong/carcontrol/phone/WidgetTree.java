@@ -263,6 +263,17 @@ final class WidgetTree {
                     break;
                 }
             }
+            if (refresh == null && config.controls != null && config.controls.isIconButtons()) {
+                List<String> timeCandidates = config.pack != null ? config.pack.times()
+                        : (config.time != null ? List.of(config.time) : List.of());
+                for (String timeName : timeCandidates) {
+                    View candidate = unique(root, view -> timeName.equals(resource(view)) && clickable(view, root));
+                    if (candidate != null) {
+                        refresh = candidate;
+                        break;
+                    }
+                }
+            }
         }
         if (refresh != null) {
             buttons.add(new Button(refresh, config.refresh, "", bounds(root, refresh), "刷新车况", config.refresh,
@@ -511,7 +522,8 @@ final class WidgetTree {
             return named(root, config.pack.login()) != null || named(root, config.pack.owner().panel()) == null;
         if (config.controls != null) {
             boolean loginVisible = named(root, config.pack.login()) != null
-                    || config.pack.noCars().stream().anyMatch(name -> named(root, name) != null);
+                    || config.pack.noCars().stream().anyMatch(name -> named(root, name) != null)
+                    || ("widget_trad_car_4x2".equals(config.pack.layout()) && named(root, "layout_no_car") != null);
             if (!loginVisible && loading(root) && named(root, config.mileage) == null) return false;
             String vehicle = config.mileageValue.isEmpty() ? "owner" : text(named(root, config.mileageValue));
             return !LiAuto.available(loginVisible, named(root, config.mileage) != null,
@@ -558,7 +570,8 @@ final class WidgetTree {
     private void collectVehicleImages(View view, List<ImageView> out) {
         if (view == null || view.getVisibility() != View.VISIBLE) return;
         String entry = resource(view);
-        if (config.slots.contains(entry) || java.util.Arrays.asList(config.electric, config.oil, config.alarm, config.external() ? null : config.mileage, config.confirm, config.settings, config.refresh).contains(entry)) return;
+        if (config.slots.contains(entry) || java.util.Arrays.asList(config.electric, config.oil, config.alarm,
+                config.external() ? null : config.mileage, config.confirm, config.settings, config.refresh).contains(entry)) return;
         if (view instanceof ImageView image) {
             if (image.getDrawable() != null && image.getWidth() > 0 && image.getHeight() > 0) {
                 out.add(image);

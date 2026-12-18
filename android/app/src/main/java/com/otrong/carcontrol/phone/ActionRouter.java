@@ -443,7 +443,7 @@ final class ActionRouter {
         long started = SystemClock.elapsedRealtime();
         widgets.refresh((state, note) -> {
             var reading = widgets.read();
-            long age = System.currentTimeMillis() - reading.updatedAt();
+            long age = widgets.externalControlReadingAgeMs(System.currentTimeMillis());
             boolean sameTimeRefresh = app.brand.controls != null && app.brand.controls.minutePrecision()
                     && reading.updatedAt() == previousTime;
             if (generation != liGeneration || !entryReady.getAsBoolean() || !app.isArmed()
@@ -513,7 +513,7 @@ final class ActionRouter {
 
     private void dispatchLi(AuthorizedTarget authorized, String token, BooleanSupplier entryReady,
                             GalaxyWidgets.RefreshResult result) {
-        long age = System.currentTimeMillis() - app.widgets.read().updatedAt();
+        long age = app.widgets.externalControlReadingAgeMs(System.currentTimeMillis());
         if (!entryReady.getAsBoolean() || age < 0 || age > 120000) {
             result.accept("blocked", externalCarBrand() + "车况或确认已失效，请重新选择");
             return;

@@ -35,7 +35,7 @@ public final class OnvoBrandPackTest {
         assertEquals("ONVO", pack.id());
         assertEquals("乐道", pack.name());
         assertEquals(1, pack.version());
-        assertEquals(179, pack.minPhoneVersionCode());
+        assertEquals(180, pack.minPhoneVersionCode());
         assertEquals("2.11.1", pack.officialVersionName());
         assertEquals("com.nio.alps", pack.packageName());
         assertEquals("com.nio.rb.app.widget.RbAppWidgetProvider2x4", pack.provider());

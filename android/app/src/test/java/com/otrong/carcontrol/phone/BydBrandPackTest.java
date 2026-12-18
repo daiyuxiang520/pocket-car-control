@@ -35,7 +35,7 @@ public final class BydBrandPackTest {
         assertEquals("BYD", pack.id());
         assertEquals("比亚迪", pack.name());
         assertEquals(1, pack.version());
-        assertEquals(179, pack.minPhoneVersionCode());
+        assertEquals(180, pack.minPhoneVersionCode());
         assertEquals("9.18.1", pack.officialVersionName());
         assertEquals("com.byd.aeri.caranywhere", pack.packageName());
         assertEquals("com.byd.aeri.module_widget.WidgetProvider", pack.provider());

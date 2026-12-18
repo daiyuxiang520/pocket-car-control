@@ -3,7 +3,7 @@
   "id": "NIO",
   "name": "蔚来",
   "version": 1,
-  "minPhoneVersionCode": 179,
+  "minPhoneVersionCode": 180,
   "officialVersionName": "6.11.1",
   "packageName": "cn.com.weilaihui3",
   "provider": "com.kcube.app.widget.AppWidgetProviderA",

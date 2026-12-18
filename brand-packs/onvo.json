@@ -3,7 +3,7 @@
   "id": "ONVO",
   "name": "乐道",
   "version": 1,
-  "minPhoneVersionCode": 179,
+  "minPhoneVersionCode": 180,
   "officialVersionName": "2.11.1",
   "packageName": "com.nio.alps",
   "provider": "com.nio.rb.app.widget.RbAppWidgetProvider2x4",

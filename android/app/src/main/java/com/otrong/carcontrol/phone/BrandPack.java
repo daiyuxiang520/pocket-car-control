@@ -253,11 +253,14 @@ record BrandPack(String id, String name, int version, String packageName, String
                        long now, ZoneId zone, boolean clock24) {
         String vehicle = vehicleName.isEmpty() ? "" : text.apply(vehicleName);
         String status = text.apply(motion);
+        boolean tradCar = "widget_trad_car_4x2".equals(layout);
         boolean validOwner = owner != null ? visible.test(owner.panel()) && !visible.test(owner.loading())
                 : !vehicleName.isEmpty() ? !vehicle.isEmpty() && !vehicle.matches("--|—|无车辆|选择我的车辆")
                 : controls != null && visible.test(controls.vehicleContainer());
-        if (!validOwner || visible.test(login) || noCars.stream().anyMatch(visible)
-                || UNAVAILABLE.matcher(status).find()) return VehicleStatus.EMPTY;
+        if (!validOwner || visible.test(login) || (tradCar && visible.test("layout_no_car"))
+                || noCars.stream().anyMatch(visible) || UNAVAILABLE.matcher(status).find()) {
+            return VehicleStatus.EMPTY;
+        }
         String distance = electric.isEmpty() ? "" : text.apply(electric);
         String percent = battery.isEmpty() ? "" : text.apply(battery);
         if (owner == null && percent.isEmpty() && units(distance, "").percent() != null) {
@@ -359,6 +362,26 @@ record BrandPack(String id, String name, int version, String packageName, String
                 fuelPercent = bar;
             }
         }
+        if (tradCar) {
+            if (visible.test("layout_distance2")) {
+                var subElectric = units(text.apply("tv_remaining_power"), "km");
+                if (subElectric.kilometers() != null) {
+                    totalDistance = electricDistance;
+                    electricDistance = subElectric;
+                }
+            }
+            if (electricPercent == null && visible.test("pb_power_percent")) {
+                electricPercent = progressPercent.apply(List.of("pb_power_percent"));
+            }
+            if (fuelPercent == null && visible.test("pb_fuel_percent")) {
+                fuelPercent = progressPercent.apply(List.of("pb_fuel_percent"));
+            }
+            if (visible.test("pb_fuel_percent") && fuelDistance.kilometers() == null
+                    && electricPercent == null && !visible.test("pb_power_percent")) {
+                totalDistance = electricDistance;
+                electricDistance = units("", "");
+            }
+        }
         var reading = WidgetReadings.parse(totalDistance,
                 new WidgetReadings.Energy(electricDistance, electricPercent),
                 new WidgetReadings.Energy(fuelDistance, fuelPercent), detail, stamp, now, zone);
@@ -369,7 +392,8 @@ record BrandPack(String id, String name, int version, String packageName, String
             return VehicleStatus.EMPTY;
         }
         long updated = reading.updatedAt() + seconds * 1000L;
-        if (reading.updatedAt() == 0 || updated > now) return VehicleStatus.EMPTY;
+        if (reading.updatedAt() == 0 || updated > now + 120_000L) return VehicleStatus.EMPTY;
+        if (updated > now) updated = now;
         return new VehicleStatus(reading.totalKm(), reading.electricKm(), reading.fuelKm(), reading.electricPercent(),
                 reading.fuelPercent(), reading.motion(), updated, label);
     }

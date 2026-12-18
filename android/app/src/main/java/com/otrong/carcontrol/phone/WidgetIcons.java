@@ -27,10 +27,13 @@ final class WidgetIcons {
     private record Icon(Bitmap bitmap, Match match, boolean vector) {}
     private record Catalog(String version, int density, List<Icon> icons) {}
 
+    private static final Match DISABLED = new Match(null, "");
+
     private final BrandConfig config;
     WidgetIcons(BrandConfig config) { this.config = config; }
 
     private final Map<Resources, Catalog> catalogs = new WeakHashMap<>();
+    private final Map<Resources, Catalog> renderedCatalogs = new WeakHashMap<>();
 
     Match identify(ImageView image, String version) {
         return identify(image, version, false);
@@ -39,26 +42,93 @@ final class WidgetIcons {
     Match identify(ImageView image, String version, boolean activeSlotView) {
         Drawable drawable = image.getDrawable();
         if (drawable == null) return null;
-        boolean rendered = config.ownerButtons != null
-                || (config.controls != null && !(drawable instanceof BitmapDrawable));
-        if (!rendered && (config.iconPrefix == null || !(drawable instanceof BitmapDrawable))) return null;
         Resources resources = image.getResources();
         int density = resources.getDisplayMetrics().densityDpi;
-        Catalog catalog = catalogs.get(resources);
-        if (catalog == null || !catalog.version().equals(version) || catalog.density() != density) {
-            catalog = new Catalog(version, density, load(resources));
-            catalogs.put(resources, catalog);
+        if (config.ownerButtons != null) {
+            Catalog catalog = catalogs.get(resources);
+            if (catalog == null || !catalog.version().equals(version) || catalog.density() != density) {
+                catalog = new Catalog(version, density, load(resources));
+                catalogs.put(resources, catalog);
+            }
+            return matchRendered(drawable, catalog, false, false);
         }
-        Bitmap bitmap = rendered ? renderIcon(drawable) : ((BitmapDrawable) drawable).getBitmap();
+        if (config.iconPrefix == null) return null;
+        if (drawable instanceof BitmapDrawable bitmapDrawable) {
+            Catalog catalog = catalogs.get(resources);
+            if (catalog == null || !catalog.version().equals(version) || catalog.density() != density) {
+                catalog = new Catalog(version, density, load(resources));
+                catalogs.put(resources, catalog);
+            }
+            Match exact = uniqueMatch(bitmapDrawable.getBitmap(), catalog);
+            if (exact != null) return exact;
+        }
+        if (config.controls != null && config.controls.isIconButtons()) {
+            Catalog renderedCatalog = renderedCatalogs.get(resources);
+            if (renderedCatalog == null || !renderedCatalog.version().equals(version) || renderedCatalog.density() != density) {
+                renderedCatalog = new Catalog(version, density, loadRenderedControls(resources));
+                renderedCatalogs.put(resources, renderedCatalog);
+            }
+            Match fallback = matchRendered(drawable, renderedCatalog, true, activeSlotView);
+            return fallback != null && fallback.action() != null ? fallback : null;
+        }
+        return null;
+    }
+
+    static Match matchRenderedSample(Bitmap sample48, List<Map.Entry<Bitmap, Match>> entries) {
+        List<Icon> icons = new ArrayList<>(entries.size());
+        for (var entry : entries) icons.add(new Icon(entry.getKey(), entry.getValue(), false));
+        Catalog catalog = new Catalog("test", 480, icons);
+        Match match = uniqueMatch(sample48, catalog);
+        if (match == null) match = nearMatch(sample48, catalog);
+        return match != null && match.action() != null ? match : null;
+    }
+
+    private static Match matchRendered(Drawable drawable, Catalog catalog, boolean allowAlphaFallback, boolean activeSlotView) {
+        Bitmap bitmap = renderIcon(drawable);
         try {
             Match match = uniqueMatch(bitmap, catalog);
-            if (match == null && rendered) match = nearMatch(bitmap, catalog);
-            if (match == null && rendered && config.controls != null) {
+            if (match == null) match = nearMatch(bitmap, catalog);
+            if (match == null && allowAlphaFallback) {
                 match = alphaMatch(bitmap, catalog, activeSlotView);
             }
             return match;
         } finally {
-            if (rendered) bitmap.recycle();
+            bitmap.recycle();
+        }
+    }
+
+    @SuppressLint("DiscouragedApi")
+    private List<Icon> loadRenderedControls(Resources resources) {
+        List<Icon> icons = new ArrayList<>();
+        if (config.controls == null) return icons;
+        var seenDisabled = new java.util.HashSet<String>();
+        for (var entry : config.controls.icons().entrySet()) {
+            addRenderedControlIcon(icons, resources, entry.getKey(), entry.getValue());
+            String base = entry.getKey().endsWith("_sel")
+                    ? entry.getKey().substring(0, entry.getKey().length() - 4) : entry.getKey();
+            String dis = base + "_dis";
+            if (!config.controls.icons().containsKey(dis) && seenDisabled.add(dis)) {
+                addRenderedControlIcon(icons, resources, dis, DISABLED);
+            }
+        }
+        return icons;
+    }
+
+    @SuppressLint("DiscouragedApi")
+    private void addRenderedControlIcon(List<Icon> icons, Resources resources, String name, Match match) {
+        int id = resources.getIdentifier(config.iconPrefix + name, "mipmap", config.packageName);
+        if (id == 0) id = resources.getIdentifier(config.iconPrefix + name, "drawable", config.packageName);
+        if (id == 0) id = resources.getIdentifier(name, "mipmap", config.packageName);
+        if (id == 0) id = resources.getIdentifier(name, "drawable", config.packageName);
+        if (id == 0) return;
+        try {
+            Drawable drawable = resources.getDrawable(id, null);
+            if (drawable != null) {
+                boolean vector = !(drawable instanceof BitmapDrawable);
+                icons.add(new Icon(renderIcon(drawable), match, vector));
+            }
+        } catch (RuntimeException unavailable) {
+            // Skip unreadable candidate drawables.
         }
     }
 

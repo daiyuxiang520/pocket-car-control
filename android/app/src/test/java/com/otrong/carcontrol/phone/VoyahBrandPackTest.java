@@ -35,7 +35,7 @@ public final class VoyahBrandPackTest {
         assertEquals("VOYAH", pack.id());
         assertEquals("岚图", pack.name());
         assertEquals(1, pack.version());
-        assertEquals(179, pack.minPhoneVersionCode());
+        assertEquals(180, pack.minPhoneVersionCode());
         assertEquals("6.3.0", pack.officialVersionName());
         assertEquals("com.voyah.fassistant", pack.packageName());
         assertEquals("com.voyah.fassistant.widget.BigCarWidgetProviderNewStyle", pack.provider());

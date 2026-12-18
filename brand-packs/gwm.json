@@ -3,7 +3,7 @@
   "id": "GWM",
   "name": "长城汽车",
   "version": 1,
-  "minPhoneVersionCode": 179,
+  "minPhoneVersionCode": 180,
   "officialVersionName": "2.2.5",
   "packageName": "com.gwm.fusion",
   "provider": "com.gwm.widgets.MiddleAppWidgetProvider",

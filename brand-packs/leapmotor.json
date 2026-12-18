@@ -3,7 +3,7 @@
   "id": "LEAPMOTOR",
   "name": "零跑",
   "version": 1,
-  "minPhoneVersionCode": 179,
+  "minPhoneVersionCode": 180,
   "officialVersionName": "1.23.07",
   "packageName": "com.dahua.leapmotor",
   "provider": "com.dahua.leapmotor.widget.AlphaWidgetProvider",

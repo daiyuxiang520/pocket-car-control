@@ -3,7 +3,7 @@
   "id": "VOYAH",
   "name": "岚图",
   "version": 1,
-  "minPhoneVersionCode": 179,
+  "minPhoneVersionCode": 180,
   "officialVersionName": "6.3.0",
   "packageName": "com.voyah.fassistant",
   "provider": "com.voyah.fassistant.widget.BigCarWidgetProviderNewStyle",

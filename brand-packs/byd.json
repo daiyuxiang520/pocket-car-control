@@ -3,7 +3,7 @@
   "id": "BYD",
   "name": "比亚迪",
   "version": 1,
-  "minPhoneVersionCode": 179,
+  "minPhoneVersionCode": 180,
   "officialVersionName": "9.18.1",
   "packageName": "com.byd.aeri.caranywhere",
   "provider": "com.byd.aeri.module_widget.WidgetProvider",
