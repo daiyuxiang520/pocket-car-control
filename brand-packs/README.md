@@ -76,7 +76,7 @@
 
 ## 比亚迪 v1
 
-官方 App 9.18.1（581，`com.byd.aeri.caranywhere`），支持官方标准 4x2 车控小组件 `com.byd.aeri.module_widget.WidgetProvider`（布局 `layout_widget`，对应官方配置页 `WidgetSetActivity`）。请先在比亚迪 App 登录、绑定车辆并按需配置四个快捷车控槽位，再在口袋车控添加标准 4x2 小组件；不要绑定 2x2 仅看状态小组件（`WidgetProviderSmall`）或仅部分车型支持的组合开关组件（`ThirdWidgetProvider`）。
+官方 App 9.18.1（581，`com.byd.aeri.caranywhere`），支持官方标准 4x2 车控小组件 `com.byd.aeri.module_widget.WidgetProvider`（布局 `layout_widget`，对应官方配置页 `WidgetSetActivity`）。请使用手机端 `0.6.15`（`183`）及以上版本：先在比亚迪 App 登录并绑定车辆，再在口袋车控添加标准 4x2 小组件，在自动弹出的比亚迪配置页（或点击首页「配置小组件」）中选择目标车辆、卡片样式与四个快捷车控槽位；不要绑定 2x2 仅看状态小组件（`WidgetProviderSmall`）或仅部分车型支持的组合开关组件（`ThirdWidgetProvider`）。
 
 支持纯电与 DM 混动综合续航（`tv_km`）、电量百分比与进度条（`tv_elc_unit` / `pb_ev_per`）、油量百分比与进度条（`tv_oil_unit` / `pb_oil_per`，纯电车型隐藏油量区自动按纯电处理）、充电剩余提示（`tv_charge_tip`）与更新时间（`tv_refresh_time`）回读，自动过滤默认 `--%` 占位进度条，并在未登录（`tv_no_login`）、无车（`tv_no_card`）及维修中（`widget_ll_modify_mode`）覆盖层可见时拦截车况。四槽 `icon_buttons` 同时兼容浅色与深色背景图标（普通与 `_white` 变体），识别解锁（`widget_open_door`）、闭锁（`widget_close_door`）、空调（`widget_open_air` 开启 / `widget_sutdown_air` 关闭）、后备箱（`widget_open_backdoor` 开启 / `widget_close_backdoor` 关闭）、关窗（`widget_close_window`）与寻车/闪灯鸣笛（`widget_bb` / `widget_open_light`），每槽绑定独立进度条（`item_pb1..4`），遥控驾驶、熄火与切换车辆等非远控动作自动跳过。支持米家语音（`BYD_EXTERNAL`：测试、上锁、解锁、空调、后备箱、切换车窗、关窗、寻车）、OPPO 小布确认页与系统快捷磁贴（闭锁、空调、后备箱、车窗、寻车），所有外置品牌车控均需确认并在执行前先触发官方刷新核对。
 

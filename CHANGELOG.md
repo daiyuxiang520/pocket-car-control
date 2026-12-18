@@ -1,5 +1,13 @@
 # pocket-car-control 更新日志
 
+## 手机 0.6.15
+
+- 修复比亚迪（`com.byd.aeri.caranywhere`）等声明系统配置页（`AppWidgetProviderInfo.configure`）的小组件在口袋车控内停留在静态占位模板（`我的爱车`、`--- km`、`0/4 待识别`）的问题：
+  - 绑定官方小组件完成后，自动检测并拉起官方配置页（如比亚迪 `WidgetSetActivity`），并针对 Android 14 / 15 / 16（API 34+）显式注入 `PendingIntent` 后台启动许可选项，确保配置页可被系统正常唤起。
+  - 兼容比亚迪 `WidgetSetActivity` 的跨任务 `launchMode="singleTask"` 生命周期（忽略启动瞬间系统提前派发的空 `RESULT_CANCELED`，在配置页停留期间保持 `AppWidgetHost` 实时监听，并在返回口袋车控时主动同步 `AppWidgetOptions` 与最新 `RemoteViews`）。
+  - 首页「车控授权」面板新增「配置小组件」高亮引导与「重新绑定小组件」入口，同时在「设置 → 车辆 → 官方小组件」中补充配置、重绑与移除管理项，已绑定未初始化卡片的用户升级后可直接一键完成车辆与四槽按钮配置；同时增强 `icon_buttons` 同槽多点击层回退识别。
+- 仅更新手机端至 0.6.15（构建号 183）；Watch、Vela、安装助手与各品牌 `.brandpack` 版本不变。
+
 ## 手机 0.6.14
 
 - 升级深蓝汽车（`deepal.com.cn.app` 1.10.7 / 1919）在线品牌适配包至 `v4` 并扩展 `ownerButtons` 引擎：

@@ -148,6 +148,7 @@ public final class MainActivity extends Activity {
     private Runnable ledgerSpacing;
     private TextView brandSetting;
     private TextView vehicleNameSetting;
+    private TextView widgetManageSetting;
     private TextView phoneThemeSetting;
     private TextView launcherIconSetting;
     private Object pageBackCallback;
@@ -198,6 +199,8 @@ public final class MainActivity extends Activity {
     private Button connection;
     private Button authorize;
     private Button addWidget;
+    private Button configureWidget;
+    private Button rebindWidget;
     private Button liveControl;
     private Button phoneConfirmation;
     private Button externalControl;
@@ -233,7 +236,10 @@ public final class MainActivity extends Activity {
         app = (GarageApp) getApplication();
         homeDisplay = getSharedPreferences("home_display", MODE_PRIVATE);
         homeFeatureOrder = readHomeFeatureOrder();
-        if (state != null) pendingBind = state.getInt(BIND_ID, NO_WIDGET);
+        if (state != null) {
+            pendingBind = state.getInt(BIND_ID, NO_WIDGET);
+            if (app.widgets != null) app.widgets.restoreConfigureState(state);
+        }
         if (Build.VERSION.SDK_INT >= 30) {
             getWindow().setDecorFitsSystemWindows(false);
             getWindow().setStatusBarContrastEnforced(false);
@@ -365,6 +371,9 @@ public final class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        if (app.widgets != null && app.widgets.onHostResumed()) {
+            updateScreen();
+        }
         screenWifi.start(this, () -> runOnUiThread(this::refreshWifiHint));
         refreshWifiHint();
         ledger.refresh();
@@ -411,6 +420,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onPause() {
         resumed = false;
+        if (app.widgets != null) app.widgets.onHostPaused();
         screenWifi.stop(this);
         resetVoiceListenerCheck();
         super.onPause();
@@ -434,6 +444,7 @@ public final class MainActivity extends Activity {
         ledger.saveState(state);
         if (brandCenter != null) brandCenter.saveState(state);
         state.putInt(BIND_ID, pendingBind);
+        if (app.widgets != null) app.widgets.saveConfigureState(state);
         state.putBoolean(SETTINGS_OPEN, settingsOpen);
         super.onSaveInstanceState(state);
     }
@@ -598,8 +609,11 @@ public final class MainActivity extends Activity {
 
         controlStatus = text("", 14, MUTED, false);
         add(controlPanel, controlStatus, 4);
+        configureWidget = button("配置小组件", this::openWidgetConfiguration);
+        configureWidget.setVisibility(View.GONE);
+        add(controlPanel, configureWidget, 12);
         liveControl = button("允许车控", this::toggleControl);
-        add(controlPanel, liveControl, 12);
+        add(controlPanel, liveControl, 8);
         confirmationSettings = button("二次确认", this::showControlConfirmationSettings);
         add(controlPanel, confirmationSettings, 8);
         lynkManualMark = button("手动标记待验证按钮", this::showLynkManualMarkDialog);
@@ -620,6 +634,9 @@ public final class MainActivity extends Activity {
         }));
         externalRefresh.setVisibility(View.GONE);
         add(controlPanel, externalRefresh, 8);
+        rebindWidget = button("重新绑定小组件", this::confirmRebindWidget);
+        rebindWidget.setVisibility(View.GONE);
+        add(controlPanel, rebindWidget, 8);
         add(screen, controlPanel, 14);
 
         homeFeatures = column();
@@ -784,6 +801,7 @@ public final class MainActivity extends Activity {
         LinearLayout vehicle = addSettingsGroup(fields, "车辆", 12);
         brandSetting = addSettingsRow(vehicle, "车辆品牌", app.brand.name, this::chooseBrand);
         vehicleNameSetting = addSettingsRow(vehicle, "车辆名称", app.vehicleName(), this::editVehicleName);
+        widgetManageSetting = addSettingsRow(vehicle, "官方小组件", "", this::showWidgetManagement);
 
         LinearLayout appearance = addSettingsGroup(fields, "外观", 12);
         phoneThemeSetting = addSettingsRow(appearance, "手机主题", "", this::openPhoneTheme);
@@ -1053,6 +1071,11 @@ public final class MainActivity extends Activity {
 
     private void updateSettingsSummary() {
         showBrandIcon(brandSetting, app.brand, 20);
+        GalaxyWidgets.Card card = app.widgets == null ? null : app.widgets.primary();
+        widgetManageSetting.setText(app.needsBrandSelection() ? "请先选择车辆品牌"
+                : card == null ? "未添加"
+                : app.widgets.needsConfiguration(card) ? "待配置"
+                : app.widgets.canConfigure(card) ? "配置或重新绑定" : "重新绑定");
         launcherIconSetting.setText(LauncherIcons.currentTitle(this, DEFAULT_LAUNCHER_ALIAS));
         PowerManager power = getSystemService(PowerManager.class);
         boolean exempt = power.isIgnoringBatteryOptimizations(getPackageName());
@@ -1322,10 +1345,15 @@ public final class MainActivity extends Activity {
         Map<CarAction, BrandAdapter.Control> controls = app.widgets.resolve();
         updateMiHomeCopyPage(card, controls);
         updateBandControls(controls);
-        if (app.widgets.showsUnavailable(card)) {
-            mappingStatus.setText("当前车辆不支持远程控制");
-        } else if (app.brand.recognizedIconsOnly() && app.widgets.showsSetup(card)) {
-            mappingStatus.setText("请在" + app.brand.appName + " App 绑定车辆并配置小组件");
+        String statusOverride = WidgetConfigurationPolicy.mappingStatusOverride(
+                app.widgets.showsUnavailable(card),
+                app.widgets.showsSetup(card),
+                app.brand.recognizedIconsOnly(),
+                app.widgets.needsConfiguration(card),
+                app.brand.name,
+                app.brand.appName);
+        if (!statusOverride.isEmpty()) {
+            mappingStatus.setText(statusOverride);
         }
     }
 
@@ -1810,7 +1838,11 @@ public final class MainActivity extends Activity {
         }
         lynkIconStatus.setVisibility(recognized.isEmpty() ? View.GONE : View.VISIBLE);
         if (!recognized.isEmpty()) lynkIconStatus.setText("自动识别 · " + String.join("、", recognized));
-        String setupHint = "请刷新车况或在" + app.brand.appName + " App 核对小组件按钮";
+        GalaxyWidgets.Card card = app.widgets == null ? null : app.widgets.primary();
+        boolean hasSystemConfigure = card != null && app.widgets.hasSystemConfigure(card);
+        boolean canConfigure = card != null && app.widgets.canConfigure(card);
+        boolean needsConfig = card != null && app.widgets.needsConfiguration(card);
+        String setupHint = WidgetConfigurationPolicy.setupHint(needsConfig, app.brand.appName);
         String armedHint = !app.brand.externalControl() ? "车控已授权 · 可用米家语音或穿戴端控车"
                 : "车控已授权 · 每次操作需在手机或穿戴端确认";
         boolean compactControl = armed
@@ -1819,10 +1851,24 @@ public final class MainActivity extends Activity {
         controlStatus.setVisibility(compactControl ? View.GONE : View.VISIBLE);
         controlStatus.setText(armed ? armedHint
                 : hasReady ? "车控未授权 · 点击下方允许后即可控车" : setupHint);
+        boolean idleForControl = !externalControlBusy && app.actions.controlPause() == ActionRouter.ControlPause.NONE;
+        boolean showConfigure = WidgetConfigurationPolicy.showsConfigureButton(
+                armed, hasReady, hasSystemConfigure, canConfigure);
+        configureWidget.setVisibility(showConfigure ? View.VISIBLE : View.GONE);
+        configureWidget.setActivated(needsConfig);
+        configureWidget.setEnabled(idleForControl);
+        LinearLayout.LayoutParams liveBounds = (LinearLayout.LayoutParams) liveControl.getLayoutParams();
+        int desiredTop = dp(showConfigure ? 8 : 12);
+        if (liveBounds != null && liveBounds.topMargin != desiredTop) {
+            liveBounds.topMargin = desiredTop;
+            liveControl.setLayoutParams(liveBounds);
+        }
         externalRefresh.setVisibility(app.brand.externalControl() ? View.VISIBLE : View.GONE);
-        externalRefresh.setEnabled(!externalControlBusy && app.actions.controlPause() == ActionRouter.ControlPause.NONE);
+        externalRefresh.setEnabled(idleForControl);
         externalControl.setVisibility(app.brand.externalControl() && armed ? View.VISIBLE : View.GONE);
-        externalControl.setEnabled(hasReady && !externalControlBusy && app.actions.controlPause() == ActionRouter.ControlPause.NONE);
+        externalControl.setEnabled(hasReady && idleForControl);
+        rebindWidget.setVisibility(WidgetConfigurationPolicy.showsRebindButton(armed, hasReady) ? View.VISIBLE : View.GONE);
+        rebindWidget.setEnabled(idleForControl);
         liveControl.setText(armed ? "关闭车控" : "允许车控");
         liveControl.setActivated(!armed);
         liveControl.setEnabled(armed || hasReady);
@@ -2923,10 +2969,114 @@ public final class MainActivity extends Activity {
         try {
             app.disarm();
             pendingBind = app.widgets.allocate(this);
+            GalaxyWidgets.Card bound = pendingBind == NO_WIDGET && app.widgets != null
+                    ? app.widgets.primary() : null;
+            if (bound != null && WidgetConfigurationPolicy.shouldAutoConfigureOnBind(
+                    true, app.widgets.hasSystemConfigure(bound))) {
+                launchWidgetConfiguration();
+            }
             updateScreen();
         } catch (RuntimeException unavailable) {
             toast("当前系统未能打开小组件授权页面");
         }
+    }
+
+    private void openWidgetConfiguration() {
+        if (app.widgets == null) return;
+        GalaxyWidgets.Card card = app.widgets.primary();
+        if (card == null) {
+            bindWidget();
+            return;
+        }
+        if (app.isArmed()) {
+            dialogs.builder()
+                    .setTitle("配置" + app.brand.name + "小组件")
+                    .setMessage("重新配置小组件会先关闭当前车控授权，配置完成后请核对车辆与按钮并重新开启。")
+                    .setNegativeButton("取消", null)
+                    .setPositiveButton("继续配置", (dialog, which) -> {
+                        app.disarm();
+                        launchWidgetConfiguration();
+                    })
+                    .show();
+            return;
+        }
+        launchWidgetConfiguration();
+    }
+
+    private void launchWidgetConfiguration() {
+        if (app.widgets == null) return;
+        GalaxyWidgets.Card card = app.widgets.primary();
+        if (card == null) return;
+        app.disarm();
+        if (!app.widgets.configure(this, card)) {
+            toast("未能打开" + app.brand.appName + "小组件配置页");
+        }
+        updateScreen();
+    }
+
+    private void confirmRebindWidget() {
+        if (app.widgets == null) return;
+        GalaxyWidgets.Card card = app.widgets.primary();
+        if (card == null) {
+            bindWidget();
+            return;
+        }
+        dialogs.builder()
+                .setTitle("重新绑定" + app.brand.name + "小组件")
+                .setMessage((app.isArmed() ? "将关闭当前车控授权，" : "")
+                        + "移除当前小组件卡片并重新添加" + app.brand.name + "官方小组件。")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("重新绑定", (dialog, which) -> {
+                    app.disarm();
+                    app.widgets.remove(card.id);
+                    bindWidget();
+                })
+                .show();
+    }
+
+    private void showWidgetManagement() {
+        if (app.needsBrandSelection()) {
+            chooseBrand();
+            return;
+        }
+        if (app.widgets == null) return;
+        GalaxyWidgets.Card card = app.widgets.primary();
+        if (card == null) {
+            setSettingsOpen(false);
+            bindWidget();
+            return;
+        }
+        boolean canConfig = app.widgets.canConfigure(card);
+        String[] actions = canConfig
+                ? new String[]{"配置小组件", "重新绑定小组件", "移除当前小组件"}
+                : new String[]{"重新绑定小组件", "移除当前小组件"};
+        dialogs.builder()
+                .setTitle(app.brand.name + "官方小组件")
+                .setItems(actions, (dialog, which) -> {
+                    int index = canConfig ? which : which + 1;
+                    if (index == 0) {
+                        setSettingsOpen(false);
+                        openWidgetConfiguration();
+                    } else if (index == 1) {
+                        setSettingsOpen(false);
+                        confirmRebindWidget();
+                    } else {
+                        dialogs.builder()
+                                .setTitle("移除" + app.brand.name + "小组件")
+                                .setMessage((app.isArmed() ? "将关闭当前车控授权，并" : "将")
+                                        + "从口袋车控移除当前小组件卡片。")
+                                .setNegativeButton("取消", null)
+                                .setPositiveButton("移除", (confirm, button) -> {
+                                    app.disarm();
+                                    app.widgets.remove(card.id);
+                                    setSettingsOpen(false);
+                                    updateScreen();
+                                })
+                                .show();
+                    }
+                })
+                .setNegativeButton("取消", null)
+                .show();
     }
 
     @Override protected void onActivityResult(int request, int resultCode, Intent data) {
@@ -2939,10 +3089,18 @@ public final class MainActivity extends Activity {
             int id = pendingBind;
             pendingBind = NO_WIDGET;
             if (resultCode == RESULT_OK) {
-                if (!app.widgets.finishBind(id)) toast("小组件绑定未完成");
+                if (!app.widgets.finishBind(id)) {
+                    toast("小组件绑定未完成");
+                } else if (WidgetConfigurationPolicy.shouldAutoConfigureOnBind(
+                        true, app.widgets.hasSystemConfigure(id))) {
+                    launchWidgetConfiguration();
+                }
             } else {
                 app.widgets.cancelBind(id);
             }
+            updateScreen();
+        } else if (request == GalaxyWidgets.CONFIGURE_REQUEST) {
+            if (app.widgets != null) app.widgets.onConfigureActivityResult(resultCode);
             updateScreen();
         } else if (request == EXPORT_DIAGNOSTICS_REQUEST && resultCode == RESULT_OK && data != null && data.getData() != null) {
             try (java.io.OutputStream out = getContentResolver().openOutputStream(data.getData())) {

@@ -27,6 +27,11 @@ public final class ControlPolicyTest {
         assertFalse(ControlPolicy.shouldListenWidgets(false, false, false, false, true));
     }
 
+    @Test public void keepsWidgetsListeningWhileSystemConfigurePageIsOpen() {
+        assertTrue(ControlPolicy.shouldListenWidgets(false, false, false, false, false, true));
+        assertFalse(ControlPolicy.shouldListenWidgets(false, false, false, false, false, false));
+    }
+
     @Test public void voiceControlDoesNotRequireWearableServiceWhileWearChannelDoes() {
         assertEquals("", ControlPolicy.liveControlNotice("", false, false, true));
         assertEquals("请在手机点击「允许车控」", ControlPolicy.liveControlNotice("", false, false, false));
