@@ -124,6 +124,10 @@ final class MiHomeVoice implements VoiceAdapter {
                     DEFROST, PURIFY, COOL, HEAT, SENTRY -> true;
             default -> false;
         };
+        if (BrandConfig.VOLVO_NAMESPACE.equals(namespace)) return switch (command) {
+            case TEST, LOCK, UNLOCK, ENGINE, CLIMATE, PURIFY, FIND -> true;
+            default -> false;
+        };
         if (command.name().startsWith("LI_")) return false;
         if ("ZEEKR_V1".equals(namespace) || "GEELY_V1".equals(namespace)) return switch (command) {
             case TEST, LOCK_TOGGLE, LOCK, UNLOCK, CLIMATE, FIND -> true;
@@ -154,7 +158,8 @@ final class MiHomeVoice implements VoiceAdapter {
         return BrandConfig.CHANGAN_NAMESPACE.equals(namespace)
                 || BrandConfig.GWM_NAMESPACE.equals(namespace)
                 || BrandConfig.LEAPMOTOR_NAMESPACE.equals(namespace)
-                || BrandConfig.BYD_NAMESPACE.equals(namespace);
+                || BrandConfig.BYD_NAMESPACE.equals(namespace)
+                || BrandConfig.VOLVO_NAMESPACE.equals(namespace);
     }
 
     static CarAction action(String namespace, Command command) {

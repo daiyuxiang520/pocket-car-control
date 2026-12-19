@@ -1,5 +1,13 @@
 # pocket-car-control 更新日志
 
+## 手机 0.6.18
+
+- 新增沃尔沃（`cn.volvo.vcc` 5.71.0 / 2609224）`v1` 在线品牌适配包与手机端配套更新（仅校验官方包名与厂商签名证书 SHA-256，不设硬性官方 App 版本锁）：
+  - **沃尔沃 `v1`**（`CarAppWidgetMediumSizeProvider` 4×2「我的爱车状态」）：支持车名（`carNameTv`）、油电双续航（`fuelDistanceTv` / `batteryDistanceTv`）、油电双百分比（`fuelPercentTv` / `batteryPercentTv`）、车辆位置（`addressTv`）及更新时间（`updateTsTv`）回读，并在未绑定或异常引导层（`abnormalStateLayout`）及对应提示文案出现时自动拦截车况。
+  - 六槽 `icon_buttons` 识别闭锁、解锁、发动机、空调、空气净化、车辆位置六项车控（充电口槽位暂未映射），打通 `VOLVO_EXTERNAL` 米家语音指令集（含独立解锁按钮路由）、OPPO 小布语音试点与系统控制中心快捷磁贴。
+  - 在 `BrandPackStore` 中新增第四把 EC P-256 试装信任公钥并重新签发 `volvo-v1.brandpack`（最低手机版本要求 `186`），将图标标准化为 `256×256` 无损 WebP。
+- 更新手机端至 0.6.18（构建号 186），在线品牌资源中心扩展至 15 个品牌适配包；同步从 `car.otrong.com` 加速节点镜像页移除 `.brandpack` 直接下载列表（统一通过应用内「品牌资源中心」管理）；穿戴端 `wear-v0.6.7`（构建号 131）直接兼容。
+
 ## 手机 0.6.17
 
 - 新增五个品牌 `v1` 在线品牌适配包（阿维塔、小鹏汽车、MG、小米汽车、长安启源）并扩展手机端小组件引擎（均仅校验官方包名与厂商签名证书 SHA-256，不设硬性官方 App 版本锁）：

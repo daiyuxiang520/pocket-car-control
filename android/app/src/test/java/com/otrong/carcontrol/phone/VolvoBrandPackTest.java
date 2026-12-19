@@ -22,14 +22,14 @@ public final class VolvoBrandPackTest {
         return sb.toString();
     }
 
-    @Test public void verifiesSignedVolvoPackMetadataSlotsAndSixActions() throws Exception {
+    @Test public void verifiesSignedVolvoPackMetadataSlotsVoiceAndSixActions() throws Exception {
         byte[] signed = Files.readAllBytes(brandPacksDir().resolve("volvo-v1.brandpack"));
         BrandPack pack = BrandPackStore.verified(signed);
         assertTrue(pack.hasVerifiedPayload());
         assertEquals("VOLVO", pack.id());
         assertEquals("沃尔沃", pack.name());
         assertEquals(1, pack.version());
-        assertEquals(185, pack.minPhoneVersionCode());
+        assertEquals(186, pack.minPhoneVersionCode());
         assertEquals("5.71.0", pack.officialVersionName());
         assertEquals("cn.volvo.vcc", pack.packageName());
         assertEquals("cn.volvo.vcc.volvo_widgets.provider.CarAppWidgetMediumSizeProvider", pack.provider());
@@ -56,12 +56,24 @@ public final class VolvoBrandPackTest {
         assertEquals("ic_", pack.controls().iconPrefix());
         assertEquals(6, pack.controls().slots().size());
         assertEquals(6, pack.controls().actionLabels().size());
-        assertTrue(BrandConfig.knownVoiceNamespace("VOLVO_EXTERNAL"));
+
+        assertTrue(BrandConfig.knownVoiceNamespace(BrandConfig.VOLVO_NAMESPACE));
+        assertTrue(MiHomeVoice.supported(BrandConfig.VOLVO_NAMESPACE));
+        assertEquals(CarAction.LOCK, MiHomeVoice.action(BrandConfig.VOLVO_NAMESPACE, MiHomeVoice.Command.LOCK));
+        assertEquals(CarAction.UNLOCK, MiHomeVoice.action(BrandConfig.VOLVO_NAMESPACE, MiHomeVoice.Command.UNLOCK));
+        assertEquals(CarAction.ENGINE, MiHomeVoice.action(BrandConfig.VOLVO_NAMESPACE, MiHomeVoice.Command.ENGINE));
+        assertEquals(CarAction.CLIMATE, MiHomeVoice.action(BrandConfig.VOLVO_NAMESPACE, MiHomeVoice.Command.CLIMATE));
+        assertEquals(CarAction.PURIFY, MiHomeVoice.action(BrandConfig.VOLVO_NAMESPACE, MiHomeVoice.Command.PURIFY));
+        assertEquals(CarAction.FIND, MiHomeVoice.action(BrandConfig.VOLVO_NAMESPACE, MiHomeVoice.Command.FIND));
+        assertFalse(MiHomeVoice.enabled(BrandConfig.VOLVO_NAMESPACE, MiHomeVoice.Command.TRUNK));
 
         byte[] iconBytes = Files.readAllBytes(brandPacksDir().resolve("assets/volvo/v1/icon.webp"));
         assertEquals("volvo/v1/icon.webp", pack.icon().path());
         assertEquals(sha256Hex(iconBytes), pack.icon().sha256());
-        assertTrue(iconBytes.length > 0 && iconBytes.length <= 128 * 1024);
+        BrandIcons.ImageInfo iconInfo = BrandIcons.header(iconBytes);
+        assertEquals("image/webp", iconInfo.mimeType());
+        assertEquals(256, iconInfo.width());
+        assertEquals(256, iconInfo.height());
 
         byte[] previewBytes = Files.readAllBytes(brandPacksDir().resolve("assets/volvo/v1/preview.webp"));
         assertTrue(previewBytes.length > 0 && previewBytes.length <= 128 * 1024);

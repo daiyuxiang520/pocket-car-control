@@ -38,7 +38,7 @@ record BrandPack(String id, String name, int version, String packageName, String
             "^(?:更新于[:：]?|更新时间[:：]?|更新[:：]|今天|updated\\s+(?:on|at)\\s*) *", Pattern.CASE_INSENSITIVE);
     private static final Pattern DATED_SECONDS = Pattern.compile("(.* [0-9]{1,2}:[0-5][0-9]):([0-5][0-9])");
     private static final Pattern UNAVAILABLE = Pattern.compile(
-            "未登录|登录已?失效|未选择车辆|无可用车辆|暂无车辆|无车辆|未绑定|离线|升级中|OTA|不可用|当前车辆不支持|车端已关闭数据分享|开启你的蔚来之旅|开启乐道之旅|开启您的爱车之旅|维修中");
+            "未登录|登录已?失效|未选择车辆|无可用车辆|暂无车辆|无车辆|未绑定|离线|升级中|OTA|不可用|当前车辆不支持|车端已关闭数据分享|开启你的蔚来之旅|开启乐道之旅|开启您的爱车之旅|开启您的随车管家|绑定爱车并激活车控|暂时不支持此功能|维修中");
 
     record OwnerLayout(String panel, String loading, String electricUnit, String fuelUnit,
                        String batteryUnit, List<String> batteryBars) {}
