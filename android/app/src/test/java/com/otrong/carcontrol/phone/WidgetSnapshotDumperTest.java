@@ -156,4 +156,41 @@ public class WidgetSnapshotDumperTest {
 
         assertTrue(session.summaryLine().contains("3 处差分变化"));
     }
+
+    @Test
+    public void compiledSchema2DraftFromNodeCliParsesDirectlyInJavaBrandPackEngine() throws Exception {
+        JSONObject compiled = new JSONObject("{\"schema\":2,\"id\":\"ROXTEST\",\"name\":\"\u6781\u77f3\u8bd5\u88c5\",\"version\":1,\"minPhoneVersionCode\":183,\"officialVersionName\":\"2.1.0\",\"packageName\":\"com.roxmotor.carapp\",\"provider\":\"com.roxmotor.carapp.widget.CarControl4x2Provider\",\"officialVersion\":210,\"certificate\":\"a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90\",\"layout\":\"widget_car_4x2\",\"icon\":{\"path\":\"roxtest/v1/icon.webp\",\"sha256\":\"0000000000000000000000000000000000000000000000000000000000000000\"},\"changeNotes\":\"\u65b0\u589e\u6781\u77f3\u8bd5\u88c5 4x2 \u8f66\u63a7\u5c0f\u7ec4\u4ef6\u8bd5\u88c5\u9002\u914d\u8349\u6848\uff08\u7531\u7aef\u4fa7\u8131\u654f\u5feb\u7167\u81ea\u52a8\u7f16\u8bd1\u751f\u6210\uff0c\u5f85\u6838\u5bf9\u8f66\u63a7\u52a8\u4f5c\u56fe\u6807\u8bed\u4e49\uff09\u3002\",\"fields\":{\"vehicleName\":\"tv_car_name\",\"login\":\"ll_no_login\",\"noCar\":\"ll_no_car\",\"electric\":\"tv_ev_range\",\"battery\":\"tv_soc_pct\",\"electricBars\":[\"pb_ev_soc\"],\"motion\":\"tv_car_status\",\"time\":\"tv_refresh_time\"},\"controls\":{\"profile\":\"icon_buttons\",\"vehicleContainer\":\"ll_owner_content\",\"refresh\":\"tv_refresh_time\",\"iconPrefix\":\"ic_widget_\",\"timePrecision\":\"minute\",\"slots\":[{\"container\":\"slot_btn_0\",\"icon\":\"iv_cmd_0\"}],\"actions\":[{\"id\":\"lock\",\"label\":\"\u8f66\u9501\",\"unlock\":[\"todo_lock_closed\"],\"lock\":[\"todo_lock_opened\"]}]}}");
+        BrandPack pack = BrandPack.parse(compiled);
+        assertEquals("ROXTEST", pack.id());
+        assertEquals("com.roxmotor.carapp", pack.packageName());
+        assertEquals("com.roxmotor.carapp.widget.CarControl4x2Provider", pack.provider());
+        assertEquals("widget_car_4x2", pack.layout());
+        assertNotNull(pack.controls());
+        assertTrue(pack.controls().isIconButtons());
+
+        long now = java.time.LocalDateTime.of(2026, 12, 18, 10, 0, 0)
+                .atZone(java.time.ZoneId.of("Asia/Shanghai")).toInstant().toEpochMilli();
+        java.util.Map<String, String> texts = new java.util.HashMap<>();
+        java.util.Set<String> visible = new java.util.HashSet<>(List.of("ll_owner_content"));
+        texts.put("tv_car_name", "极石01");
+        texts.put("tv_ev_range", "235 km");
+        texts.put("tv_soc_pct", "82%");
+        texts.put("tv_car_status", "已锁车");
+        texts.put("tv_refresh_time", "更新于：09:40");
+
+        VehicleStatus status = pack.read(
+                k -> texts.getOrDefault(k, ""),
+                visible::contains,
+                names -> 82,
+                now, java.time.ZoneId.of("Asia/Shanghai"), true);
+        assertEquals(Integer.valueOf(235), status.electricKm());
+        assertEquals(Integer.valueOf(82), status.electricPercent());
+
+        visible.add("ll_no_login");
+        assertEquals(VehicleStatus.EMPTY, pack.read(
+                k -> texts.getOrDefault(k, ""),
+                visible::contains,
+                names -> null,
+                now, java.time.ZoneId.of("Asia/Shanghai"), true));
+    }
 }

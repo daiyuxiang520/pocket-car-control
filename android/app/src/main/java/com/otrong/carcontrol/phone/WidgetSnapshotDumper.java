@@ -285,7 +285,7 @@ final class WidgetSnapshotDumper {
         private static String registerIcon(IconSample sample,
                                            Map<String, String> iconKeyToId,
                                            JSONObject iconsDict) throws JSONException {
-            String key = sample.digest16() + "|" + sample.png48Base64().length();
+            String key = sample.png48Base64().isEmpty() ? sample.digest16() : sample.png48Base64();
             String existing = iconKeyToId.get(key);
             if (existing != null) return existing;
             if (iconKeyToId.size() >= MAX_UNIQUE_ICONS) return "";

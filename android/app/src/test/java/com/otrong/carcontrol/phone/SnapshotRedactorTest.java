@@ -129,6 +129,8 @@ public class SnapshotRedactorTest {
         String dRing = SnapshotRedactor.computeIconDigest16(hollowRing);
 
         assertEquals(81, dLeft.length());
+        // Exact bit-for-bit parity with scripts/lib/widget-icon-metrics.mjs computeIconDigest16:
+        assertEquals("00007ffe7ffe7ffe7ffe7ffe7ffe7ffe7ffe7ffe7ffe7ffe7ffe7ffe7ffe0000:1919191919191919", dLeft);
         assertEquals(dLeft, SnapshotRedactor.computeIconDigest16(solidBadgeLeftBright.clone()));
         // Same outer 40x40 alpha box, but distinct internal luminance dHash suffix!
         assertEquals(dLeft.substring(0, 64), dRight.substring(0, 64));
