@@ -1,9 +1,7 @@
 package com.otrong.carcontrol.phone;
 
-import org.json.JSONObject;
 import org.junit.Test;
 
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
@@ -24,9 +22,10 @@ public final class VolvoBrandPackTest {
         return sb.toString();
     }
 
-    @Test public void parsesVolvoPackMetadataSlotsAndSixActions() throws Exception {
-        String raw = new String(Files.readAllBytes(brandPacksDir().resolve("volvo.json")), StandardCharsets.UTF_8);
-        BrandPack pack = BrandPack.parse(new JSONObject(raw));
+    @Test public void verifiesSignedVolvoPackMetadataSlotsAndSixActions() throws Exception {
+        byte[] signed = Files.readAllBytes(brandPacksDir().resolve("volvo-v1.brandpack"));
+        BrandPack pack = BrandPackStore.verified(signed);
+        assertTrue(pack.hasVerifiedPayload());
         assertEquals("VOLVO", pack.id());
         assertEquals("沃尔沃", pack.name());
         assertEquals(1, pack.version());
