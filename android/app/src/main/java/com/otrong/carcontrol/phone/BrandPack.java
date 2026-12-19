@@ -25,6 +25,8 @@ record BrandPack(String id, String name, int version, String packageName, String
                  String changeNotes, String payloadSha256) {
     private static final String RESOURCE_NAME = "[a-zA-Z_][a-zA-Z_0-9]{0,79}";
     private static final Pattern CLOCK = Pattern.compile("([0-9]{1,2}):([0-5][0-9])(?::([0-5][0-9]))?");
+    private static final Pattern PERIOD_CLOCK = Pattern.compile(
+            "(凌晨|上午|早上|中午|下午|傍晚|晚上)\\s*([0-9]{1,2}):([0-5][0-9])(?::([0-5][0-9]))?");
     private static final Pattern YESTERDAY_CLOCK = Pattern.compile(
             "(?:昨天|yesterday)\\s*([0-9]{1,2}):([0-5][0-9])(?::([0-5][0-9]))?", Pattern.CASE_INSENSITIVE);
     private static final Pattern JUST_NOW = Pattern.compile("刚刚|(?:updated\\s+)?just\\s+now", Pattern.CASE_INSENSITIVE);
@@ -124,6 +126,7 @@ record BrandPack(String id, String name, int version, String packageName, String
         String vehicleName = owner != null ? ""
                 : (controls != null && controls.isIconButtons() && !fields.has("vehicleName")
                         ? "" : resource(fields, "vehicleName"));
+        String motion = fields.has("motion") ? resource(fields, "motion") : "";
         List<String> noCars = resourceOrList(fields, "noCar", true);
         String noCar = noCars.isEmpty() ? "" : noCars.get(0);
         String total = optionalField(fields, "total");
@@ -147,7 +150,7 @@ record BrandPack(String id, String name, int version, String packageName, String
                 vehicleName, resource(fields, "login"), noCar, noCars, total, totalUnit, totalLabel,
                 electric, optionalResource(fields, "battery", optionalEnergyMeta), electricBars,
                 fuel, fuelPercentField, deputyFuel, fuelBars, charges.isEmpty() ? "" : charges.get(0), charges,
-                resource(fields, "motion"), times.get(0), times, owner, controls, ownerButtons,
+                motion, times.get(0), times, owner, controls, ownerButtons,
                 minPhoneVersionCode, officialVersionName, icon, darkIcon, changeNotes, normalizedDigest);
     }
 
@@ -253,7 +256,7 @@ record BrandPack(String id, String name, int version, String packageName, String
     VehicleStatus read(Function<String, String> text, Predicate<String> visible, Function<List<String>, Integer> progressPercent,
                        long now, ZoneId zone, boolean clock24) {
         String vehicle = vehicleName.isEmpty() ? "" : text.apply(vehicleName);
-        String status = text.apply(motion);
+        String status = motion.isEmpty() ? "" : text.apply(motion);
         boolean tradCar = "widget_trad_car_4x2".equals(layout);
         boolean validOwner = owner != null ? visible.test(owner.panel()) && !visible.test(owner.loading())
                 : !vehicleName.isEmpty() ? !vehicle.isEmpty() && !vehicle.matches("--|—|无车辆|选择我的车辆")
@@ -301,8 +304,21 @@ record BrandPack(String id, String name, int version, String packageName, String
             stamp = yesterday + " " + hour + ":" + yesterdayClock.group(2);
             if (yesterdayClock.group(3) != null) seconds = Integer.parseInt(yesterdayClock.group(3));
         } else {
+            var periodClock = PERIOD_CLOCK.matcher(stamp);
             var clock = CLOCK.matcher(stamp);
-            if (clock.matches()) {
+            if (periodClock.matches()) {
+                // 五菱等国产 App 小组件使用「下午 2:45」这类带中文时段的 12 小时制时间，且常不带日期。
+                var local = Instant.ofEpochMilli(now).atZone(zone);
+                String period = periodClock.group(1);
+                int hour = Integer.parseInt(periodClock.group(2));
+                boolean afternoon = period.equals("下午") || period.equals("傍晚") || period.equals("晚上");
+                if (afternoon && hour >= 1 && hour <= 11) hour += 12;
+                if (period.equals("中午") && hour >= 1 && hour <= 10) hour += 12;
+                if (!afternoon && !period.equals("中午") && hour == 12) hour = 0;
+                if (hour > 23) return VehicleStatus.EMPTY;
+                stamp = local.toLocalDate() + " " + hour + ":" + periodClock.group(3);
+                if (periodClock.group(4) != null) seconds = Integer.parseInt(periodClock.group(4));
+            } else if (clock.matches()) {
                 var local = Instant.ofEpochMilli(now).atZone(zone);
                 int hour = Integer.parseInt(clock.group(1));
                 if (owner == null && !clock24) {

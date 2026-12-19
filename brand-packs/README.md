@@ -122,6 +122,14 @@
 
 官方 App 5.71.0（2609224，`cn.volvo.vcc`），支持官方 4×2「我的爱车状态」小组件 `cn.volvo.vcc.volvo_widgets.provider.CarAppWidgetMediumSizeProvider`（布局 `car_app_widget_card_size42`）；2×2 小号（`CarAppWidgetSmallSizeProvider`）、4×4 大号（`CarAppWidgetLargeSizeProvider`）与家充桩卡片（`MyWidgetProvider`）暂不作为默认绑定目标。支持车名（`carNameTv`）、油电双续航（`fuelDistanceTv` / `batteryDistanceTv`）、油电百分比（`fuelPercentTv` / `batteryPercentTv`）、车辆位置（`addressTv`）及更新时间（`updateTsTv`）回读，并在异常/未绑定层（`abnormalStateLayout`）可见时拦截车况。六槽 `icon_buttons`（`rcLockLayout`、`rcUnlockLayout`、`rcStartLayout`、`rcClimateLayout`、`rcAirPurifierLayout`、`rcMapLayout`）识别闭锁、解锁、发动机、空调、空气净化、车辆位置六项车控（充电口槽位 `rcChargeBtn` 暂未映射）。注意该版本 `AndroidManifest.xml` 中三个爱车小组件 Provider 声明了 `android:exported="false"`（由系统 `AppWidgetService` 托管派发），且 APK 经梆梆安全（`com.secneo.apkwrapper`）加固；真机系统枚举绑定、按钮点击 `PendingIntent` 行为、登录后的官方小组件真实回读、穿戴通信及实车动作仍待车主在安全环境下验证。官方签名证书 SHA-256 为 `79dac1c5424a1d74212b687f427997f49729000cdab636c1ea41b4b9ac2df73b`。
 
+## 五菱汽车 v1（待签发）
+
+官方 App V8.2.25（1933，`com.cloudy.linglingbang`，五菱汽车 / 原菱菱邦），支持官方 4×2 车控小组件 `com.cloudy.linglingbang.app.widget.provider.CarWidgetControl4x2`（布局 `layout_car_widget_control_4x2`）；2×2、4×5 等其他尺寸暂不作为默认绑定目标。请先在五菱汽车 App 登录并绑定车辆，再在口袋车控添加 4×2 车控小组件。
+
+支持车辆名称（`tv_car_name`）、剩余电量百分比与进度条（`tv_battery` + `tv_battery_suffix`、`bar_battery`）、更新时间（`tv_time`，兼容「下午 2:45」这类中文时段 12 小时制，解析器已补充支持）回读，并在无数据层（`ly_control_no_data` / `tv_control_no_data`）可见时拦截车况；该卡片没有独立状态/充电文案字段，`fields.motion` 留空（解析器同步改为可选）。四槽 `icon_buttons`（`ly_control_item_0..3` / `iv_control_icon_0..3`，`iconPrefix=ic_travel_car_control_`）按官方车控图标识别：车锁（`lock_normal` 已上锁 / `lock_doing` 未上锁）、后备箱（`daildoor_normal` 关 / `daildoor_doing` 开）、车窗（`window_normal` 关 / `window_doing` 开）、空调（`air_normal` 关 / `air_doing` 开）、寻车（`find_normal`）、极速升温（`heat_normal` / `heat_doing`）。
+
+注意：官方 APK 经梆梆加固（`com.secneo.apkwrapper` 等），本适配基于 `V8.2.25` 资源表、组件布局与官方预览图静态分析整理；图标状态方向、登录后车况回读、按钮可点击性与刷新行为均待真机验证，因此先以「待签发」提交规则与资源，需维护者用 EC 私钥签发 `wuling-v1.brandpack` 后再进入推荐目录。官方签名证书 SHA-256 为 `1fcbb1295ae1575f1463dfd3d35d14e52b8556265a95eab90f9b297aa0ef5b3f`。
+
 ## 暂缓接入品牌说明（埃安、极狐）
 
 - **埃安**（`com.gacne.www` 3.9.26 / 236）：全部三个 `AppWidgetProvider`（`MiddleAppWidget`、`NormalAppWidget`、`SmallAppWidget`）均声明 `android:exported="false"` 且无 `android:configure` 配置入口；其 4×2 车控区采用 `GridView`（`@id/gv_feature`）+ `RemoteViewsService`（`ActionButtonListService`）集合视图渲染，所有按钮复用同一子项 ID（`fl_btn_bg` / `iv_img`）并通过 `PendingIntentTemplate` 派发，不兼容第三方 `AppWidgetHost` 静态槽位指纹与点击绑定。

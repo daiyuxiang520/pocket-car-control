@@ -1,0 +1,123 @@
+{
+  "schema": 2,
+  "id": "WULING",
+  "name": "五菱汽车",
+  "version": 1,
+  "minPhoneVersionCode": 186,
+  "officialVersionName": "V8.2.25",
+  "packageName": "com.cloudy.linglingbang",
+  "provider": "com.cloudy.linglingbang.app.widget.provider.CarWidgetControl4x2",
+  "officialVersion": 1933,
+  "certificate": "1fcbb1295ae1575f1463dfd3d35d14e52b8556265a95eab90f9b297aa0ef5b3f",
+  "layout": "layout_car_widget_control_4x2",
+  "icon": {
+    "path": "wuling/v1/icon.webp",
+    "sha256": "003b36df37703146bdbba1ff9b8799627651daea6329d0efc30574581ade72d4"
+  },
+  "changeNotes": "新增五菱汽车（菱菱邦）4x2 车控小组件试装适配：支持车辆名称、剩余电量与进度条、更新时间回读，支持车锁、后备箱、车窗、空调、寻车等槽位识别。",
+  "fields": {
+    "vehicleName": "tv_car_name",
+    "login": "ly_control_no_data",
+    "noCar": [
+      "ly_control_no_data",
+      "tv_control_no_data"
+    ],
+    "total": "tv_battery",
+    "totalUnit": "tv_battery_suffix",
+    "totalLabel": "tv_battery_label",
+    "battery": "tv_battery",
+    "electricBars": [
+      "bar_battery"
+    ],
+    "time": "tv_time"
+  },
+  "controls": {
+    "profile": "icon_buttons",
+    "vehicleContainer": "ly_control",
+    "settings": "im_set_up",
+    "refresh": [
+      "tv_time",
+      "im_refresh",
+      "layout_refresh"
+    ],
+    "iconPrefix": "ic_travel_car_control_",
+    "timePrecision": "minute",
+    "slots": [
+      {
+        "container": "ly_control_item_0",
+        "icon": "iv_control_icon_0"
+      },
+      {
+        "container": "ly_control_item_1",
+        "icon": "iv_control_icon_1"
+      },
+      {
+        "container": "ly_control_item_2",
+        "icon": "iv_control_icon_2"
+      },
+      {
+        "container": "ly_control_item_3",
+        "icon": "iv_control_icon_3"
+      }
+    ],
+    "actions": [
+      {
+        "id": "lock",
+        "label": "车锁",
+        "unlock": [
+          "lock_normal"
+        ],
+        "lock": [
+          "lock_doing"
+        ]
+      },
+      {
+        "id": "trunk",
+        "label": "后备箱",
+        "open": [
+          "daildoor_normal"
+        ],
+        "close": [
+          "daildoor_doing"
+        ]
+      },
+      {
+        "id": "window_open",
+        "label": "车窗",
+        "open": [
+          "window_normal"
+        ],
+        "close": [
+          "window_doing"
+        ]
+      },
+      {
+        "id": "climate",
+        "label": "空调",
+        "open": [
+          "air_normal"
+        ],
+        "close": [
+          "air_doing"
+        ]
+      },
+      {
+        "id": "find",
+        "label": "寻车",
+        "tap": [
+          "find_normal"
+        ]
+      },
+      {
+        "id": "heat",
+        "label": "极速升温",
+        "open": [
+          "heat_normal"
+        ],
+        "close": [
+          "heat_doing"
+        ]
+      }
+    ]
+  }
+}
