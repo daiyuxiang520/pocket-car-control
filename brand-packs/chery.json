@@ -1,0 +1,137 @@
+{
+  "schema": 2,
+  "id": "CHERY",
+  "name": "奇瑞汽车",
+  "version": 1,
+  "minPhoneVersionCode": 184,
+  "officialVersionName": "3.8.8",
+  "packageName": "com.digitalmall.chery",
+  "provider": "com.digitalmall.chery.MyWidgetProviderM",
+  "officialVersion": 26113001,
+  "certificate": "70b10e925619c61534ca4ca8e71e6008b7e8208885b72a1cb920c8c9635fdac6",
+  "layout": "my_widget_layout_m",
+  "icon": {
+    "path": "chery/v1/icon.webp",
+    "sha256": "e517ad6a9905bc67ce8f104bd448a2bd5188997435e54c88b5decd1ab4e1e7e3"
+  },
+  "changeNotes": "新增奇瑞汽车 4x2 快捷车控小组件试装适配：兼容标准与小米 MIUI 布局，支持纯电/混动/燃油车况同步，车锁、空调、发动机、后备箱、车窗、天窗、寻车七项车控，以及米家/小布语音与快捷磁贴。",
+  "fields": {
+    "vehicleName": "car_name",
+    "login": "ll_nocar",
+    "total": "car_number",
+    "totalUnit": "car_unit",
+    "electric": "car_electric",
+    "fuel": "car_oil",
+    "charge": "charging",
+    "motion": "car_warning",
+    "time": "car_time"
+  },
+  "controls": {
+    "profile": "icon_buttons",
+    "vehicleContainer": "ll_hascar",
+    "alternateLayout": "my_widget_layout_miui_m",
+    "settings": "car_setting",
+    "refresh": [
+      "ll_update",
+      "iv_refresh",
+      "car_time"
+    ],
+    "iconPrefix": "chery_",
+    "timePrecision": "minute",
+    "loading": [
+      "car_time"
+    ],
+    "slots": [
+      {
+        "container": "car_action1",
+        "icon": "car_action1",
+        "progress": "car_pb1"
+      },
+      {
+        "container": "car_action2",
+        "icon": "car_action2",
+        "progress": "car_pb2"
+      },
+      {
+        "container": "car_action3",
+        "icon": "car_action3",
+        "progress": "car_pb3"
+      },
+      {
+        "container": "car_action4",
+        "icon": "car_action4",
+        "progress": "car_pb4"
+      }
+    ],
+    "actions": [
+      {
+        "id": "lock",
+        "label": "车锁",
+        "unlock": [
+          "lock_off"
+        ],
+        "lock": [
+          "lock_on"
+        ]
+      },
+      {
+        "id": "climate",
+        "label": "空调",
+        "open": [
+          "air_off"
+        ],
+        "close": [
+          "air_on"
+        ]
+      },
+      {
+        "id": "engine",
+        "label": "发动机",
+        "open": [
+          "engine_off"
+        ],
+        "close": [
+          "engine_on"
+        ]
+      },
+      {
+        "id": "trunk",
+        "label": "后备箱",
+        "open": [
+          "tailgate_off"
+        ],
+        "close": [
+          "tailgate_on"
+        ]
+      },
+      {
+        "id": "window_open",
+        "label": "车窗",
+        "open": [
+          "window_off"
+        ],
+        "close": [
+          "window_on"
+        ]
+      },
+      {
+        "id": "sunroof",
+        "label": "天窗",
+        "open": [
+          "sunroof_off"
+        ],
+        "close": [
+          "sunroof_on"
+        ]
+      },
+      {
+        "id": "find",
+        "label": "寻车",
+        "tap": [
+          "find_car_off",
+          "find_car_on"
+        ]
+      }
+    ]
+  }
+}

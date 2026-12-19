@@ -220,6 +220,7 @@ final class BrandConfig {
     static final String LEAPMOTOR_NAMESPACE = "LEAPMOTOR_EXTERNAL";
     static final String VOYAH_NAMESPACE = "VOYAH_EXTERNAL";
     static final String BYD_NAMESPACE = "BYD_EXTERNAL";
+    static final String CHERY_NAMESPACE = "CHERY_EXTERNAL";
 
     static boolean knownVoiceNamespace(String namespace) {
         return namespace != null

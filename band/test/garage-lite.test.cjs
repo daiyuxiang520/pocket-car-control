@@ -512,3 +512,26 @@ test('control-enabled Li Auto pack shows authorized driving with explicit direct
   assert.equal(link.sent.at(-1).data.type, 'execute')
   assert.equal(link.sent.at(-1).data.token, token)
 })
+
+test('Chery external pack renders directional engine and sunroof switches in Lite', () => {
+  const link = startLite()
+  link.hello({ brand: 'CHERY', brandName: '奇瑞汽车' })
+  const mapped = ['engine', 'lock', 'climate', 'sunroof']
+  link.reply({
+    brand: 'CHERY',
+    brandName: '奇瑞汽车',
+    brandControls: true,
+    mapped,
+    available: mapped,
+    lockState: 'locked',
+    controlDirections: { engine: 'open', lock: 'unlock', climate: 'close', sunroof: 'close' },
+    vehicle: { totalKm: 288, fuelPercent: 78, electricPercent: 19, motion: '车窗未关', updatedAt: 1762164000000, updatedLabel: '11/03 18:00更新' }
+  })
+  const tiles = Array.from(link.page.displayRows).map(r => r.first).filter(t => t && t.id)
+  assert.deepEqual(JSON.parse(JSON.stringify(tiles.map(t => [t.id, t.label, t.isAvailable, t.isActive]))), [
+    ['engine', '开发动机', true, false],
+    ['lock', '解锁', true, false],
+    ['climate', '关空调', true, true],
+    ['sunroof', '关天窗', true, true]
+  ])
+})
