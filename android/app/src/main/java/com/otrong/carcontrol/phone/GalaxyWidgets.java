@@ -212,6 +212,23 @@ class GalaxyWidgets implements BrandAdapter {
         statusPushListener = listener;
     }
 
+    AppWidgetProviderInfo cardProviderInfo(Card card) {
+        return card == null ? null : manager.getAppWidgetInfo(card.id);
+    }
+
+    WidgetSnapshotDumper.EnvMeta captureSnapshotEnv() {
+        return WidgetSnapshotDumper.captureEnv(context, widthDp(), heightDp);
+    }
+
+    WidgetSnapshotDumper.FrameSnapshot captureSnapshotFrame(Card card, String label, byte[] salt) {
+        if (card == null) return null;
+        layoutForScan(card);
+        boolean night = (context.getResources().getConfiguration().uiMode
+                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        return WidgetSnapshotDumper.captureViewFrame(
+                card.view, label, card.view.layout, card.view.revision, night, salt);
+    }
+
     void setListening(boolean active) {
         if (active == listening) return;
         if (active) {
