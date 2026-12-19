@@ -1,0 +1,166 @@
+{
+  "schema": 2,
+  "id": "XPENG",
+  "name": "小鹏汽车",
+  "version": 1,
+  "minPhoneVersionCode": 185,
+  "officialVersionName": "5.25.0",
+  "packageName": "com.xiaopeng.mycarinfo",
+  "provider": "com.xiaopeng.common.car.widget.provider.WidgetProviderWideV2",
+  "officialVersion": 10885,
+  "certificate": "162fb40e0725bcfcc0932a4d6bcd9606973b6443ebe1d2fa84ae735867286ee7",
+  "layout": "widget_wide_v2",
+  "icon": {
+    "path": "xpeng/v1/icon.webp",
+    "sha256": "75bc590db8333b014d877630be4643c5947a69a3df2864136298d0bd11f5a433"
+  },
+  "changeNotes": "新增小鹏汽车新版 4x2 车控小组件（WidgetProviderWideV2）试装适配：兼容标准/浅色/深色三套布局及纯电与超级增程续航回读，支持车锁、空调、极速降温、极速升温、智能除味、车窗、后备箱、哨兵模式、寻车九项车控，以及米家/小布语音与快捷磁贴。",
+  "fields": {
+    "vehicleName": "plate_number",
+    "login": "user_logout_wide_v2",
+    "noCar": "login_hasnocar_wide_v2",
+    "total": "odometer_info",
+    "electric": "tv_super_charge",
+    "battery": "charge_soc",
+    "electricBars": [
+      "charge_seekbar",
+      "low_charge_seekbar"
+    ],
+    "fuel": "tv_super_fuel",
+    "motion": "login_hasnocar_wide_v2",
+    "time": "calender"
+  },
+  "controls": {
+    "profile": "icon_buttons",
+    "vehicleContainer": "widget_info",
+    "alternateLayout": [
+      "widget_wide_v2_light",
+      "widget_wide_v2_night"
+    ],
+    "settings": "widget_edit",
+    "refresh": [
+      "widget_refresh",
+      "calender"
+    ],
+    "iconPrefix": "ic_widget_",
+    "timePrecision": "minute",
+    "slots": [
+      {
+        "container": "ic_widget_1",
+        "icon": "ic_widget_1"
+      },
+      {
+        "container": "ic_widget_2",
+        "icon": "ic_widget_2"
+      },
+      {
+        "container": "ic_widget_3",
+        "icon": "ic_widget_3"
+      },
+      {
+        "container": "ic_widget_4",
+        "icon": "ic_widget_4"
+      }
+    ],
+    "actions": [
+      {
+        "id": "lock",
+        "label": "车锁",
+        "unlock": [
+          "car_lock_close",
+          "car_lock_close_light",
+          "car_lock_close_night"
+        ],
+        "lock": [
+          "car_unlock_open",
+          "car_unlock"
+        ]
+      },
+      {
+        "id": "climate",
+        "label": "空调",
+        "open": [
+          "air_switch_close",
+          "air_switch_close_light",
+          "air_switch_close_night"
+        ],
+        "close": [
+          "air_switch_on"
+        ]
+      },
+      {
+        "id": "cool",
+        "label": "极速降温",
+        "open": [
+          "air_cool_close",
+          "air_cool_close_light",
+          "air_cool_close_night"
+        ]
+      },
+      {
+        "id": "heat",
+        "label": "极速升温",
+        "open": [
+          "air_heat_close",
+          "air_heat_close_light",
+          "air_heat_close_night"
+        ]
+      },
+      {
+        "id": "purify",
+        "label": "智能除味",
+        "open": [
+          "air_deodorize",
+          "air_deodorize_light",
+          "air_deodorize_night"
+        ]
+      },
+      {
+        "id": "window_open",
+        "label": "车窗",
+        "open": [
+          "window_close",
+          "window_close_light",
+          "window_close_night"
+        ],
+        "close": [
+          "window_open"
+        ]
+      },
+      {
+        "id": "trunk",
+        "label": "后备箱",
+        "open": [
+          "trunk_close",
+          "trunk_close_light",
+          "trunk_close_night"
+        ],
+        "close": [
+          "trunk_open",
+          "trunk_open_middle"
+        ]
+      },
+      {
+        "id": "sentry",
+        "label": "哨兵模式",
+        "open": [
+          "sentinel_close",
+          "sentinel_close_light",
+          "sentinel_close_night"
+        ]
+      },
+      {
+        "id": "find",
+        "label": "寻车",
+        "tap": [
+          "honk_close",
+          "honk_close_light",
+          "honk_close_night",
+          "light_close",
+          "light_close_light",
+          "light_close_night"
+        ]
+      }
+    ]
+  }
+}

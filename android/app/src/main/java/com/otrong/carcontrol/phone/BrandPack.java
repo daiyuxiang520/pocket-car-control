@@ -19,7 +19,7 @@ record BrandPack(String id, String name, int version, String packageName, String
                  long officialVersion, String certificate, String layout, String vehicleName,
                  String login, String noCar, List<String> noCars, String total, String totalUnit, String totalLabel,
                  String electric, String battery, List<String> electricBars,
-                 String fuel, String deputyFuel, List<String> fuelBars, String charge, List<String> charges,
+                 String fuel, String fuelPercentField, String deputyFuel, List<String> fuelBars, String charge, List<String> charges,
                  String motion, String time, List<String> times, OwnerLayout owner, LiAuto.Profile controls, OwnerButtons ownerButtons,
                  int minPhoneVersionCode, String officialVersionName, BrandIcon icon, BrandIcon darkIcon,
                  String changeNotes, String payloadSha256) {
@@ -27,7 +27,7 @@ record BrandPack(String id, String name, int version, String packageName, String
     private static final Pattern CLOCK = Pattern.compile("([0-9]{1,2}):([0-5][0-9])(?::([0-5][0-9]))?");
     private static final Pattern YESTERDAY_CLOCK = Pattern.compile(
             "(?:昨天|yesterday)\\s*([0-9]{1,2}):([0-5][0-9])(?::([0-5][0-9]))?", Pattern.CASE_INSENSITIVE);
-    private static final Pattern JUST_NOW = Pattern.compile("刚刚|just\\s+now", Pattern.CASE_INSENSITIVE);
+    private static final Pattern JUST_NOW = Pattern.compile("刚刚|(?:updated\\s+)?just\\s+now", Pattern.CASE_INSENSITIVE);
     private static final Pattern MINUTES_AGO = Pattern.compile(
             "([0-9]{1,4})\\s*(?:分钟前|分钟之前|mins?(?:\\s+ago)?|minutes?(?:\\s+ago)?)", Pattern.CASE_INSENSITIVE);
     private static final Pattern HOURS_AGO = Pattern.compile(
@@ -131,7 +131,8 @@ record BrandPack(String id, String name, int version, String packageName, String
         String totalLabel = optionalField(fields, "totalLabel");
         String electric = fields.has("electric") ? resource(fields, "electric") : "";
         String fuel = fields.has("fuel") ? resource(fields, "fuel") : "";
-        if (electric.isEmpty() && fuel.isEmpty() && total.isEmpty()) {
+        String fuelPercentField = optionalField(fields, "fuelPercent");
+        if (electric.isEmpty() && fuel.isEmpty() && fuelPercentField.isEmpty() && total.isEmpty()) {
             throw new JSONException("缺少续航或能耗字段");
         }
         String deputyFuel = optionalField(fields, "deputyFuel");
@@ -145,7 +146,7 @@ record BrandPack(String id, String name, int version, String packageName, String
                 value.getLong("officialVersion"), field(value, "certificate", "[a-f0-9]{64}"), resource(value, "layout"),
                 vehicleName, resource(fields, "login"), noCar, noCars, total, totalUnit, totalLabel,
                 electric, optionalResource(fields, "battery", optionalEnergyMeta), electricBars,
-                fuel, deputyFuel, fuelBars, charges.isEmpty() ? "" : charges.get(0), charges,
+                fuel, fuelPercentField, deputyFuel, fuelBars, charges.isEmpty() ? "" : charges.get(0), charges,
                 resource(fields, "motion"), times.get(0), times, owner, controls, ownerButtons,
                 minPhoneVersionCode, officialVersionName, icon, darkIcon, changeNotes, normalizedDigest);
     }
@@ -193,9 +194,9 @@ record BrandPack(String id, String name, int version, String packageName, String
     }
 
     boolean matchesLayout(String candidate) {
-        if (candidate == null) return false;
+        if (candidate == null || candidate.isEmpty()) return false;
         if (layout.equals(candidate)) return true;
-        if (controls != null) return controls.alternateLayout().equals(candidate);
+        if (controls != null) return controls.alternateLayouts().contains(candidate);
         return owner != null && (candidate.equals("night_" + layout) || candidate.equals("follow_system_" + layout));
     }
 
@@ -356,6 +357,9 @@ record BrandPack(String id, String name, int version, String packageName, String
             }
         }
         Integer fuelPercent = fuelDistance.percent();
+        if (fuelPercent == null && !fuelPercentField.isEmpty()) {
+            fuelPercent = units(text.apply(fuelPercentField), "%").percent();
+        }
         if (fuelPercent == null && !fuelBars.isEmpty()) {
             Integer bar = progressPercent.apply(fuelBars);
             if (bar != null && (!rawFuel.contains("--") || bar > 0)) {

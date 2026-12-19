@@ -23,8 +23,8 @@ final class MiHomeVoice implements VoiceAdapter {
         DEFROST(CarAction.DEFROST),
         SENTRY(CarAction.SENTRY),
         WINDOW_CLOSE(CarAction.WINDOW_OPEN, "关闭车窗", ControlDirection.CLOSE),
-        ENGINE(null, "发动机", null),
-        SUNROOF(null, "天窗", null),
+        ENGINE(CarAction.ENGINE),
+        SUNROOF(CarAction.SUNROOF),
         LI_REMOTE(CarAction.LI_REMOTE, "授权驾驶", ControlDirection.OPEN),
         LI_FRUNK(CarAction.LI_FRUNK),
         LI_LEFT(CarAction.LI_LEFT),
@@ -91,6 +91,37 @@ final class MiHomeVoice implements VoiceAdapter {
         };
         if (BrandConfig.BYD_NAMESPACE.equals(namespace)) return switch (command) {
             case TEST, LOCK, UNLOCK, CLIMATE, TRUNK, WINDOW_TOGGLE, WINDOW_CLOSE, FIND -> true;
+            default -> false;
+        };
+        if (BrandConfig.CHERY_NAMESPACE.equals(namespace)) return switch (command) {
+            case TEST, LOCK_TOGGLE, LOCK, UNLOCK, CLIMATE, ENGINE, TRUNK,
+                    WINDOW_TOGGLE, WINDOW_OPEN, WINDOW_CLOSE, SUNROOF, FIND -> true;
+            default -> false;
+        };
+        if (BrandConfig.AVATR_NAMESPACE.equals(namespace)) return switch (command) {
+            case TEST, LOCK_TOGGLE, LOCK, UNLOCK, CLIMATE,
+                    WINDOW_TOGGLE, WINDOW_OPEN, WINDOW_CLOSE, TRUNK, LI_FRUNK, FIND -> true;
+            default -> false;
+        };
+        if (BrandConfig.XPENG_NAMESPACE.equals(namespace)) return switch (command) {
+            case TEST, LOCK_TOGGLE, LOCK, UNLOCK, CLIMATE, COOL, HEAT, PURIFY,
+                    WINDOW_TOGGLE, WINDOW_OPEN, WINDOW_CLOSE, TRUNK, SENTRY, FIND -> true;
+            default -> false;
+        };
+        if (BrandConfig.MG_NAMESPACE.equals(namespace)) return switch (command) {
+            case TEST, LOCK_TOGGLE, LOCK, UNLOCK, CLIMATE, TRUNK,
+                    WINDOW_TOGGLE, WINDOW_OPEN, WINDOW_CLOSE, LI_WHEEL, FIND -> true;
+            default -> false;
+        };
+        if (BrandConfig.XIAOMI_NAMESPACE.equals(namespace)) return switch (command) {
+            case TEST, LOCK_TOGGLE, LOCK, UNLOCK, CLIMATE, TRUNK, LI_FRUNK, DEFROST, SENTRY,
+                    WINDOW_VENT, WINDOW_TOGGLE, WINDOW_OPEN, WINDOW_CLOSE, FIND -> true;
+            default -> false;
+        };
+        if (BrandConfig.QIYUAN_NAMESPACE.equals(namespace)) return switch (command) {
+            case TEST, LOCK_TOGGLE, LOCK, UNLOCK, CLIMATE, FIND,
+                    WINDOW_TOGGLE, WINDOW_OPEN, WINDOW_CLOSE, TRUNK, SUNROOF,
+                    DEFROST, PURIFY, COOL, HEAT, SENTRY -> true;
             default -> false;
         };
         if (command.name().startsWith("LI_")) return false;

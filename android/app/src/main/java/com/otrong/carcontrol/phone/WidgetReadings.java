@@ -59,8 +59,7 @@ final class WidgetReadings {
         Integer totalKm = total.kilometers();
         Integer electricKm = electric.distance().kilometers();
         Integer fuelKm = fuel.distance().kilometers();
-        Integer electricPercent = config == BrandConfig.ZEEKR && electric.percent() == null
-                ? total.percent() : electric.percent();
+        Integer electricPercent = electric.percent() == null ? total.percent() : electric.percent();
         if (config == BrandConfig.GEELY && "更新于03/15 12:00".equals(label)
                 && totalKm == null && electricKm == null && fuelKm == null) {
             return VehicleStatus.EMPTY;

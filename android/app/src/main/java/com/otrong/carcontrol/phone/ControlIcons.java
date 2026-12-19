@@ -1,14 +1,13 @@
 package com.otrong.carcontrol.phone;
 
 import android.graphics.Bitmap;
-import android.graphics.Color;
 import android.view.View;
 
 final class ControlIcons {
     static final int MAX_SIDE = 64;
     static final int MAX_CHUNKS = 8;
-    private static final int NIGHT_INK = Color.rgb(0xEE, 0xF7, 0xF5);
-    private static final int DAY_INK = Color.rgb(0x15, 0x2C, 0x3C);
+    static final int NIGHT_INK_RGB = 0xEEF7F5;
+    static final int DAY_INK_RGB = 0x152C3C;
 
     private ControlIcons() {}
 
@@ -38,47 +37,54 @@ final class ControlIcons {
         }
     }
 
-    static Bitmap adaptContrast(Bitmap source, Boolean themeDay) {
-        if (themeDay == null) return source;
-        int w = source.getWidth();
-        int h = source.getHeight();
-        int[] pixels = new int[w * h];
-        source.getPixels(pixels, 0, w, 0, 0, w, h);
+    static Integer targetInkRgb(int[] pixels, Boolean themeDay) {
+        if (themeDay == null || pixels == null || pixels.length == 0) return null;
         long alphaSum = 0;
         long lumSum = 0;
         long chromaSum = 0;
+        long darkAlphaSum = 0;
+        long lightAlphaSum = 0;
         int visible = 0;
         for (int pixel : pixels) {
-            int a = Color.alpha(pixel);
+            int a = (pixel >>> 24) & 0xFF;
             if (a <= 24) continue;
-            int r = Color.red(pixel);
-            int g = Color.green(pixel);
-            int b = Color.blue(pixel);
+            int r = (pixel >>> 16) & 0xFF;
+            int g = (pixel >>> 8) & 0xFF;
+            int b = pixel & 0xFF;
             int max = Math.max(r, Math.max(g, b));
             int min = Math.min(r, Math.min(g, b));
             int lum = (r * 30 + g * 59 + b * 11) / 100;
             alphaSum += a;
             lumSum += (long) lum * a;
             chromaSum += (long) (max - min) * a;
+            if (lum <= 90) darkAlphaSum += a;
+            else if (lum >= 170) lightAlphaSum += a;
             visible++;
         }
-        if (visible == 0 || alphaSum == 0) return source;
+        if (visible == 0 || alphaSum == 0) return null;
+        // Self-contained two-tone badges (e.g. dark glyph on light rounded badge) already carry internal contrast.
+        if (darkAlphaSum * 20 >= alphaSum && lightAlphaSum * 20 >= alphaSum) return null;
         int avgLum = (int) (lumSum / alphaSum);
         int avgChroma = (int) (chromaSum / alphaSum);
-        if (avgChroma > 24) return source;
+        if (avgChroma > 24) return null;
+        if (!themeDay && avgLum < 115) return NIGHT_INK_RGB;
+        if (themeDay && avgLum > 165) return DAY_INK_RGB;
+        return null;
+    }
 
-        int targetRgb;
-        if (!themeDay && avgLum < 115) targetRgb = NIGHT_INK;
-        else if (themeDay && avgLum > 165) targetRgb = DAY_INK;
-        else return source;
-
-        int tr = Color.red(targetRgb);
-        int tg = Color.green(targetRgb);
-        int tb = Color.blue(targetRgb);
+    static Bitmap adaptContrast(Bitmap source, Boolean themeDay) {
+        if (themeDay == null) return source;
+        int w = source.getWidth();
+        int h = source.getHeight();
+        int[] pixels = new int[w * h];
+        source.getPixels(pixels, 0, w, 0, 0, w, h);
+        Integer targetRgb = targetInkRgb(pixels, themeDay);
+        if (targetRgb == null) return source;
+        int rgb = targetRgb & 0xFFFFFF;
         Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         for (int i = 0; i < pixels.length; i++) {
-            int a = Color.alpha(pixels[i]);
-            pixels[i] = a == 0 ? 0 : Color.argb(a, tr, tg, tb);
+            int a = (pixels[i] >>> 24) & 0xFF;
+            pixels[i] = a == 0 ? 0 : (a << 24) | rgb;
         }
         out.setPixels(pixels, 0, w, 0, 0, w, h);
         return out;

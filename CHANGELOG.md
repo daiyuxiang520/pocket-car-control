@@ -1,5 +1,24 @@
 # pocket-car-control 更新日志
 
+## 手机 0.6.17
+
+- 新增五个品牌 `v1` 在线品牌适配包（阿维塔、小鹏汽车、MG、小米汽车、长安启源）并扩展手机端小组件引擎（均仅校验官方包名与厂商签名证书 SHA-256，不设硬性官方 App 版本锁）：
+  - **阿维塔 `v1`**（`com.avatar.buyer.client` 4.9.3 / 129，`CarWidgetProvider` 4×2）：支持纯电与增程综合/分项续航、电量、哨兵与状态提示回读，支持车锁、空调、车窗、后备箱、前备厢、寻车六项车控及 `AVATR_EXTERNAL` 米家/小布语音与快捷磁贴；兼容无显式刷新按钮卡片在 120 秒新鲜车况窗口内的控车校验。
+  - **小鹏汽车 `v1`**（`com.xiaopeng.mycarinfo` 5.25.0 / 10885，`WidgetProviderWideV2` 新版 4×2）：扩展 `controls.alternateLayout` 支持多候选布局数组以同时兼容标准/浅色/深色三套卡片，支持纯电与鲲鹏超级增程续航回读及加载失败占位图过滤，支持车锁、空调、极速降温、极速升温、智能除味、车窗、后备箱、哨兵模式、寻车九项车控及 `XPENG_EXTERNAL` 语音与快捷磁贴。
+  - **MG `v1`**（`com.saicmotor.mg` 2.3.1 / 153，`MiddleAppWidget` 4×2）：新增可选 `fields.fuelPercent` 油量百分比字段（避免纯数字油量被误解析为公里续航），自动拉起官方系统配置页并拦截「车型适配中」卡片，支持车锁、空调、后备箱、车窗、方向盘加热、寻车六项车控及 `MG_EXTERNAL` 语音与快捷磁贴。
+  - **小米汽车 `v1`**（`com.mi.car.mobile` 2.11.2 / 26120810，`HomeWidgetMiddleProvider` 4×2）：兼容标准与小米系统双布局、主读数「公里/百分比」双模式自动识别、增程双续航与英文 `Updated just now` 时间解析，补充 `icon_buttons` 未初始化四锁模板拦截，支持车锁、空调、后备箱、前备厢、除霜、哨兵模式、车窗通风、车窗、寻车九项车控及 `XIAOMI_EXTERNAL` 语音与快捷磁贴。
+  - **长安启源 `v1`**（`com.changan.oushangCos1` 4.1.0 / 41000，`CarMediumWidgetProvider` 4×2）：支持纯电与插混/增程综合及分项续航、电量进度条与车况告警回读，支持车锁、空调、寻车、车窗、后备箱、天窗、除霜除雾、空气净化、极速降温、极速升温、哨塔模式十一项车控及 `QIYUAN_EXTERNAL` 语音与快捷磁贴。
+  - 优化 `WidgetIcons` 细线条 `VectorDrawable` 48×48 抗锯齿近似匹配阈值，并自动为 `_normal`/`_off`/`_close`/`_unselected` 等后缀加载 `*_dis` 与 `*_disable` 灰态禁用图标隔离；同时在适配文档中记录埃安（`GridView` 集合视图未导出组件）与极狐（无更新时间字段且需卡内弹窗确认）的技术限制说明。
+- 更新手机端至 0.6.17（构建号 185），在线品牌资源中心调整为 14 个品牌适配包（同步从推荐目录移出点击跳转官方 App 的零跑 v1）；穿戴端 `wear-v0.6.7`（构建号 131）直接兼容上述新增动作。
+
+## 手机 0.6.16
+
+- 新增奇瑞汽车（`com.digitalmall.chery` 3.8.8 / 26113001）`v1` 在线品牌适配包与手机/穿戴引擎增强：
+  - 适配奇瑞汽车官方 4×2「快捷车控」中号小组件（`MyWidgetProviderM`），通过 `alternateLayout` 同时兼容标准 Android 布局（`my_widget_layout_m`）与小米 / HyperOS 昼夜 MIUI 布局（`my_widget_layout_miui_m`），支持车辆名称、综合续航、油电百分比/分项续航、充电与告警状态（如「车窗未关」）及更新时间回读，自动拦截未绑车覆盖层（`ll_nocar`）与静态模板占位图，并支持通过卡内设置齿轮（`car_setting`）唤起官方编辑页。
+  - 按官方灰/蓝双态圆角图标识别七项车控：车锁（`lock_off`/`lock_on`）、空调（`air_off`/`air_on`）、发动机（`engine_off`/`engine_on`）、后备箱（`tailgate_off`/`tailgate_on`）、车窗（`window_off`/`window_on`）、天窗（`sunroof_off`/`sunroof_on`）与寻车（`find_car_off`/`find_car_on`）；扩展 `WidgetTree.slotLoading` 支持匿名 `FrameLayout` 内同级槽位进度条（`car_pb1..4`）加载态检测，并优化 `ControlIcons` 保留自带浅底深色前景双色角标在日间主题下的内部对比度。
+  - 打通外置品牌 `ENGINE` 与 `SUNROOF` 米家语音动作映射，新增 `CHERY_EXTERNAL` 米家语音指令集（测试、切换车锁、上锁、解锁、空调、发动机、后备箱、切换车窗、开窗、关窗、天窗、寻车）、OPPO 小布确认页与系统控制中心快捷磁贴联动，同时在 Vela 源码中补齐 `engine`/`sunroof` 开关标签映射。
+- 更新手机端至 0.6.16（构建号 184）并新增 `chery-v1.brandpack`（仅校验官方包名与厂商签名证书 SHA-256，不加硬性官方版本锁）。
+
 ## 手机 0.6.15
 
 - 修复比亚迪（`com.byd.aeri.caranywhere`）等声明系统配置页（`AppWidgetProviderInfo.configure`）的小组件在口袋车控内停留在静态占位模板（`我的爱车`、`--- km`、`0/4 待识别`）的问题：

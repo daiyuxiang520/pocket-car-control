@@ -183,7 +183,10 @@ final class WidgetTree {
 
     private boolean slotLoading(View slot) {
         BrandConfig.Slot model = slot == null ? null : config.slot(resource(slot));
-        return model != null && named(slot, model.progress()) != null;
+        if (model == null || model.progress() == null || model.progress().isEmpty()) return false;
+        if (named(slot, model.progress()) != null) return true;
+        return !(slot instanceof ViewGroup) && slot.getParent() instanceof ViewGroup parent
+                && parent.getId() == View.NO_ID && named(parent, model.progress()) != null;
     }
 
     private WidgetReadings.Energy energy(View root, String containerName, String barName) {
@@ -325,6 +328,7 @@ final class WidgetTree {
                         View click = clickable(slot, root) ? slot : unique(slot, view -> clickable(view, root));
                         if (click == null && clickable(icon, root)) click = icon;
                         if (click == null) continue;
+                        if (match.action() == CarAction.LOCK) lockIcons++;
                         String label = config.controls.actionLabels().getOrDefault(match.action(), match.action().label);
                         String identity = iconIdentity(root, providerVersion, slotName, match, activeSlotView);
                         String signature = image.getDrawable() instanceof BitmapDrawable
@@ -505,6 +509,7 @@ final class WidgetTree {
                 + "|" + text(named(root, config.pack.electric()))
                 + "|" + text(named(root, config.pack.battery()))
                 + "|" + text(named(root, config.pack.fuel()))
+                + "|" + text(named(root, config.pack.fuelPercentField()))
                 + "|" + firstVisibleText(root, config.pack.charges())
                 + "|" + firstVisibleText(root, config.pack.times());
         return version + "|" + slot + (activeSlotView ? "|on|" : "|") + match.action().id + "|" + match.lockState() + "|"
@@ -574,7 +579,7 @@ final class WidgetTree {
             if (w >= root.getWidth() * 0.92f && h >= root.getHeight() * 0.85f) continue;
             if (w <= h * 1.15f && w < root.getWidth() * 0.25f) continue;
             String name = resource(candidate).toLowerCase(java.util.Locale.ROOT);
-            if (name.contains("placeholder") || name.endsWith("bg") || name.startsWith("bg_")) continue;
+            if (name.contains("placeholder") || "img_reload".equals(name) || name.endsWith("bg") || name.startsWith("bg_")) continue;
             if ("ivwidgetbigcar".equals(name) && named(root, "tvWidgetBigFail") != null) continue;
             int bonus = (name.contains("car") || name.contains("vehicle") || name.contains("model")) ? 100_000 : 0;
             int score = bonus + w * h;
