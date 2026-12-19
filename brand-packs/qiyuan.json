@@ -1,0 +1,182 @@
+{
+  "schema": 2,
+  "id": "QIYUAN",
+  "name": "长安启源",
+  "version": 1,
+  "minPhoneVersionCode": 185,
+  "officialVersionName": "4.1.0",
+  "packageName": "com.changan.oushangCos1",
+  "provider": "com.changan.qiyuan.widget.CarMediumWidgetProvider",
+  "officialVersion": 41000,
+  "certificate": "09bd0c258f8d24b0e07930a6018f35d939f63edb97970bb30ba03e81c52b6520",
+  "layout": "carin_call_medium_widget",
+  "icon": {
+    "path": "qiyuan/v1/icon.webp",
+    "sha256": "50b45bb276270e5762f5be14c94a639f626baa45472f8439593d335b5f2e668a"
+  },
+  "changeNotes": "新增长安启源 4x2 中号车控小组件（CarMediumWidgetProvider）试装适配：支持纯电与数智插混/增程综合及油电分项续航、电量进度条与车况告警回读，支持车锁、空调、寻车、车窗、后备箱、天窗、除霜除雾、空气净化、极速降温、极速升温、哨塔模式十一项车控，以及米家/小布语音与快捷磁贴。",
+  "fields": {
+    "vehicleName": "tv_car_name",
+    "login": "layout_login",
+    "noCar": "layout_without_car",
+    "total": "tv_remaining_distance",
+    "electric": "tv_remaining_power",
+    "battery": "tv_power_percent",
+    "electricBars": [
+      "pb_power_percent"
+    ],
+    "fuel": "tv_remaining_fuel",
+    "charge": "widget_tv_control_state",
+    "motion": "widget_tv_state",
+    "time": "tv_update"
+  },
+  "controls": {
+    "profile": "icon_buttons",
+    "vehicleContainer": "layout_content",
+    "settings": "widget_bt_setting",
+    "refresh": [
+      "widget_bt_refresh",
+      "tv_update"
+    ],
+    "iconPrefix": "widget_",
+    "timePrecision": "minute",
+    "loading": [
+      "widget_anim_refresh"
+    ],
+    "slots": [
+      {
+        "container": "widget_bt1_container",
+        "icon": "widget_bt1",
+        "progress": "widget_bt1_anim"
+      },
+      {
+        "container": "widget_bt2_container",
+        "icon": "widget_bt2",
+        "progress": "widget_bt2_anim"
+      },
+      {
+        "container": "widget_bt3_container",
+        "icon": "widget_bt3",
+        "progress": "widget_bt3_anim"
+      },
+      {
+        "container": "widget_bt4_container",
+        "icon": "widget_bt4",
+        "progress": "widget_bt4_anim"
+      }
+    ],
+    "actions": [
+      {
+        "id": "lock",
+        "label": "车锁",
+        "unlock": [
+          "icon_lock_unselected",
+          "lock_icon"
+        ],
+        "lock": [
+          "icon_lock_opened",
+          "unlock_icon"
+        ]
+      },
+      {
+        "id": "climate",
+        "label": "空调",
+        "open": [
+          "icon_air_unselected"
+        ],
+        "close": [
+          "icon_air_opened"
+        ]
+      },
+      {
+        "id": "find",
+        "label": "寻车",
+        "tap": [
+          "icon_find_unselected"
+        ]
+      },
+      {
+        "id": "window_open",
+        "label": "车窗",
+        "open": [
+          "icon_window_unselected"
+        ],
+        "close": [
+          "icon_window_opened"
+        ]
+      },
+      {
+        "id": "trunk",
+        "label": "后备箱",
+        "open": [
+          "icon_back_box_unselected",
+          "icon_back_door_unselected"
+        ],
+        "close": [
+          "icon_back_box_opened",
+          "icon_back_door_opened"
+        ]
+      },
+      {
+        "id": "sunroof",
+        "label": "天窗",
+        "open": [
+          "icon_top_window_unselected"
+        ],
+        "close": [
+          "icon_top_window_opened"
+        ]
+      },
+      {
+        "id": "defrost",
+        "label": "除霜除雾",
+        "open": [
+          "icon_frost_clean_unselected"
+        ],
+        "close": [
+          "icon_frost_clean_opened"
+        ]
+      },
+      {
+        "id": "purify",
+        "label": "空气净化",
+        "open": [
+          "icon_air_clean_unselected"
+        ],
+        "close": [
+          "icon_air_clean_opened"
+        ]
+      },
+      {
+        "id": "cool",
+        "label": "极速降温",
+        "open": [
+          "icon_cold_unselected"
+        ],
+        "close": [
+          "icon_cold_opened"
+        ]
+      },
+      {
+        "id": "heat",
+        "label": "极速升温",
+        "open": [
+          "icon_hot_unselected"
+        ],
+        "close": [
+          "icon_hot_opened"
+        ]
+      },
+      {
+        "id": "sentry",
+        "label": "哨塔模式",
+        "open": [
+          "icon_watch_unselected"
+        ],
+        "close": [
+          "icon_watch_opened"
+        ]
+      }
+    ]
+  }
+}

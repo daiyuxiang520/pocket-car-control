@@ -1,6 +1,6 @@
 # 汽车品牌外置适配包试装
 
-当前推荐目录使用 schema 2 签名包（理想、长安最低手机版本为 0.6.7 / 175，长城汽车、蔚来、乐道、零跑、岚图与比亚迪 v1 最低手机版本为 0.6.12 / 180，深蓝汽车 v4 最低手机版本为 0.6.14 / 182，奇瑞汽车 v1 最低手机版本为 0.6.16 / 184）。构建脚本会将下列签名文件与安装包一起写入产物目录和 SHA256SUMS.txt；官网品牌资源中心从同一批规则和图标生成：
+当前推荐目录使用 schema 2 签名包（理想、长安最低手机版本为 0.6.7 / 175，长城汽车、蔚来、乐道、零跑、岚图与比亚迪 v1 最低手机版本为 0.6.12 / 180，深蓝汽车 v4 最低手机版本为 0.6.14 / 182，奇瑞汽车 v1 最低手机版本为 0.6.16 / 184，阿维塔、小鹏汽车、MG、小米汽车、长安启源 v1 最低手机版本为 0.6.17 / 185）。构建脚本会将下列签名文件与安装包一起写入产物目录和 SHA256SUMS.txt；官网品牌资源中心从同一批规则和图标生成：
 
 - [理想汽车 v3](lixiang-v3.brandpack)
 - [深蓝汽车 v4](deepal-v4.brandpack)
@@ -12,6 +12,11 @@
 - [岚图 v1](voyah-v1.brandpack)
 - [比亚迪 v1](byd-v1.brandpack)
 - [奇瑞汽车 v1](chery-v1.brandpack)
+- [阿维塔 v1](avatr-v1.brandpack)
+- [小鹏汽车 v1](xpeng-v1.brandpack)
+- [MG v1](mg-v1.brandpack)
+- [小米汽车 v1](xiaomi-v1.brandpack)
+- [长安启源 v1](qiyuan-v1.brandpack)
 
 旧的 `lixiang.brandpack`、`deepal-v2.brandpack`、`deepal-v3.brandpack`、`changan.brandpack` 仅用于旧版兼容和升级测试，不再进入官网推荐目录。页面和手机品牌资源中心均将上述外置适配包标注为「试用」：模拟卡片验证不能替代登录后的官方回读、实体穿戴通信和车主在安全环境下的实车确认。
 
@@ -90,6 +95,31 @@
 支持车辆名称（`car_name`）、综合续航（`car_number` + `car_unit`）、C-DM 混动 / 纯电 / 燃油车型的电量与油量百分比或分项续航（`car_electric`、`car_oil`）、充电提示（`charging`）、车辆告警状态（`car_warning`，如「车窗未关」）及更新时间（`car_time`，兼容 `MM/dd HH:mm更新` 与 `HH:mm更新`）回读，并在未绑车覆盖层（`ll_nocar`）或空占位（`--`）可见时拦截车况。四槽 `icon_buttons`（`car_action1..4`）按官方灰底关闭态（`*_off`）与蓝底开启态（`*_on`）圆角图标识别七项车控：车锁（`lock_off` 已锁待解锁 / `lock_on` 已解锁待上锁）、空调（`air_off` / `air_on`）、发动机（`engine_off` / `engine_on`）、后备箱（`tailgate_off` / `tailgate_on`）、车窗（`window_off` / `window_on`）、天窗（`sunroof_off` / `sunroof_on`）与寻车（`find_car_off` / `find_car_on`），每槽绑定匿名 `FrameLayout` 内的同级进度条（`car_pb1..4`），且未初始化 XML 模板静态占位图（`engineer`、`lock`、`air`、`state`）保持排除以防误授权；同步穿戴控件图标时自动保留浅底深色前景双色角标的日间内部对比度。支持米家语音（`CHERY_EXTERNAL`：测试、切换车锁、上锁、解锁、空调、发动机、后备箱、切换车窗、开窗、关窗、天窗、寻车）、OPPO 小布确认页与系统控制中心快捷磁贴（车锁、空调、发动机、后备箱、车窗、天窗、寻车），所有外置品牌车控均需确认并在执行前先触发官方刷新核对。穿戴端 Watch APK `0.6.7` 已内置全部七项动作标签与图标；已发布 Vela RPK `0.6.7` 现可直接展示车锁、空调、后备箱、车窗、寻车五项动作，Vela 源码已同步补齐发动机与天窗开关支持供后续穿戴版本更新。
 
 奇瑞汽车官方 App 签名证书 SHA-256 为 `70b10e925619c61534ca4ca8e71e6008b7e8208885b72a1cb920c8c9635fdac6`（仅校验包名与厂商签名证书，不硬性限制官方 App 版本号）。APK 含 native 壳保护，登录后的官方小组件真实回读、卡内设置页配置回执、穿戴通信及实车动作仍待车主在安全环境下验证。
+
+## 阿维塔 v1
+
+官方 App 4.9.3（129，`com.avatar.buyer.client`），支持官方 4×2 车控小组件 `com.avatar.car.ui.widget.CarWidgetProvider`（布局 `widget_car`）；不要绑定 2×2 纯展示小组件（`CarWidgetSmallProvider`）。支持综合续航（`tv_drive_km` + `tv_drive_p_km`）、纯电/增程分项续航（`tv_electric_drivekm` / `tv_oil_drivekm`）、电量百分比（`tv_power_percent`）、驻车/哨兵/车控提示与更新时间回读，并在未登录层（`rl_no_login`）可见时拦截车况。四槽 `icon_buttons`（`iv_control_1..4` + 同级进度条 `loadingPb1..4`）识别车锁、空调、车窗、后备箱、前备厢、寻车六项车控（电动平开门因 48×48 轮廓与车窗过近且语义非侧滑门保持排除，蓝牙钥匙、电动尾翼、充电口盖保持排除），兼容无显式刷新按钮卡片在 120 秒新鲜车况窗口内的控车校验。官方签名证书 SHA-256 为 `2378587d71f6feb44575567889367c16d34112844d6cb52b62ffefb10197b596`。
+
+## 小鹏汽车 v1
+
+官方 App 5.25.0（10885，`com.xiaopeng.mycarinfo`），支持新版 4×2 车控小组件 `com.xiaopeng.common.car.widget.provider.WidgetProviderWideV2`（同时兼容 `widget_wide_v2`、`widget_wide_v2_light`、`widget_wide_v2_night` 三套昼夜布局）；不要绑定旧版 V1 4×2（`WidgetProviderWide`）或 2×2 小组件。支持车牌/车名（`plate_number`）、纯电及鲲鹏超级增程综合与油电分项续航（`odometer_info`、`tv_super_charge`、`tv_super_fuel`）、电量百分比与进度条（`charge_soc` / `charge_seekbar`）及更新时间（`calender`）回读，自动过滤车型图加载失败占位控件（`img_reload`）及未登录/无车层。四槽 `icon_buttons`（`ic_widget_1..4`）识别车锁、空调、极速降温、极速升温、智能除味、车窗、后备箱、哨兵模式、寻车九项车控（家充桩/能耗报告跳转入口、侧滑门及需卡内二次点击的远程启动/临停锁车保持排除；注意后备箱若官方触发「请确认周边安全后再次点击」提示请以实车测试为准）。官方签名证书 SHA-256 为 `162fb40e0725bcfcc0932a4d6bcd9606973b6443ebe1d2fa84ae735867286ee7`。
+
+## MG v1
+
+官方 App 2.3.1（153，`com.saicmotor.mg`，MG Live），支持官方 4×2 中号小组件 `com.saic.modulewidget.MiddleAppWidget`（布局 `middle_app_widget`，绑定后自动拉起官方 `WidgetConfigureActivity` 配置页）；不要绑定 2×2 小号组件（`SmallAppWidget`）。支持车型标题（`tv_middle_widget_title`）、综合续航（`tv_middle_widget_mileage`）、电量百分比（`tv_middle_widget_battery_level`）与新增 `fields.fuelPercent` 油量百分比（`tv_middle_widget_fuel_level`，避免纯数字油量被误解析为公里）及更新时间回读，自动拦截未登录层与「车型适配中 待开放」（`ll_middle_widget_vehicle_g25`）状态。四槽 `icon_buttons`（`rl_middle_widget_control1..4` / `iv_middle_widget_control1..4`）兼容 `middlewidget_*` 与 `appwidget_icon_*` 两套矢量/位图资源并自动隔离 `*_disable` 灰态不可用图标，识别车锁、空调、后备箱、车窗、方向盘加热、寻车六项车控。官方签名证书 SHA-256 为 `fbba64c01fc3727f4861ded7ab0796f2dcf05b87bdda8799c897ec9e168e32db`。
+
+## 小米汽车 v1
+
+官方 App 2.11.2（26120810，`com.mi.car.mobile`），支持官方 4×2 中号小组件 `com.mi.car.mobile.homewidget.HomeWidgetMiddleProvider`（同时兼容标准 `home_widget_middle_layout` 与小米系统 `home_widget_middle_layout_mi` 布局）；不要绑定 2×2 小号组件（`HomeWidgetSmallProvider`）。支持主读数在「续航里程（`km`）」与「电量百分比（`%`）」两种官方显示模式间自动切换解析，同时支持增程纯电/燃油分项续航（`tv_car_ev_mile` / `tv_car_fuel_mile`）、挡位/车位状态（`tv_car_status`）、充电提示与中英文相对时间（含 `Updated just now`）回读，并在未登录层（`fl_no_login`）、维修保养信息层（`ll_car_info_maintenance`）或未初始化四把静态锁模板态下自动拦截。四槽 `icon_buttons`（`fl_car_control_first..fourth`）识别车锁、空调、后备箱、前备厢、除霜、哨兵模式、车窗通风、车窗、寻车九项细线条矢量图标（自动隔离 `*_disable` 灰态图标；充电口与远程启动保持排除，前/后备箱若官方触发安全二次点击提示请以实车测试为准）。官方签名证书 SHA-256 为 `b66337476ba58a70c33841fbc652c67e6a385c3d166b8ae4c9142109245b6504`。
+
+## 长安启源 v1
+
+官方 App 4.1.0（41000，`com.changan.oushangCos1`），支持官方 4×2 中号车控小组件 `com.changan.qiyuan.widget.CarMediumWidgetProvider`（布局 `carin_call_medium_widget`）；不要绑定 2×2 小号或 4×4 大号小组件。支持车名（`tv_car_name`）、纯电与数智插混/增程综合续航（`tv_remaining_distance`）、油电分项续航（`tv_remaining_power` / `tv_remaining_fuel`）、电量百分比与进度条（`tv_power_percent` / `pb_power_percent`）、车况告警（`widget_tv_state`，如「车锁未关」）及点号/斜杠更新时间（`tv_update`）回读，并在未登录（`layout_login`）或无车引导层（`layout_without_car`）可见时拦截车况。四槽 `icon_buttons`（`widget_bt1..4_container`）基于 `ProviderUtils` 实测图标表识别车锁、空调、寻车、车窗、后备箱、天窗、除霜除雾、空气净化、极速降温、极速升温、哨塔模式十一项车控（编辑页专用 `*_selected` 灰态图标与主副驾座椅加热/通风保持排除）。官方签名证书 SHA-256 为 `09bd0c258f8d24b0e07930a6018f35d939f63edb97970bb30ba03e81c52b6520`。
+
+## 暂缓接入品牌说明（埃安、极狐）
+
+- **埃安**（`com.gacne.www` 3.9.26 / 236）：全部三个 `AppWidgetProvider`（`MiddleAppWidget`、`NormalAppWidget`、`SmallAppWidget`）均声明 `android:exported="false"` 且无 `android:configure` 配置入口；其 4×2 车控区采用 `GridView`（`@id/gv_feature`）+ `RemoteViewsService`（`ActionButtonListService`）集合视图渲染，所有按钮复用同一子项 ID（`fl_btn_bg` / `iv_img`）并通过 `PendingIntentTemplate` 派发，不兼容第三方 `AppWidgetHost` 静态槽位指纹与点击绑定。
+- **极狐**（`com.bjev.arcfox` 3.4.37 / 334）：唯一车控小组件 `com.arcfox.widget.RemoteControlWidgetProvider`（`control_vehicle_widget`）布局中无任何更新时间 `TextView`，无法满足口袋车控强制的 120 秒新鲜车况与防重放时间校验；且点击按钮需在卡内覆盖层（`@id/layout_confirm_overlay`）二次确认，外置 `.brandpack` 规则暂不支持。
 
 ## 签发与资源校验
 

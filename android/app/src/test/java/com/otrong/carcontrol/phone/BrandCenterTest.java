@@ -32,8 +32,9 @@ public final class BrandCenterTest {
     }
 
     @Test public void schema2PacksExposeResourcesAndKeepLegacyPacksReadable() throws Exception {
-        List<String> slugs = List.of("lixiang", "deepal", "changan", "gwm", "nio", "onvo", "leapmotor", "voyah", "byd");
-        int[] versions = {3, 4, 2, 1, 1, 1, 1, 1, 1};
+        List<String> slugs = List.of("lixiang", "deepal", "changan", "gwm", "nio", "onvo", "leapmotor", "voyah", "byd",
+                "chery", "avatr", "xpeng", "mg", "xiaomi", "qiyuan");
+        int[] versions = {3, 4, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1};
         for (int i = 0; i < slugs.size(); i++) {
             String slug = slugs.get(i);
             Path signed = brandPacks().resolve(slug + "-v" + versions[i] + ".brandpack");
@@ -96,7 +97,7 @@ public final class BrandCenterTest {
     @Test public void catalogParsingAndSignedMetadataChecksAreStrict() throws Exception {
         JSONObject root = syntheticCatalog();
         List<BrandCatalog.Entry> entries = BrandCatalog.parse(root.toString().getBytes(StandardCharsets.UTF_8));
-        assertEquals(9, entries.size());
+        assertEquals(15, entries.size());
         for (int i = 0; i < entries.size(); i++) {
             BrandCatalog.Entry entry = entries.get(i);
             BrandPack pack = BrandPack.parse(rules(entry.id()));
@@ -133,7 +134,8 @@ public final class BrandCenterTest {
         JSONObject root = new JSONObject();
         root.put("schema", 1);
         JSONArray brands = new JSONArray();
-        for (String slug : List.of("lixiang", "deepal", "changan", "gwm", "nio", "onvo", "leapmotor", "voyah", "byd")) {
+        for (String slug : List.of("lixiang", "deepal", "changan", "gwm", "nio", "onvo", "leapmotor", "voyah", "byd",
+                "chery", "avatr", "xpeng", "mg", "xiaomi", "qiyuan")) {
             JSONObject rules = rules(slug);
             JSONObject entry = new JSONObject();
             int version = rules.getInt("version");
@@ -393,10 +395,9 @@ public final class BrandCenterTest {
         List<BrandCatalog.Entry> entries = BrandCatalog.parse(syntheticCatalog().toString().getBytes(StandardCharsets.UTF_8));
         long now = 1_700_000_000_000L;
 
-        int[] versions = {3, 4, 2, 1, 1, 1, 1, 1, 1};
         for (int i = 0; i < entries.size(); i++) {
             BrandCatalog.Entry entry = entries.get(i);
-            byte[] signedEnvelope = Files.readAllBytes(brandPacks().resolve(entry.id() + "-v" + versions[i] + ".brandpack"));
+            byte[] signedEnvelope = Files.readAllBytes(brandPacks().resolve(entry.id() + "-v" + entry.version() + ".brandpack"));
             BrandResourceCenter.PreviewPack preview = BrandResourceCenter.verifyPreviewPack(signedEnvelope, entry);
             assertEquals(entry.id().toUpperCase(java.util.Locale.ROOT), preview.id());
             byte[] iconBytes = Files.readAllBytes(brandPacks().resolve("assets/" + preview.icon().path()));
@@ -405,7 +406,7 @@ public final class BrandCenterTest {
             assertTrue(cachedFile.isFile());
             java.io.File offlineHit = BrandResourceCenter.loadOrFetchPreviewIcon(
                     previewDir.toFile(), new java.net.URL("https://otrong.com/brands/catalog.json"),
-                    entry, false, now + 5_000L, () -> false, BrandIcons::header);
+                    entry, false, now + 20_000L, () -> false, BrandIcons::header);
             assertEquals(cachedFile, offlineHit);
         }
         assertTrue(store.installed().isEmpty());
@@ -497,6 +498,26 @@ public final class BrandCenterTest {
         BrandPack cheryV1 = BrandPackStore.verified(Files.readAllBytes(brandPacks().resolve("chery-v1.brandpack")));
         assertEquals(List.of("车况", "车锁", "空调", "发动机", "后备箱", "车窗", "天窗", "寻车", "语音", "快捷磁贴"),
                 BrandResourceCenter.deriveFeatures(cheryV1));
+
+        BrandPack avatrV1 = BrandPackStore.verified(Files.readAllBytes(brandPacks().resolve("avatr-v1.brandpack")));
+        assertEquals(List.of("车况", "车锁", "空调", "车窗", "后备箱", "前备厢", "寻车", "语音", "快捷磁贴"),
+                BrandResourceCenter.deriveFeatures(avatrV1));
+
+        BrandPack xpengV1 = BrandPackStore.verified(Files.readAllBytes(brandPacks().resolve("xpeng-v1.brandpack")));
+        assertEquals(List.of("车况", "车锁", "空调", "极速降温", "极速升温", "智能除味", "车窗", "后备箱", "哨兵模式", "寻车", "语音", "快捷磁贴"),
+                BrandResourceCenter.deriveFeatures(xpengV1));
+
+        BrandPack mgV1 = BrandPackStore.verified(Files.readAllBytes(brandPacks().resolve("mg-v1.brandpack")));
+        assertEquals(List.of("车况", "车锁", "空调", "后备箱", "车窗", "方向盘加热", "寻车", "语音", "快捷磁贴"),
+                BrandResourceCenter.deriveFeatures(mgV1));
+
+        BrandPack xiaomiV1 = BrandPackStore.verified(Files.readAllBytes(brandPacks().resolve("xiaomi-v1.brandpack")));
+        assertEquals(List.of("车况", "车锁", "空调", "后备箱", "前备厢", "除霜", "哨兵模式", "车窗通风", "车窗", "寻车", "语音", "快捷磁贴"),
+                BrandResourceCenter.deriveFeatures(xiaomiV1));
+
+        BrandPack qiyuanV1 = BrandPackStore.verified(Files.readAllBytes(brandPacks().resolve("qiyuan-v1.brandpack")));
+        assertEquals(List.of("车况", "车锁", "空调", "寻车", "车窗", "后备箱", "天窗", "除霜除雾", "空气净化", "极速降温", "极速升温", "哨塔模式", "语音", "快捷磁贴"),
+                BrandResourceCenter.deriveFeatures(qiyuanV1));
 
         JSONObject readOnlyJson = new JSONObject(rules("lixiang").toString());
         readOnlyJson.remove("controls");

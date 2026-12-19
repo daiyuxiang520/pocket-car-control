@@ -74,6 +74,11 @@ $packLabels = [ordered]@{
     'voyah-v1.brandpack' = '岚图 v1'
     'byd-v1.brandpack' = '比亚迪 v1'
     'chery-v1.brandpack' = '奇瑞汽车 v1'
+    'avatr-v1.brandpack' = '阿维塔 v1'
+    'xpeng-v1.brandpack' = '小鹏汽车 v1'
+    'mg-v1.brandpack' = 'MG v1'
+    'xiaomi-v1.brandpack' = '小米汽车 v1'
+    'qiyuan-v1.brandpack' = '长安启源 v1'
 }
 $packsByTag = @{}
 $assets = @(Copy-VerifiedRelease $tag $companionNames)

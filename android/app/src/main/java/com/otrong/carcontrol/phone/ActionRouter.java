@@ -451,10 +451,14 @@ final class ActionRouter {
         widgets.refresh((state, note) -> {
             var reading = widgets.read();
             long age = widgets.externalControlReadingAgeMs(System.currentTimeMillis());
-            boolean sameTimeRefresh = app.brand.controls != null && app.brand.controls.minutePrecision()
-                    && reading.updatedAt() == previousTime;
+            boolean passiveFreshCard = "cached".equals(state)
+                    && app.brand.controls != null && app.brand.controls.isIconButtons()
+                    && widgets.canBypassMissingRefreshButton();
+            boolean sameTimeRefresh = (app.brand.controls != null && app.brand.controls.minutePrecision()
+                    || passiveFreshCard) && reading.updatedAt() == previousTime;
             if (generation != liGeneration || !entryReady.getAsBoolean() || !app.isArmed()
-                    || widgets != app.widgets || card != widgets.primary() || !"refreshed".equals(state)
+                    || widgets != app.widgets || card != widgets.primary()
+                    || (!"refreshed".equals(state) && !passiveFreshCard)
                     || reading.updatedAt() < previousTime
                     || reading.updatedAt() == previousTime && !sameTimeRefresh
                     || age < 0 || age > 120000

@@ -12,7 +12,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$brands = @('lixiang', 'deepal', 'changan', 'gwm', 'nio', 'onvo', 'leapmotor', 'voyah', 'byd', 'chery')
+$brands = @('lixiang', 'deepal', 'changan', 'gwm', 'nio', 'onvo', 'leapmotor', 'voyah', 'byd', 'chery', 'avatr', 'xpeng', 'mg', 'xiaomi', 'qiyuan')
 $catalogBrands = @()
 $date = if ($env:SOURCE_DATE_EPOCH) { [DateTimeOffset]::FromUnixTimeSeconds([long]$env:SOURCE_DATE_EPOCH) } else { [DateTimeOffset]::UtcNow }
 
