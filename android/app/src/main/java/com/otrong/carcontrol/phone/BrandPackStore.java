@@ -28,7 +28,8 @@ final class BrandPackStore {
     private static final List<String> PUBLIC_KEYS = List.of(
             "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAErz+SnU80ZbpiBH/zlQK2QFXhkGtGBeTzH/RTRcBOhgOuSuiYXx8rb1+SaFgOK/0rhyApJP8iAFd4thBND/gDbQ==",
             "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEwmL+Qd7zcDR8Dsgrtxpoq7Mvwy9aIS4j7hT35X6x8ARMTSzw6wpNcxnXJpGIfS61fPCzzgdc+jAso4P6Qv4Stw==",
-            "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEL+fSkjVUL34JiAbPTJmbpY1mTXnbPNWtQBsDnpcOrUqSA4Appbsqvo0qFhHeVdDwMKVb5FF7OkybPrfqutcouA=="
+            "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEL+fSkjVUL34JiAbPTJmbpY1mTXnbPNWtQBsDnpcOrUqSA4Appbsqvo0qFhHeVdDwMKVb5FF7OkybPrfqutcouA==",
+            "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE7miGKGEKOjjeBQtNamOSiWfqqFZpz6CN+wEf7/y8MdiDYMZmCy1X6fDflz4rfvBtTmHbbvqC/YduZwtjRTY7Qg=="
     );
 
     interface StoreIo {
