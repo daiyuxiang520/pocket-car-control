@@ -46,6 +46,9 @@ function Copy-VerifiedRelease([string]$ReleaseTag, [string[]]$Required) {
         if ((Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash -ine $digest) {
             throw "Checksum mismatch for $ReleaseTag/$name"
         }
+        if ($name -like '*.brandpack') {
+            continue
+        }
         Copy-Item -LiteralPath $file.FullName -Destination $versionDir -Force
         [ordered]@{
             name = $name
@@ -63,26 +66,7 @@ function Copy-VerifiedRelease([string]$ReleaseTag, [string[]]$Required) {
 }
 
 $companionNames = @('pocket-car-control.apk','wrist-car-control-watch.apk','wrist-car-control.rpk','wrist-car-control-lite.rpk')
-$packLabels = [ordered]@{
-    'lixiang-v3.brandpack' = '理想汽车 v3'
-    'deepal-v4.brandpack' = '深蓝汽车 v4'
-    'changan-v2.brandpack' = '长安引力域 v2'
-    'gwm-v1.brandpack' = '长城汽车 v1'
-    'nio-v1.brandpack' = '蔚来 v1'
-    'onvo-v1.brandpack' = '乐道 v1'
-    'voyah-v1.brandpack' = '岚图 v1'
-    'byd-v1.brandpack' = '比亚迪 v1'
-    'chery-v1.brandpack' = '奇瑞汽车 v1'
-    'avatr-v1.brandpack' = '阿维塔 v1'
-    'xpeng-v1.brandpack' = '小鹏汽车 v1'
-    'mg-v1.brandpack' = 'MG v1'
-    'xiaomi-v1.brandpack' = '小米汽车 v1'
-    'qiyuan-v1.brandpack' = '长安启源 v1'
-}
-$packsByTag = @{}
 $assets = @(Copy-VerifiedRelease $tag $companionNames)
-$packsByTag[$tag] = @($assets | Where-Object { $_.name -in $packLabels.Keys })
-$assets = @($assets | Where-Object { $_.name -notlike '*.brandpack' })
 $iconAsset = 'vela-icon-variants.zip'
 $iconTags = @{}
 if ($iconAsset -in $assets.name) {
@@ -106,9 +90,6 @@ foreach ($archiveTag in ($ArchiveTags | Select-Object -Unique)) {
         '^v' { $companionNames }
     }
     $archivedAssets = @(Copy-VerifiedRelease $archiveTag $required)
-    if ($archiveTag.StartsWith('phone-')) {
-        $packsByTag[$archiveTag] = @($archivedAssets | Where-Object { $_.name -in $packLabels.Keys })
-    }
     if ($archiveTag -match '^(phone|wear)-') {
         if ($archiveTag.StartsWith('wear-') -and $iconAsset -in $archivedAssets.name) {
             $iconTags[$archiveTag] = $true
@@ -174,10 +155,6 @@ foreach ($entry in $byVersion) {
         }
     }
 }
-$phoneTag = $shownAssets[$companionNames[0]].tag
-$packLinks = foreach ($pack in $packsByTag[$phoneTag]) {
-    '<li><a href="./{0}/{1}" download>{2} 适配包</a>（下载后在手机品牌资源中心导入）</li>' -f $phoneTag, $pack.name, $packLabels[$pack.name]
-}
 $iconLink = ''
 $velaTag = $shownAssets[$companionNames[2]].tag
 if ($iconTags.ContainsKey($velaTag)) {
@@ -224,6 +201,7 @@ $indexHtml = @"
     a { color: #75dcc2; text-decoration: none; }
     a:hover { text-decoration: underline; }
     .card { background: #181d24; border: 1px solid #27303c; border-radius: 14px; padding: 18px 20px; margin-top: 16px; }
+    .hint { color: #9aa7b5; font-size: 14px; margin-top: 14px; }
     li { margin: 8px 0; }
   </style>
 </head>
@@ -238,11 +216,11 @@ $indexHtml = @"
       $(PackageLink $companionNames[2] 'Vela 完整版 RPK')
       $(PackageLink $companionNames[3] 'Vela Lite RPK')
       $iconLink
-      $($packLinks -join [Environment]::NewLine)
       <li><a href="./$($shownAssets[$companionNames[0]].tag)/SHA256SUMS.txt">手机端 SHA-256</a> · <a href="./$velaTag/SHA256SUMS.txt">穿戴端 SHA-256</a> · <a href="./$InstallerTag/SHA256SUMS.txt">安装助手 SHA-256</a></li>
       <li><a href="./latest.json">latest.json</a></li>
     </ul>
   </div>
+  <p class="hint">在线品牌适配包请在手机端「品牌资源中心」内直接下载，或访问 <a href="https://otrong.com/brands">项目官网</a> 查看适配列表。</p>
 </body>
 </html>
 "@
