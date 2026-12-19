@@ -1,0 +1,131 @@
+{
+  "schema": 2,
+  "id": "MG",
+  "name": "MG",
+  "version": 1,
+  "minPhoneVersionCode": 185,
+  "officialVersionName": "2.3.1",
+  "packageName": "com.saicmotor.mg",
+  "provider": "com.saic.modulewidget.MiddleAppWidget",
+  "officialVersion": 153,
+  "certificate": "fbba64c01fc3727f4861ded7ab0796f2dcf05b87bdda8799c897ec9e168e32db",
+  "layout": "middle_app_widget",
+  "icon": {
+    "path": "mg/v1/icon.webp",
+    "sha256": "95cbdddaa66160baeff449a5d9e1ae4e4952e420b6ea5461c311ed7e91484c76"
+  },
+  "changeNotes": "新增上汽名爵 MG Live 4x2 中号车控小组件（MiddleAppWidget）试装适配：兼容系统配置页拉起、综合续航与油电双百分比解析，支持车锁、空调、后备箱、车窗、方向盘加热、寻车六项车控（自动隔离灰态不可用图标），以及米家/小布语音与快捷磁贴。",
+  "fields": {
+    "vehicleName": "tv_middle_widget_title",
+    "login": "middle_widget_nologin_layout",
+    "noCar": "ll_middle_widget_vehicle_g25",
+    "total": "tv_middle_widget_mileage",
+    "battery": "tv_middle_widget_battery_level",
+    "fuelPercent": "tv_middle_widget_fuel_level",
+    "motion": "tv_middle_widget_adapting_vehicle_model",
+    "time": "tv_middle_widget_update_str"
+  },
+  "controls": {
+    "profile": "icon_buttons",
+    "vehicleContainer": "middle_widget_normal_layout",
+    "refresh": [
+      "middle_widget_refresh_data",
+      "middle_widget_update_ic",
+      "tv_middle_widget_update_str"
+    ],
+    "iconPrefix": "middlewidget_",
+    "timePrecision": "minute",
+    "slots": [
+      {
+        "container": "rl_middle_widget_control1",
+        "icon": "iv_middle_widget_control1"
+      },
+      {
+        "container": "rl_middle_widget_control2",
+        "icon": "iv_middle_widget_control2"
+      },
+      {
+        "container": "rl_middle_widget_control3",
+        "icon": "iv_middle_widget_control3"
+      },
+      {
+        "container": "rl_middle_widget_control4",
+        "icon": "iv_middle_widget_control4"
+      }
+    ],
+    "actions": [
+      {
+        "id": "lock",
+        "label": "车锁",
+        "unlock": [
+          "icon_lock_normal",
+          "ic_lock",
+          "appwidget_icon_lock_off"
+        ],
+        "lock": [
+          "icon_unlock_selected",
+          "ic_unlock",
+          "appwidget_icon_lock_on"
+        ]
+      },
+      {
+        "id": "climate",
+        "label": "空调",
+        "open": [
+          "appwidget_icon_ac_off"
+        ],
+        "close": [
+          "appwidget_icon_ac_on"
+        ]
+      },
+      {
+        "id": "trunk",
+        "label": "后备箱",
+        "open": [
+          "icon_trunk_normal",
+          "ic_trunk",
+          "appwidget_icon_trunk_off"
+        ],
+        "close": [
+          "icon_trunk_selected",
+          "appwidget_icon_trunk_on"
+        ]
+      },
+      {
+        "id": "window_open",
+        "label": "车窗",
+        "open": [
+          "icon_window_normal",
+          "ic_window",
+          "appwidget_icon_window_off"
+        ],
+        "close": [
+          "icon_window_selected",
+          "appwidget_icon_window_on",
+          "appwidget_icon_window_ventilation_on"
+        ]
+      },
+      {
+        "id": "li_wheel",
+        "label": "方向盘加热",
+        "open": [
+          "appwidget_icon_steering_wheel_heating_off"
+        ],
+        "close": [
+          "appwidget_icon_steering_wheel_heating_on"
+        ]
+      },
+      {
+        "id": "find",
+        "label": "寻车",
+        "tap": [
+          "icon_findcar_normal",
+          "icon_findcar_selected",
+          "ic_findcar",
+          "appwidget_icon_findcar_off",
+          "appwidget_icon_findcar_on"
+        ]
+      }
+    ]
+  }
+}

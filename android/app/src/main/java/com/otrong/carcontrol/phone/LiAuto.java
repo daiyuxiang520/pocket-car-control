@@ -12,8 +12,8 @@ import java.util.Map;
 final class LiAuto {
     private LiAuto() {}
 
-    record Profile(String profile, String vehicleContainer, String alternateLayout, String refresh,
-                   List<String> refreshViews, String settings, List<String> settingsViews, String iconPrefix,
+    record Profile(String profile, String vehicleContainer, String alternateLayout, List<String> alternateLayouts,
+                   String refresh, List<String> refreshViews, String settings, List<String> settingsViews, String iconPrefix,
                    String prompt, List<BrandConfig.Slot> slots, Map<String, String> slotLabels,
                    Map<String, CarAction> labels, Map<String, WidgetIcons.Match> icons,
                    Map<CarAction, String> actionLabels, List<String> loading, boolean minutePrecision) {
@@ -70,8 +70,9 @@ final class LiAuto {
             String refresh = BrandPack.resource(value, "refresh");
             List<String> settingsViews = parseOptionalViews(value, "settings");
             String settings = settingsViews.isEmpty() ? "" : settingsViews.get(0);
+            String altLayout = BrandPack.resource(value, "alternateLayout");
             return new Profile("li_auto", BrandPack.resource(value, "vehicleContainer"),
-                    BrandPack.resource(value, "alternateLayout"), refresh, List.of(refresh), settings, settingsViews,
+                    altLayout, List.of(altLayout), refresh, List.of(refresh), settings, settingsViews,
                     BrandPack.resource(value, "iconPrefix"), BrandPack.field(value, "prompt", "[^\\p{C}]{1,24}"),
                     List.copyOf(slots), Collections.unmodifiableMap(new LinkedHashMap<>(slotLabels)),
                     Collections.unmodifiableMap(new LinkedHashMap<>(labels)),
@@ -153,8 +154,10 @@ final class LiAuto {
             List<String> refreshViews = parseRefreshViews(value);
             List<String> settingsViews = parseOptionalViews(value, "settings");
             String settings = settingsViews.isEmpty() ? "" : settingsViews.get(0);
+            List<String> alternateLayouts = parseOptionalViews(value, "alternateLayout");
+            String alternateLayout = alternateLayouts.isEmpty() ? "" : alternateLayouts.get(0);
             return new Profile("icon_buttons", BrandPack.resource(value, "vehicleContainer"),
-                    value.has("alternateLayout") ? BrandPack.resource(value, "alternateLayout") : "",
+                    alternateLayout, alternateLayouts,
                     refreshViews.get(0), refreshViews, settings, settingsViews,
                     BrandPack.resource(value, "iconPrefix"), "",
                     List.copyOf(slots), Map.of(), Map.of(),

@@ -11,11 +11,16 @@ final class VehiclePlugState {
     static boolean indicatesPlug(String motion) {
         if (motion == null) return false;
         String status = motion.trim();
-        if (status.startsWith("充电中断") || status.contains("已拔枪") || status.contains("未插枪")) return false;
-        return status.startsWith("已插枪") || status.startsWith("充电枪已插入")
-                || status.startsWith("充电枪已连接") || status.startsWith("充电中")
-                || status.startsWith("正在充电") || status.startsWith("快充中") || status.startsWith("慢充中")
-                || status.startsWith("充电剩余") || status.endsWith("后充满");
+        if (status.contains("充电中断") || status.contains("已拔枪") || status.contains("未插枪")) return false;
+        for (String part : status.split("\\s*·\\s*")) {
+            if (part.startsWith("已插枪") || part.startsWith("充电枪已插入")
+                    || part.startsWith("充电枪已连接") || part.startsWith("充电中")
+                    || part.startsWith("正在充电") || part.startsWith("快充中") || part.startsWith("慢充中")
+                    || part.startsWith("充电剩余") || part.endsWith("后充满")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     boolean observe(String motion, long now) {

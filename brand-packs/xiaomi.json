@@ -1,0 +1,157 @@
+{
+  "schema": 2,
+  "id": "XIAOMI",
+  "name": "小米汽车",
+  "version": 1,
+  "minPhoneVersionCode": 185,
+  "officialVersionName": "2.11.2",
+  "packageName": "com.mi.car.mobile",
+  "provider": "com.mi.car.mobile.homewidget.HomeWidgetMiddleProvider",
+  "officialVersion": 26120810,
+  "certificate": "b66337476ba58a70c33841fbc652c67e6a385c3d166b8ae4c9142109245b6504",
+  "layout": "home_widget_middle_layout",
+  "icon": {
+    "path": "xiaomi/v1/icon.webp",
+    "sha256": "529f53eb853bc2c8a8a1e9a5a4346d354cc8ff505d746a43f9769c19d94fecfc"
+  },
+  "changeNotes": "新增小米汽车 4x2 中号车控小组件（HomeWidgetMiddleProvider）试装适配：兼容标准与小米系统双布局、续航公里与电量百分比双显示模式及增程分项续航，支持车锁、空调、后备箱、前备厢、除霜、哨兵模式、车窗通风、车窗、寻车九项车控，以及米家/小布语音与快捷磁贴。",
+  "fields": {
+    "login": "fl_no_login",
+    "noCar": [
+      "ll_car_info_maintenance",
+      "pg_maintenance_mode_loading"
+    ],
+    "total": "tv_car_mile",
+    "totalUnit": "tv_car_mile_unit",
+    "electric": "tv_car_ev_mile",
+    "fuel": "tv_car_fuel_mile",
+    "charge": "tv_widget_warning_desc",
+    "motion": "tv_car_status",
+    "time": "tv_widget_desc"
+  },
+  "controls": {
+    "profile": "icon_buttons",
+    "vehicleContainer": "ll_login",
+    "alternateLayout": "home_widget_middle_layout_mi",
+    "settings": "img_widget_edit",
+    "refresh": [
+      "iv_refresh",
+      "ll_widget_desc",
+      "tv_widget_desc"
+    ],
+    "iconPrefix": "icon_",
+    "timePrecision": "minute",
+    "slots": [
+      {
+        "container": "fl_car_control_first",
+        "icon": "iv_car_control_first",
+        "progress": "pg_car_control_loading_first"
+      },
+      {
+        "container": "fl_car_control_second",
+        "icon": "iv_car_control_second",
+        "progress": "pg_car_control_loading_second"
+      },
+      {
+        "container": "fl_car_control_third",
+        "icon": "iv_car_control_third",
+        "progress": "pg_car_control_loading_third"
+      },
+      {
+        "container": "fl_car_control_fourth",
+        "icon": "iv_car_control_fourth",
+        "progress": "pg_car_control_loading_fourth"
+      }
+    ],
+    "actions": [
+      {
+        "id": "lock",
+        "label": "车锁",
+        "unlock": [
+          "lock"
+        ],
+        "lock": [
+          "unlock"
+        ]
+      },
+      {
+        "id": "climate",
+        "label": "空调",
+        "open": [
+          "air_condition_close"
+        ],
+        "close": [
+          "air_condition_open"
+        ]
+      },
+      {
+        "id": "trunk",
+        "label": "后备箱",
+        "open": [
+          "back_box_close"
+        ],
+        "close": [
+          "back_box_open"
+        ]
+      },
+      {
+        "id": "li_frunk",
+        "label": "前备厢",
+        "open": [
+          "front_box_close"
+        ],
+        "close": [
+          "front_box_open"
+        ]
+      },
+      {
+        "id": "defrost",
+        "label": "除霜",
+        "open": [
+          "defrost_close"
+        ],
+        "close": [
+          "defrost_open"
+        ]
+      },
+      {
+        "id": "sentry",
+        "label": "哨兵模式",
+        "open": [
+          "sentry_close"
+        ],
+        "close": [
+          "sentry_open"
+        ]
+      },
+      {
+        "id": "window_vent",
+        "label": "车窗通风",
+        "open": [
+          "ventilate_close"
+        ],
+        "close": [
+          "ventilate_open"
+        ]
+      },
+      {
+        "id": "window_open",
+        "label": "车窗",
+        "open": [
+          "window_close"
+        ],
+        "close": [
+          "window_open"
+        ]
+      },
+      {
+        "id": "find",
+        "label": "寻车",
+        "tap": [
+          "horn",
+          "light"
+        ]
+      }
+    ]
+  }
+}

@@ -1368,6 +1368,18 @@ class GalaxyWidgets implements BrandAdapter {
         clickRefresh(button);
     }
 
+    boolean hasRefreshButton() {
+        Card card = primary();
+        return card != null && refreshButton(card) != null;
+    }
+
+    boolean canBypassMissingRefreshButton() {
+        Card card = primary();
+        return card != null && hasNormalLayout(card) && !needsConfiguration(card)
+                && !tree.loading(card.view) && !tree.confirmationVisible(card.view)
+                && refreshButton(card) == null;
+    }
+
     private View refreshButton(Card card) {
         if (config == BrandConfig.LYNKCO) return hasNormalLayout(card) ? tree.lynkRefreshTarget(card.view) : null;
         if (config == BrandConfig.GALAXY && hasNormalLayout(card) && tree.refreshLoading(card.view)

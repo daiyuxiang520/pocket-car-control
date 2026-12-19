@@ -221,6 +221,11 @@ final class BrandConfig {
     static final String VOYAH_NAMESPACE = "VOYAH_EXTERNAL";
     static final String BYD_NAMESPACE = "BYD_EXTERNAL";
     static final String CHERY_NAMESPACE = "CHERY_EXTERNAL";
+    static final String AVATR_NAMESPACE = "AVATR_EXTERNAL";
+    static final String XPENG_NAMESPACE = "XPENG_EXTERNAL";
+    static final String MG_NAMESPACE = "MG_EXTERNAL";
+    static final String XIAOMI_NAMESPACE = "XIAOMI_EXTERNAL";
+    static final String QIYUAN_NAMESPACE = "QIYUAN_EXTERNAL";
 
     static boolean knownVoiceNamespace(String namespace) {
         return namespace != null

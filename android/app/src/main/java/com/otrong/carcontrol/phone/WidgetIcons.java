@@ -103,15 +103,33 @@ final class WidgetIcons {
         if (config.controls == null) return icons;
         var seenDisabled = new java.util.HashSet<String>();
         for (var entry : config.controls.icons().entrySet()) {
-            addRenderedControlIcon(icons, resources, entry.getKey(), entry.getValue());
-            String base = entry.getKey().endsWith("_sel")
-                    ? entry.getKey().substring(0, entry.getKey().length() - 4) : entry.getKey();
-            String dis = base + "_dis";
-            if (!config.controls.icons().containsKey(dis) && seenDisabled.add(dis)) {
-                addRenderedControlIcon(icons, resources, dis, DISABLED);
+            String key = entry.getKey();
+            addRenderedControlIcon(icons, resources, key, entry.getValue());
+            for (String dis : disabledCandidates(key)) {
+                if (!config.controls.icons().containsKey(dis) && seenDisabled.add(dis)) {
+                    addRenderedControlIcon(icons, resources, dis, DISABLED);
+                }
             }
         }
         return icons;
+    }
+
+    static List<String> disabledCandidates(String key) {
+        List<String> bases = new ArrayList<>(2);
+        bases.add(key);
+        for (String suffix : List.of("_sel", "_selected", "_normal", "_off", "_on", "_close", "_open",
+                "_unselected", "_opened", "_widget")) {
+            if (key.endsWith(suffix) && key.length() > suffix.length()) {
+                bases.add(key.substring(0, key.length() - suffix.length()));
+                break;
+            }
+        }
+        List<String> candidates = new ArrayList<>(4);
+        for (String base : bases) {
+            candidates.add(base + "_dis");
+            candidates.add(base + "_disable");
+        }
+        return candidates;
     }
 
     @SuppressLint("DiscouragedApi")
@@ -189,7 +207,11 @@ final class WidgetIcons {
         double unit = sample.length * 4.0;
         double bestAverage = bestCost / unit;
         if (bestMatch == null || bestAverage > 6.0) return null;
-        if (secondMatch != null && secondCost / unit - bestAverage < 5.0) return null;
+        if (secondMatch != null) {
+            double secondGap = secondCost / unit - bestAverage;
+            boolean thinStrokeSeparated = bestAverage <= 2.5 && secondGap >= 2.5 && secondCost * 2L >= bestCost * 5L;
+            if (secondGap < 5.0 && !thinStrokeSeparated) return null;
+        }
         return bestMatch;
     }
 

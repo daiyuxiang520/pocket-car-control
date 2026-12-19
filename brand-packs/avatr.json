@@ -1,0 +1,134 @@
+{
+  "schema": 2,
+  "id": "AVATR",
+  "name": "阿维塔",
+  "version": 1,
+  "minPhoneVersionCode": 185,
+  "officialVersionName": "4.9.3",
+  "packageName": "com.avatar.buyer.client",
+  "provider": "com.avatar.car.ui.widget.CarWidgetProvider",
+  "officialVersion": 129,
+  "certificate": "2378587d71f6feb44575567889367c16d34112844d6cb52b62ffefb10197b596",
+  "layout": "widget_car",
+  "icon": {
+    "path": "avatr/v1/icon.webp",
+    "sha256": "457ec9a77d9d92eb411e13211b2f074075c835d95b5c92f443869af184bff8f4"
+  },
+  "changeNotes": "新增阿维塔 4x2 车控小组件试装适配：支持纯电与增程综合/分项续航、电量、哨兵与状态提示回读，支持车锁、空调、车窗、后备箱、前备厢、寻车六项车控，以及米家/小布语音与快捷磁贴。",
+  "fields": {
+    "login": "rl_no_login",
+    "total": "tv_drive_km",
+    "totalUnit": "tv_drive_p_km",
+    "electric": "tv_electric_drivekm",
+    "battery": "tv_power_percent",
+    "fuel": "tv_oil_drivekm",
+    "charge": [
+      "tv_control_note",
+      "tv_note",
+      "tv_guard_on"
+    ],
+    "motion": "tv_car_state",
+    "time": "tv_update_time"
+  },
+  "controls": {
+    "profile": "icon_buttons",
+    "vehicleContainer": "rl_4_2",
+    "settings": "btn_iv_set",
+    "refresh": [
+      "tv_update_time"
+    ],
+    "iconPrefix": "ic_",
+    "timePrecision": "minute",
+    "slots": [
+      {
+        "container": "iv_control_1",
+        "icon": "iv_control_1",
+        "progress": "loadingPb1"
+      },
+      {
+        "container": "iv_control_2",
+        "icon": "iv_control_2",
+        "progress": "loadingPb2"
+      },
+      {
+        "container": "iv_control_3",
+        "icon": "iv_control_3",
+        "progress": "loadingPb3"
+      },
+      {
+        "container": "iv_control_4",
+        "icon": "iv_control_4",
+        "progress": "loadingPb4"
+      }
+    ],
+    "actions": [
+      {
+        "id": "lock",
+        "label": "车锁",
+        "unlock": [
+          "car_lock_off_widget",
+          "car_lock_off"
+        ],
+        "lock": [
+          "car_lock_on"
+        ]
+      },
+      {
+        "id": "climate",
+        "label": "空调",
+        "open": [
+          "icon_control_ac_widget",
+          "icon_control_ac"
+        ],
+        "close": [
+          "icon_control_ac_on"
+        ]
+      },
+      {
+        "id": "window_open",
+        "label": "车窗",
+        "open": [
+          "car_window_off_widget",
+          "car_window_off"
+        ],
+        "close": [
+          "car_window_on"
+        ]
+      },
+      {
+        "id": "trunk",
+        "label": "后备箱",
+        "open": [
+          "trunk_off_widget",
+          "trunk_off"
+        ],
+        "close": [
+          "trunk_on"
+        ]
+      },
+      {
+        "id": "li_frunk",
+        "label": "前备厢",
+        "open": [
+          "front_hatch_off_widget",
+          "front_hatch_off"
+        ],
+        "close": [
+          "front_hatch_on"
+        ]
+      },
+      {
+        "id": "find",
+        "label": "寻车",
+        "tap": [
+          "find_car_off_widget",
+          "find_car_off",
+          "find_car_on",
+          "icon_search_car_flash_widget",
+          "icon_search_car_voice_widget",
+          "icon_search_car_voice"
+        ]
+      }
+    ]
+  }
+}
