@@ -130,6 +130,7 @@ public final class MainActivity extends Activity {
 
     private GarageApp app;
     private BrandCenterUi brandCenter;
+    private WidgetProbeSandbox probeSandbox;
     private SharedPreferences homeDisplay;
     private List<HomeFeature> homeFeatureOrder;
     private LinearLayout homeFeatures;
@@ -248,6 +249,7 @@ public final class MainActivity extends Activity {
         ledger = new LedgerScreen(this, themeStyles, dialogs, () -> setLedgerOpen(true), () -> setLedgerOpen(false));
         brandCenter = new BrandCenterUi(this, app, themeStyles, dialogs,
                 this::onBrandCenterOpened, this::onBrandCenterClosed);
+        probeSandbox = new WidgetProbeSandbox(this, app, dialogs);
         FrameLayout content = new FrameLayout(this);
         content.addView(buildScreen());
         settingsPage = buildSettingsScreen();
@@ -374,6 +376,7 @@ public final class MainActivity extends Activity {
         if (app.widgets != null && app.widgets.onHostResumed()) {
             updateScreen();
         }
+        if (probeSandbox != null) probeSandbox.onHostResumed();
         screenWifi.start(this, () -> runOnUiThread(this::refreshWifiHint));
         refreshWifiHint();
         ledger.refresh();
@@ -421,6 +424,7 @@ public final class MainActivity extends Activity {
     @Override protected void onPause() {
         resumed = false;
         if (app.widgets != null) app.widgets.onHostPaused();
+        if (probeSandbox != null) probeSandbox.onHostPaused();
         screenWifi.stop(this);
         resetVoiceListenerCheck();
         super.onPause();
@@ -435,6 +439,7 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (probeSandbox != null) probeSandbox.onDestroy();
         if (brandCenter != null) brandCenter.destroy();
         ledger.destroy();
         super.onDestroy();
@@ -802,6 +807,7 @@ public final class MainActivity extends Activity {
         brandSetting = addSettingsRow(vehicle, "车辆品牌", app.brand.name, this::chooseBrand);
         vehicleNameSetting = addSettingsRow(vehicle, "车辆名称", app.vehicleName(), this::editVehicleName);
         widgetManageSetting = addSettingsRow(vehicle, "官方小组件", "", this::showWidgetManagement);
+        addSettingsRow(vehicle, "适配快照与探测沙盒", "导出零隐私结构快照或采样未收录品牌", this::showSnapshotAndSandboxMenu);
 
         LinearLayout appearance = addSettingsGroup(fields, "外观", 12);
         phoneThemeSetting = addSettingsRow(appearance, "手机主题", "", this::openPhoneTheme);
@@ -3048,8 +3054,8 @@ public final class MainActivity extends Activity {
         }
         boolean canConfig = app.widgets.canConfigure(card);
         String[] actions = canConfig
-                ? new String[]{"配置小组件", "重新绑定小组件", "移除当前小组件"}
-                : new String[]{"重新绑定小组件", "移除当前小组件"};
+                ? new String[]{"配置小组件", "重新绑定小组件", "导出适配诊断快照", "移除当前小组件"}
+                : new String[]{"重新绑定小组件", "导出适配诊断快照", "移除当前小组件"};
         dialogs.builder()
                 .setTitle(app.brand.name + "官方小组件")
                 .setItems(actions, (dialog, which) -> {
@@ -3060,6 +3066,8 @@ public final class MainActivity extends Activity {
                     } else if (index == 1) {
                         setSettingsOpen(false);
                         confirmRebindWidget();
+                    } else if (index == 2) {
+                        if (probeSandbox != null) probeSandbox.openActiveBrandSnapshot();
                     } else {
                         dialogs.builder()
                                 .setTitle("移除" + app.brand.name + "小组件")
@@ -3079,8 +3087,37 @@ public final class MainActivity extends Activity {
                 .show();
     }
 
+    void openProbeSandbox() {
+        if (probeSandbox != null) probeSandbox.openProbeSandbox();
+    }
+
+    void bindActiveBrandWidgetFromSettings() {
+        setSettingsOpen(false);
+        bindWidget();
+    }
+
+    private void showSnapshotAndSandboxMenu() {
+        if (probeSandbox == null) return;
+        boolean hasActiveBrand = !app.needsBrandSelection() && app.widgets != null && app.widgets.primary() != null;
+        String activeLabel = hasActiveBrand
+                ? "导出" + app.brand.name + "当前小组件快照"
+                : "导出当前品牌小组件快照（需先绑定）";
+        String sandboxLabel = probeSandbox.hasActiveProbeWidget()
+                ? "未收录品牌探测沙盒（进行中）"
+                : "未收录品牌探测沙盒（只读挂载采样）";
+        dialogs.builder()
+                .setTitle("适配快照与探测沙盒")
+                .setItems(new String[]{activeLabel, sandboxLabel}, (dialog, which) -> {
+                    if (which == 0) probeSandbox.openActiveBrandSnapshot();
+                    else probeSandbox.openProbeSandbox();
+                })
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
     @Override protected void onActivityResult(int request, int resultCode, Intent data) {
         super.onActivityResult(request, resultCode, data);
+        if (probeSandbox != null && probeSandbox.onActivityResult(request, resultCode, data)) return;
         if (ledger.onActivityResult(request, resultCode, data)) return;
         if (request == IMPORT_BRAND_PACK_REQUEST) {
             if (brandCenter != null) brandCenter.handleLocalImportResult(resultCode, data);

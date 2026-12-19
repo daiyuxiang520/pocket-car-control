@@ -1087,6 +1087,24 @@ final class BrandCenterUi {
         row.addView(pickBtn);
         add(card, row, 0);
         add(pageBody, card, 8);
+
+        addSectionHeader("新品牌适配采样", null);
+        LinearLayout probeCard = makeCard(false, 18);
+        probeCard.setPadding(dp(14), dp(13), dp(14), dp(13));
+        LinearLayout probeRow = row();
+        LinearLayout probeCopy = column();
+        add(probeCopy, makeText("未收录品牌探测沙盒", 15, Tone.INK, true), 0);
+        add(probeCopy, makeText("只读挂载任意车企官方小组件，导出零隐私 .pccsnap.json 结构快照", 12, Tone.MUTED, false), 3);
+        LinearLayout.LayoutParams probeCopyParams = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        probeCopyParams.setMarginEnd(dp(10));
+        probeRow.addView(probeCopy, probeCopyParams);
+
+        Button probeBtn = makeButton("探测沙盒", ButtonKind.NORMAL, !busy, activity::openProbeSandbox);
+        styleCompactAction(probeBtn);
+        probeRow.addView(probeBtn);
+        add(probeCard, probeRow, 0);
+        add(pageBody, probeCard, 8);
     }
 
     private Drawable resolveOnlineRowIcon(BrandCatalog.Entry entry, BrandConfig installed,
