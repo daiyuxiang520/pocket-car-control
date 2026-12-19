@@ -3,7 +3,7 @@
   "id": "VOLVO",
   "name": "沃尔沃",
   "version": 1,
-  "minPhoneVersionCode": 185,
+  "minPhoneVersionCode": 186,
   "officialVersionName": "5.71.0",
   "packageName": "cn.volvo.vcc",
   "provider": "cn.volvo.vcc.volvo_widgets.provider.CarAppWidgetMediumSizeProvider",
@@ -12,7 +12,7 @@
   "layout": "car_app_widget_card_size42",
   "icon": {
     "path": "volvo/v1/icon.webp",
-    "sha256": "3a5c588b021e97d62b470ac6aa322a14ebe9a22adaf34b82ccf5fb6cec4ee51b"
+    "sha256": "87c9276b27d4023fc0a15f5d307fcce5e8d6236f7a225feee60d76c2b2c41e68"
   },
   "changeNotes": "新增沃尔沃汽车 4x2 我的爱车状态小组件（CarAppWidgetMediumSizeProvider）试装适配：支持油电双续航与百分比、位置与更新时间回读，支持闭锁、解锁、发动机、空调、空气净化、车辆位置六项车控（充电口槽位暂未映射），以及米家/小布语音与快捷磁贴。",
   "fields": {

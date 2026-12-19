@@ -128,7 +128,7 @@ jobs:
               $title = "口袋车控 $version（构建号 $($phoneVer.code)）"
               $latestFlag = $false
               Copy-Item 'android/app/build/outputs/apk/debug/app-debug.apk' (Join-Path $stage 'pocket-car-control.apk')
-              Copy-Item 'brand-packs/lixiang-v3.brandpack', 'brand-packs/deepal-v4.brandpack', 'brand-packs/changan-v2.brandpack', 'brand-packs/gwm-v1.brandpack', 'brand-packs/nio-v1.brandpack', 'brand-packs/onvo-v1.brandpack', 'brand-packs/voyah-v1.brandpack', 'brand-packs/byd-v1.brandpack', 'brand-packs/chery-v1.brandpack', 'brand-packs/avatr-v1.brandpack', 'brand-packs/xpeng-v1.brandpack', 'brand-packs/mg-v1.brandpack', 'brand-packs/xiaomi-v1.brandpack', 'brand-packs/qiyuan-v1.brandpack' $stage
+              Copy-Item 'brand-packs/lixiang-v3.brandpack', 'brand-packs/deepal-v4.brandpack', 'brand-packs/changan-v2.brandpack', 'brand-packs/gwm-v1.brandpack', 'brand-packs/nio-v1.brandpack', 'brand-packs/onvo-v1.brandpack', 'brand-packs/voyah-v1.brandpack', 'brand-packs/byd-v1.brandpack', 'brand-packs/chery-v1.brandpack', 'brand-packs/avatr-v1.brandpack', 'brand-packs/xpeng-v1.brandpack', 'brand-packs/mg-v1.brandpack', 'brand-packs/xiaomi-v1.brandpack', 'brand-packs/qiyuan-v1.brandpack', 'brand-packs/volvo-v1.brandpack' $stage
             }
             'wear' {
               $version = $velaManifest.versionName
@@ -145,7 +145,7 @@ jobs:
               $latestFlag = $true
               $velaDir = "artifacts/v$($velaManifest.versionName)"
               Copy-Item (Join-Path $velaDir 'pocket-car-control.apk'), (Join-Path $velaDir 'wrist-car-control-watch.apk'), (Join-Path $velaDir 'wrist-car-control.rpk'), (Join-Path $velaDir 'wrist-car-control-lite.rpk') $stage
-              Copy-Item 'brand-packs/lixiang-v3.brandpack', 'brand-packs/deepal-v4.brandpack', 'brand-packs/changan-v2.brandpack', 'brand-packs/gwm-v1.brandpack', 'brand-packs/nio-v1.brandpack', 'brand-packs/onvo-v1.brandpack', 'brand-packs/voyah-v1.brandpack', 'brand-packs/byd-v1.brandpack', 'brand-packs/chery-v1.brandpack', 'brand-packs/avatr-v1.brandpack', 'brand-packs/xpeng-v1.brandpack', 'brand-packs/mg-v1.brandpack', 'brand-packs/xiaomi-v1.brandpack', 'brand-packs/qiyuan-v1.brandpack' $stage
+              Copy-Item 'brand-packs/lixiang-v3.brandpack', 'brand-packs/deepal-v4.brandpack', 'brand-packs/changan-v2.brandpack', 'brand-packs/gwm-v1.brandpack', 'brand-packs/nio-v1.brandpack', 'brand-packs/onvo-v1.brandpack', 'brand-packs/voyah-v1.brandpack', 'brand-packs/byd-v1.brandpack', 'brand-packs/chery-v1.brandpack', 'brand-packs/avatr-v1.brandpack', 'brand-packs/xpeng-v1.brandpack', 'brand-packs/mg-v1.brandpack', 'brand-packs/xiaomi-v1.brandpack', 'brand-packs/qiyuan-v1.brandpack', 'brand-packs/volvo-v1.brandpack' $stage
             }
             'installer' {
               $version = $instVer.name
