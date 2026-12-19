@@ -1,0 +1,119 @@
+{
+  "schema": 2,
+  "id": "VOLVO",
+  "name": "沃尔沃",
+  "version": 1,
+  "minPhoneVersionCode": 185,
+  "officialVersionName": "5.71.0",
+  "packageName": "cn.volvo.vcc",
+  "provider": "cn.volvo.vcc.volvo_widgets.provider.CarAppWidgetMediumSizeProvider",
+  "officialVersion": 2609224,
+  "certificate": "79dac1c5424a1d74212b687f427997f49729000cdab636c1ea41b4b9ac2df73b",
+  "layout": "car_app_widget_card_size42",
+  "icon": {
+    "path": "volvo/v1/icon.webp",
+    "sha256": "3a5c588b021e97d62b470ac6aa322a14ebe9a22adaf34b82ccf5fb6cec4ee51b"
+  },
+  "changeNotes": "新增沃尔沃汽车 4x2 我的爱车状态小组件（CarAppWidgetMediumSizeProvider）试装适配：支持油电双续航与百分比、位置与更新时间回读，支持闭锁、解锁、发动机、空调、空气净化、车辆位置六项车控（充电口槽位暂未映射），以及米家/小布语音与快捷磁贴。",
+  "fields": {
+    "vehicleName": "carNameTv",
+    "login": "abnormalStateLayout",
+    "electric": "batteryDistanceTv",
+    "battery": "batteryPercentTv",
+    "fuel": "fuelDistanceTv",
+    "fuelPercent": "fuelPercentTv",
+    "motion": "addressTv",
+    "time": "updateTsTv"
+  },
+  "controls": {
+    "profile": "icon_buttons",
+    "vehicleContainer": "carInfoLayout",
+    "refresh": [
+      "updateTsTv"
+    ],
+    "iconPrefix": "ic_",
+    "timePrecision": "minute",
+    "slots": [
+      {
+        "container": "rcLockLayout",
+        "icon": "rcLockBtn"
+      },
+      {
+        "container": "rcUnlockLayout",
+        "icon": "rcUnlockBtn"
+      },
+      {
+        "container": "rcStartLayout",
+        "icon": "rcStartBtn"
+      },
+      {
+        "container": "rcClimateLayout",
+        "icon": "rcClimateBtn"
+      },
+      {
+        "container": "rcAirPurifierLayout",
+        "icon": "rcAirPurifierBtn"
+      },
+      {
+        "container": "rcMapLayout",
+        "icon": "rcMapBtn"
+      }
+    ],
+    "actions": [
+      {
+        "id": "lock",
+        "label": "闭锁",
+        "direction": "lock",
+        "tap": [
+          "gcar_rc_lock"
+        ]
+      },
+      {
+        "id": "unlock",
+        "label": "解锁",
+        "tap": [
+          "gcar_rc_unlock",
+          "vcar_rc_unlock"
+        ]
+      },
+      {
+        "id": "engine",
+        "label": "发动机",
+        "open": [
+          "gcar_rc_start"
+        ],
+        "close": [
+          "vcar_rc_started"
+        ]
+      },
+      {
+        "id": "climate",
+        "label": "空调",
+        "open": [
+          "gcar_rc_climate",
+          "vcar_rc_fan"
+        ],
+        "close": [
+          "vcar_rc_fan_on"
+        ]
+      },
+      {
+        "id": "purify",
+        "label": "空气净化",
+        "open": [
+          "vcar_rc_air_purifier"
+        ],
+        "close": [
+          "vcar_rc_air_purifier_on"
+        ]
+      },
+      {
+        "id": "find",
+        "label": "车辆位置",
+        "tap": [
+          "gcar_rc_map"
+        ]
+      }
+    ]
+  }
+}

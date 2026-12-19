@@ -116,6 +116,10 @@
 
 官方 App 4.1.0（41000，`com.changan.oushangCos1`），支持官方 4×2 中号车控小组件 `com.changan.qiyuan.widget.CarMediumWidgetProvider`（布局 `carin_call_medium_widget`）；不要绑定 2×2 小号或 4×4 大号小组件。支持车名（`tv_car_name`）、纯电与数智插混/增程综合续航（`tv_remaining_distance`）、油电分项续航（`tv_remaining_power` / `tv_remaining_fuel`）、电量百分比与进度条（`tv_power_percent` / `pb_power_percent`）、车况告警（`widget_tv_state`，如「车锁未关」）及点号/斜杠更新时间（`tv_update`）回读，并在未登录（`layout_login`）或无车引导层（`layout_without_car`）可见时拦截车况。四槽 `icon_buttons`（`widget_bt1..4_container`）基于 `ProviderUtils` 实测图标表识别车锁、空调、寻车、车窗、后备箱、天窗、除霜除雾、空气净化、极速降温、极速升温、哨塔模式十一项车控（编辑页专用 `*_selected` 灰态图标与主副驾座椅加热/通风保持排除）。官方签名证书 SHA-256 为 `09bd0c258f8d24b0e07930a6018f35d939f63edb97970bb30ba03e81c52b6520`。
 
+## 沃尔沃 v1
+
+官方 App 5.71.0（2609224，`cn.volvo.vcc`），支持官方 4×2「我的爱车状态」小组件 `cn.volvo.vcc.volvo_widgets.provider.CarAppWidgetMediumSizeProvider`（布局 `car_app_widget_card_size42`）；2×2 小号（`CarAppWidgetSmallSizeProvider`）、4×4 大号（`CarAppWidgetLargeSizeProvider`）与家充桩卡片（`MyWidgetProvider`）暂不作为默认绑定目标。支持车名（`carNameTv`）、油电双续航（`fuelDistanceTv` / `batteryDistanceTv`）、油电百分比（`fuelPercentTv` / `batteryPercentTv`）、车辆位置（`addressTv`）及更新时间（`updateTsTv`）回读，并在异常/未绑定层（`abnormalStateLayout`）可见时拦截车况。六槽 `icon_buttons`（`rcLockLayout`、`rcUnlockLayout`、`rcStartLayout`、`rcClimateLayout`、`rcAirPurifierLayout`、`rcMapLayout`）识别闭锁、解锁、发动机、空调、空气净化、车辆位置六项车控（充电口槽位 `rcChargeBtn` 暂未映射）。注意该版本 `AndroidManifest.xml` 中三个爱车小组件 Provider 声明了 `android:exported="false"`（由系统 `AppWidgetService` 托管派发），且 APK 经梆梆安全（`com.secneo.apkwrapper`）加固；真机系统枚举绑定、按钮点击 `PendingIntent` 行为、登录后的官方小组件真实回读、穿戴通信及实车动作仍待车主在安全环境下验证。官方签名证书 SHA-256 为 `79dac1c5424a1d74212b687f427997f49729000cdab636c1ea41b4b9ac2df73b`。
+
 ## 暂缓接入品牌说明（埃安、极狐）
 
 - **埃安**（`com.gacne.www` 3.9.26 / 236）：全部三个 `AppWidgetProvider`（`MiddleAppWidget`、`NormalAppWidget`、`SmallAppWidget`）均声明 `android:exported="false"` 且无 `android:configure` 配置入口；其 4×2 车控区采用 `GridView`（`@id/gv_feature`）+ `RemoteViewsService`（`ActionButtonListService`）集合视图渲染，所有按钮复用同一子项 ID（`fl_btn_bg` / `iv_img`）并通过 `PendingIntentTemplate` 派发，不兼容第三方 `AppWidgetHost` 静态槽位指纹与点击绑定。
