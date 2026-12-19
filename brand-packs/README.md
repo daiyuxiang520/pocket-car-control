@@ -1,6 +1,6 @@
 # 汽车品牌外置适配包试装
 
-当前推荐目录使用 schema 2 签名包（理想、长安最低手机版本为 0.6.7 / 175，长城汽车、蔚来、乐道、零跑、岚图与比亚迪 v1 最低手机版本为 0.6.12 / 180，深蓝汽车 v4 最低手机版本为 0.6.14 / 182）。构建脚本会将下列签名文件与安装包一起写入产物目录和 SHA256SUMS.txt；官网品牌资源中心从同一批规则和图标生成：
+当前推荐目录使用 schema 2 签名包（理想、长安最低手机版本为 0.6.7 / 175，长城汽车、蔚来、乐道、岚图与比亚迪 v1 最低手机版本为 0.6.12 / 180，深蓝汽车 v4 最低手机版本为 0.6.14 / 182）。构建脚本会将下列签名文件与安装包一起写入产物目录和 SHA256SUMS.txt；官网品牌资源中心从同一批规则和图标生成：
 
 - [理想汽车 v3](lixiang-v3.brandpack)
 - [深蓝汽车 v4](deepal-v4.brandpack)
@@ -8,7 +8,6 @@
 - [长城汽车 v1](gwm-v1.brandpack)
 - [蔚来 v1](nio-v1.brandpack)
 - [乐道 v1](onvo-v1.brandpack)
-- [零跑 v1](leapmotor-v1.brandpack)
 - [岚图 v1](voyah-v1.brandpack)
 - [比亚迪 v1](byd-v1.brandpack)
 
@@ -58,7 +57,9 @@
 
 乐道汽车官方 App 签名证书 SHA-256 为 `6bc59b73394f7271b92ce3116723179283abdc393b2daa4878775abefd117cd9`。APK 经加固，登录后的官方小组件真实回读、双层按钮点击与着色渲染、穿戴通信及实车动作仍待车主在安全环境下验证。
 
-## 零跑 v1
+## 零跑 v1（已从在线推荐目录与发布包下架）
+
+> **下架说明**：车友反馈零跑小组件点击会跳转官方 App，无法在口袋车控内直接后台控车。检查 `com.dahua.leapmotor` `1.23.07`（445）Manifest 发现存在透明/桥接 Activity（`WidgetBridgeActivity`、`CarWidgetBridgeActivity`、`LpCarWidgetClickActivity`），且 `classes.dex` 经 360 加固无法静态确认 `PendingIntent` 类型。现已从官网推荐目录与新版本发布清单移出；签名文件与 `LEAPMOTOR_EXTERNAL` 命名空间暂作历史兼容保留，供已装包用户平滑过渡与后续真机复核。
 
 官方 App 1.23.07（445，`com.dahua.leapmotor`），支持官方 4x2 大号小组件 `com.dahua.leapmotor.widget.AlphaWidgetProvider` 的已登录车主布局 `lpcar_widget_big`（未登录时官方默认展示 `alpha_widget_layout`「今日热门」资讯卡片，车端关闭数据分享时展示 `lpcar_widget_big_cannot_control`，两者均会被自动识别并拦截）。请先在零跑 App 登录绑定车辆并开启车端数据分享，再在口袋车控添加 4x2 大号小组件；不要绑定 2x2/1x1 `BetaWidgetProvider` 小组件（车主态仅展示车况无车控按钮）。
 

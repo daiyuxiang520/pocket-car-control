@@ -43,7 +43,7 @@ $packages = [ordered]@{
     'wrist-car-control.rpk' = Join-Path $bandDir "dist\$rpk"
     'wrist-car-control-lite.rpk' = Join-Path $bandDir "dist\$liteRpk"
 }
-foreach ($pack in @('lixiang-v3.brandpack', 'deepal-v4.brandpack', 'changan-v2.brandpack', 'gwm-v1.brandpack', 'nio-v1.brandpack', 'onvo-v1.brandpack', 'leapmotor-v1.brandpack', 'voyah-v1.brandpack', 'byd-v1.brandpack')) {
+foreach ($pack in @('lixiang-v3.brandpack', 'deepal-v4.brandpack', 'changan-v2.brandpack', 'gwm-v1.brandpack', 'nio-v1.brandpack', 'onvo-v1.brandpack', 'voyah-v1.brandpack', 'byd-v1.brandpack')) {
     $packages[$pack] = Join-Path $project "brand-packs/$pack"
 }
 $checksums = foreach ($name in $packages.Keys) {
